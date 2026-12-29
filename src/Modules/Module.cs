@@ -86,7 +86,7 @@ public abstract class Module
                 if (it.Settings.Keys.FirstOrDefault(k => all.Any(x => x.Settings.ContainsKey(k))) is { } k) throw new InvalidDataException($"another module has the setting {k}");
                 all.Add(it.Start(code(), ui, from));
             }
-            catch (Exception e) { Store.Log($"module {Path.GetFileName(dir)} left out: {e.Message}{(e is InvalidDataException ? "" : " It may be made for another version of Foyer.")}"); }
+            catch (Exception e) { Imports.Trouble[Path.GetFileName(dir)] = e is InvalidDataException ? e.Message : "It may be made for another version of Foyer."; Store.Log($"module {Path.GetFileName(dir)} left out: {e.Message}{(e is InvalidDataException ? "" : " It may be made for another version of Foyer.")}"); }
         }
         foreach (var dir in OwnFolders) Take(dir, () => typeof(Module).Assembly, Path.Combine(AppContext.BaseDirectory, "ui", "modules", Path.GetFileName(dir)), null);
         // Read into memory first, so that the file can be removed or replaced while Foyer runs.

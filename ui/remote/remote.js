@@ -10,11 +10,23 @@ async function call(path, body) {
   if (!r.ok) throw Error(j.error || 'That did not work.');
   return j;
 }
-function show(on) { paired = on; $('#pair').hidden = on; $('#remote').hidden = !on; }
+function show(on) { const fresh = on && $('#remote').hidden; paired = on; $('#pair').hidden = on; $('#remote').hidden = !on; if (fresh) move($('#remote'), { opacity: [0, 1] }, 260); }
+
+/* Movement answers a press or a change on the PC, never a refresh in the background. None of it for people who ask for less. */
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const move = (e, frames, ms = 240, how = {}) => still.matches || !e?.animate ? null : e.animate(frames, { duration: ms, easing: 'cubic-bezier(.2,.8,.2,1)', ...how });
 
 /* pairing */
 const ua = navigator.userAgent;
 $('#name').value = localStorage.name || (/iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android phone' : /Mac/.test(ua) ? 'Mac' : 'Laptop');
+/* On the home screen an iPhone tells the page that it is shorter than the screen, by the height of the status bar, and leaves
+   that much empty at the bottom. The page is drawn to the real edge from here. The keyboard makes it shorter too, by much more. */
+function reach() {
+  const short = screen.height - innerHeight, up = innerHeight > innerWidth || short > 120;
+  if (navigator.standalone !== true || !up) { document.documentElement.classList.remove('tall'); return; }
+  if (short >= 20 && short <= 100) { document.documentElement.style.setProperty('--tall', screen.height + 'px'); document.documentElement.classList.add('tall'); dispatchEvent(new Event('tall')); }
+}
+reach(); addEventListener('resize', reach); addEventListener('pageshow', reach);
 $('#install').hidden = navigator.standalone !== false; // only Safari on an iPhone or iPad, outside the installed app
 function askAgain(why) { clearInterval(countdown); $('#ask').hidden = false; $('#enter').hidden = true; $('#code').value = ''; $('#problem').textContent = why || ''; }
 $('#ask').addEventListener('submit', async e => {
@@ -46,27 +58,45 @@ const paint = (e, src) => { const v = src ? `url("${src.replace(/["\\\n]/g, enco
 /* The large picture. If it does not load, the poster stands in, softened. */
 function picture(e, i, spare) {
   const wide = i?.backdrop, other = i?.poster || spare, first = wide || other || '';
-  if (e.dataset.src === first) return; e.dataset.src = first; e.classList.toggle('soft', !wide); e.replaceChildren(); if (!first) return;
-  const img = el('img', { alt: '', src: first }); e.append(img);
-  img.addEventListener('error', () => { if (wide && other && img.src !== other) { e.classList.add('soft'); img.src = other; } else { img.remove(); delete e.dataset.src; } });
+  if (e.dataset.src === first) return; e.dataset.src = first; if (!first) { e.classList.remove('soft'); e.replaceChildren(); return; }
+  const old = [...e.children], sharp = () => { e.classList.toggle('soft', !wide || img.src !== new URL(wide, location).href); };
+  // The new picture fades in over the old one, once it has arrived. Until then the old one belongs to another title, so it dims.
+  const img = el('img', { alt: '', src: first }); e.append(img); if (!old.length) sharp();
+  for (const o of old) o.style.opacity = .25;
+  const come = () => { sharp(); const a = move(img, { opacity: [0, 1] }, 420), done = () => old.forEach(o => o.remove()); a ? a.onfinish = done : done(); };
+  img.complete && img.naturalWidth ? (sharp(), old.forEach(o => o.remove())) : img.addEventListener('load', come, { once: true });
+  img.addEventListener('error', () => { if (wide && other && img.src !== other) img.src = other; else { img.remove(); old.forEach(o => o.remove()); delete e.dataset.src; } });
 }
 const left = i => { const m = Math.max(1, Math.round((i.duration - i.position) / 60)); return m < 90 ? `${m} min left` : `${Math.round(m / 60)} hours left`; };
-const under = i => i.finished ? 'Finished' : i.position && i.duration ? (i.position / i.duration > .93 && !ownKind(i.kind) ? 'Watched' : left(i)) : i.author || [i.kind === 'film' ? 'Film' : i.kind === 'tv' ? 'TV' : '', i.year].filter(Boolean).join(', ');
+const under = i => i.finished ? 'Finished' : i.position && i.duration ? (i.position / i.duration > .93 && !ownKind(i.kind) ? 'Watched' : (i.episodeName ? i.episodeName + ', ' : '') + left(i)) : i.author || [i.kind === 'film' ? 'Film' : i.kind === 'tv' ? 'TV' : '', i.year].filter(Boolean).join(', ');
 const real = () => { const p = status?.player; return p && (p.audioOnly || p.playing && !p.muted || p.duration > 90) ? p : null; };
 
 let inView = true;
+let worn, wearing = false, staged = null; // staged: the title in the large picture
+/* The PC says when its skin has changed. */
+async function dress(mark) {
+  if (wearing || mark != null && mark === worn) return; wearing = true;
+  try { skin.wear(await (await fetch('/skin.json', { cache: 'no-store' })).json()); if (mark != null) worn = mark; lastLists = ''; if (status) { $('#lists').replaceChildren(); drawTab(); } } catch { /* the next look tries again */ }
+  wearing = false;
+}
 function draw() {
-  lockScreen();
+  lockScreen(); if (status?.skin != null && status.skin !== worn) dress(status.skin);
+  $('#remote').classList.toggle('at-home', tab === 'home' && !searching()); if (!document.querySelector('.sheet:not([hidden]):not([inert])')) skin.follow(real() ? status?.item : staged);
   const p = real(), i = status?.item, on = p && service(p.source);
   for (const m of modules.values()) if (m.kind) $(`[data-tab=${m.kind}]`).hidden = !m.available();
-  if ($('#live').hidden === !!p) { $('#live').hidden = !p; lastLists = ''; lists(); }
-  $('#mini').hidden = !p || inView && tab === 'home' && !searching();
+  mark();
+  if ($('#live').hidden === !!p) { $('#live').hidden = !p; lastLists = ''; lists(); if (tab === 'home' && !searching()) move(p ? $('#live') : $('#lists'), { opacity: [0, 1], transform: ['translateY(18px)', 'none'] }, 320); }
+  const mini = !p || inView && tab === 'home' && !searching();
+  if ($('#mini').hidden !== mini) { $('#mini').hidden = mini; if (!mini) move($('#mini'), { opacity: [0, 1], transform: ['translateY(100%)', 'none'] }, 280); }
   if (!p) return;
   const name = i?.title || p.title || 'Playing', sub = p.note || [on?.name || 'Browser', p.duration ? `${clock(Math.max(0, p.duration - p.position))} left` : null].filter(Boolean).join(', ');
   $('#mini strong').textContent = name; $('#mini small').textContent = sub;
   $('#mini .bar').style.setProperty('--at', p.duration ? Math.min(1, p.position / p.duration) : 0);
   paint($('#mini .thumb'), i?.poster || on?.icon);
-  $('#title').textContent = name; $('#sub').textContent = p.note || `${p.playing ? 'Playing' : 'Paused'} ${on ? 'on ' + on.name : 'in the browser'}`;
+  const ep = p.episode; $('#episode').hidden = !ep; $('#prevEp').disabled = !ep?.previous; if (ep) $('#episode').textContent = `Season ${ep.season}, episode ${ep.number}${ep.title ? ': ' + ep.title : ''}`;
+  if (ep) $('#mini small').textContent = `S${ep.season} E${ep.number}, ${sub}`;
+  if ($('#title').textContent !== name) { $('#title').textContent = name; move($('#title'), { opacity: [0, 1], transform: ['translateY(8px)', 'none'] }, 300); }
+  $('#sub').textContent = p.note || `${p.playing ? 'Playing' : 'Paused'} ${on ? 'on ' + on.name : 'in the browser'}`;
   picture($('#live .pic'), i, on?.icon);
   for (const u of document.querySelectorAll('[data-c=toggle] use')) u.setAttribute('href', p.playing ? '#i-pause' : '#i-play');
   for (const b of document.querySelectorAll('[data-c=toggle]')) b.setAttribute('aria-label', p.playing ? 'Pause' : 'Play');
@@ -100,6 +130,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-c]'); if (!b) return;
   navigator.vibrate?.(8); act(b.dataset.c);
 });
+$('#episode').addEventListener('click', () => { if (status?.item?.kind === 'tv') details(status.item); }); // its other episodes
 $('#rew').addEventListener('click', () => act('seek', { by: -step() }));
 $('#ff').addEventListener('click', () => act('seek', { by: step() }));
 $('#rate').addEventListener('click', () => { const r = [1, 1.25, 1.5, 0.75, 0.9]; act('rate', { rate: r[(r.indexOf(+(status.player?.rate || 1).toFixed(2)) + 1) % r.length] }); });
@@ -127,8 +158,9 @@ function lockScreen() {
   if (!p) { if (Date.now() - lastSeen > 20000) lockOff(); return; }
   lastSeen = Date.now();
   if (!silence) return;
-  const i = status.item, on = service(p.source), art = i?.poster || i?.backdrop || on?.icon, key = [i?.title || p.title, on?.name, art, p.note].join('|');
-  if (key !== shown) { shown = key; media.metadata = new MediaMetadata({ title: i?.title || p.title || 'Playing', artist: p.note || `${on?.name || 'Browser'} on the PC`, album: 'Foyer', artwork: art ? [{ src: new URL(art, location).href, sizes: '512x512' }] : [] }); }
+  const at = p.episode, ep = at ? `S${at.season} E${at.number}${at.title ? ' ' + at.title : ''}, ` : '';
+  const i = status.item, on = service(p.source), art = i?.poster || i?.backdrop || on?.icon, key = [i?.title || p.title, on?.name, art, p.note, ep].join('|');
+  if (key !== shown) { shown = key; media.metadata = new MediaMetadata({ title: i?.title || p.title || 'Playing', artist: p.note || `${ep}${on?.name || 'Browser'} on the PC`, album: 'Foyer', artwork: art ? [{ src: new URL(art, location).href, sizes: '512x512' }] : [] }); }
   if (Date.now() - told > 1500) { // just after a press here, the PC may still report the old state
     if (p.playing && silence.paused) silence.play().catch(() => { }); else if (!p.playing && !silence.paused) silence.pause();
     media.playbackState = p.playing ? 'playing' : 'paused';
@@ -147,10 +179,19 @@ document.addEventListener('click', () => {
 
 /* sheets: the phone's own back button or gesture closes them too */
 let back = null;
-function openSheet(s) { back = document.activeElement; $('#shade').hidden = false; s.hidden = false; s.scrollTop = 0; history.pushState({ sheet: 1 }, ''); s.querySelector('button')?.focus({ preventScroll: true }); }
-function hide() { for (const s of document.querySelectorAll('.sheet')) s.hidden = true; $('#shade').hidden = true; back?.focus?.({ preventScroll: true }); }
-function close() { if (history.state?.sheet) history.back(); else hide(); }
-addEventListener('popstate', hide);
+function openSheet(s) { back = document.activeElement; for (const x of [s, $('#shade')]) { x.leaving?.cancel(); x.leaving = null; x.inert = false; x.hidden = false; } move($('#shade'), { opacity: [0, 1] }, 260); move(s, { transform: ['translateY(100%)', 'none'] }, 360); s.scrollTop = 0; if (!going) history.pushState({ sheet: 1 }, ''); s.querySelector('button')?.focus({ preventScroll: true }); }
+// A sheet on its way out cannot be pressed, and opening it again meanwhile brings it straight back.
+function leave(x, frames) {
+  if (x.hidden || x.leaving) return; const a = move(x, frames, 220, { easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }); if (!a) { x.hidden = true; return; }
+  x.inert = true; x.leaving = a; a.onfinish = () => { if (x.leaving !== a) return; x.hidden = true; x.inert = false; x.leaving = null; a.cancel(); };
+}
+function hide() { for (const s of document.querySelectorAll('.sheet')) leave(s, { transform: ['none', 'translateY(100%)'] }); leave($('#shade'), { opacity: [1, 0] }); back?.focus?.({ preventScroll: true }); }
+let going = false; // back has been asked for, and the browser is not there yet
+function close() { hide(); if (history.state?.sheet && !going) { going = true; history.back(); } }
+addEventListener('popstate', () => {
+  if (!going) return hide(); // the phone's own back
+  going = false; if (document.querySelector('.sheet:not([hidden]):not([inert])')) history.pushState({ sheet: 1 }, ''); // opened again meanwhile
+});
 addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 $('#shade').addEventListener('click', close);
 document.addEventListener('click', e => { if (e.target.closest('[data-close]')) close(); });
@@ -200,6 +241,21 @@ async function where() {
 }
 $('#where').addEventListener('click', where);
 
+/* the skin, for the PC and this phone together */
+async function skinSheet() {
+  let o; try { o = await call('/v1/options'); } catch (e) { if (e.message !== 'unpaired') toast(e.message); return; }
+  const draw = o => {
+    const put = async b => { try { draw(await call('/v1/options', b)); options = null; await poll(); } catch (e) { toast(e.message); } };
+    const choice = s => { const b = el('button', { role: 'radio', 'aria-checked': String(s.id === o.skin), onclick: () => put({ skin: s.id }) }, el('span', { class: 'chip' }, el('i')), el('span', {}, s.name, el('small', {}, s.description)));
+      const c = b.querySelector('.chip'); c.style.background = s.night; c.firstChild.style.background = s.bulb; return b; };
+    const fx = el('input', { type: 'checkbox', role: 'switch', onchange: e => put({ effects: e.target.checked }) }); fx.checked = o.effects;
+    $('#sheet').replaceChildren(el('button', { class: 'x', 'data-close': '', 'aria-label': 'Close' }, svg('close')), el('div', { class: 'where skins' }, el('h2', { id: 'wk' }, 'Skin'),
+      el('div', { role: 'radiogroup', 'aria-labelledby': 'wk' }, ...[{ id: '', name: 'Foyer', description: 'The usual look', night: '#0c2226', bulb: '#ffc65c' }, ...o.skins].map(choice)), el('label', { class: 'lock' }, el('span', {}, 'Effects'), fx)));
+  };
+  draw(o); openSheet($('#sheet'));
+}
+$('#showSkins').addEventListener('click', skinSheet);
+
 /* titles */
 const verb = i => ownKind(i.kind) ? ownKind(i.kind).verb(i) : i.position && i.duration && i.position / i.duration < .93 ? 'Resume' : 'Play';
 function start(i, s, play = true) { toast(play ? `Starting ${i.title} on the PC` : `Opening ${i.title} on the PC`); act('open', { key: i.key, service: s, play }); }
@@ -207,12 +263,14 @@ function start(i, s, play = true) { toast(play ? `Starting ${i.title} on the PC`
 const offers = i => { const o = (i.offers || []).filter(o => service(o.service)), want = (tab !== 'home' || searching()) && only && o.some(x => x.service === only) ? only : i.lastService; return [...o.filter(x => x.service === want), ...o.filter(x => x.service !== want)]; };
 // A title found by browsing does not know how far it was watched; the recent list does.
 const own = i => { const r = mine.recent.find(r => r.key === i.key); return r && !ownKind(i.kind) ? { ...i, position: r.position, duration: r.duration, lastService: r.lastService, resumeUrl: r.resumeUrl } : i; };
-function details(i) {
+const onNow = i => !!real() && status.item?.key === i.key && !ownKind(i.kind);
+function details(i) { skin.follow(i);
   i = own(i); const o = offers(i), pic = el('div', { class: 'top' }); picture(pic, i);
   const facts = ownKind(i.kind)?.facts(i) || [i.kind === 'film' ? 'Film' : 'TV show', i.year, i.seasons && `${i.seasons} season${i.seasons > 1 ? 's' : ''}`, i.runtime && `${i.runtime} min${i.kind === 'tv' ? ' episodes' : ''}`, i.age && `Rated ${i.age}`, i.score && `IMDb ${i.score.toFixed(1)}`];
   const x = el('button', { class: 'round x', 'data-close': '', 'aria-label': 'Close' }, svg('close'));
   $('#sheet').replaceChildren(x, pic, el('div', { class: 'in' }, el('h2', {}, i.title), el('p', {}, facts.filter(Boolean).join(', ')),
-    ...o.map((f, n) => el('button', { class: 'play' + (n ? '' : ' main'), onclick: () => { close(); start(i, f.service); } }, icon(service(f.service)), `${verb(i)} on ${service(f.service).name}${f.via ? ` with ${f.via}` : ''}`, svg('play'))),
+    onNow(i) && el('button', { class: 'play main', onclick: () => { close(); if (searching() || tab !== 'home') go('home'); $('#scroll').scrollTop = 0; } }, `${status.player.playing ? 'Playing' : 'Paused'} on the PC now`, svg(status.player.playing ? 'pause' : 'play')),
+    ...o.filter(f => !onNow(i) || f.service !== status.player.source).map((f, n) => el('button', { class: 'play' + (n || onNow(i) ? '' : ' main'), onclick: () => { close(); start(i, f.service); } }, icon(service(f.service)), `${verb(i)} on ${service(f.service).name}${f.via ? ` with ${f.via}` : ''}`, svg('play'))),
     !o.length && el('p', {}, i.kind === 'page' ? 'A saved page.' : 'Not on your services in the country the PC appears to be in.'),
     el('div', { class: 'also' }, saveButton(i), !ownKind(i.kind) && mine.recent.some(r => r.key === i.key) && el('button', { onclick: async () => { close(); try { await call('/v1/forget', { key: i.key }); toast(`Removed ${i.title} from the list`); await fetchMine(); redraw(); } catch (e) { toast(e.message); } } }, svg('close'), 'Remove from recent')),
     i.text && el('p', { class: 'text' }, i.text),
@@ -236,21 +294,26 @@ async function episodes(i) {
   const list = el('ol'), draw = s => list.replaceChildren(...s.episodes.map(e => { const o = can(e);
     const b = el('button', { onclick: () => { close(); toast(`Starting ${i.title}, episode ${e.number}`); act('open', { key: i.key, service: o.service, episode: e.id, play: true }); } },
       el('b', {}, String(e.number)), el('span', {}, el('strong', {}, e.title || `Episode ${e.number}`), el('small', {}, [e.runtime && `${e.runtime} min`, !o && 'not on your services'].filter(Boolean).join(', '))), o && icon(service(o.service)));
-    b.disabled = !o; return el('li', {}, b); }));
-  const pick = el('select', { 'aria-label': 'Season', onchange: e => draw(seasons[e.target.value]) }, ...seasons.map((s, n) => el('option', { value: n }, s.number ? `Season ${s.number}` : s.title || 'Specials')));
-  box.replaceChildren(el('div', { class: 'eh' }, el('h3', {}, 'Episodes'), pick), list); draw(seasons[0]);
+    b.disabled = !o; if (e.id === (status?.item?.key === i.key && status.player?.episode?.id || i.episode)) b.setAttribute('aria-current', 'true'); return el('li', {}, b); }));
+  const pick = el('select', { 'aria-label': 'Season', onchange: e => { draw(seasons[e.target.value]); move(list, { opacity: [0, 1], transform: ['translateY(10px)', 'none'] }); } }, ...seasons.map((s, n) => el('option', { value: n }, s.number ? `Season ${s.number}` : s.title || 'Specials')));
+  box.replaceChildren(el('div', { class: 'eh' }, el('h3', {}, 'Episodes'), pick), list); const mine = status?.item?.key === i.key && status.player?.episode?.id || i.episode, at = Math.max(0, seasons.findIndex(s => s.episodes.some(e => e.id === mine))); pick.value = at; draw(seasons[at]);
 }
-const icon = (s, c) => el('img', { src: s.icon, alt: s.name, class: c });
+const icon = (s, c = '') => { const letter = () => el('span', { class: `${c} letter`, role: 'img', 'aria-label': s.name }, s.name[0]); if (!s.icon) return letter(); const i = el('img', { src: s.icon, alt: s.name, class: c }); if (s.iconBack) i.style.background = s.iconBack; i.addEventListener('error', () => i.replaceWith(letter()), { once: true }); return i; };
+const arrived = new Set(); // posters seen before do not fade in again when a list is redrawn
+const longWord = t => { const n = Math.max(...t.split(/[\s-]+/).map(w => w.length)); return n > 11 ? ' longest' : n > 8 ? ' long' : ''; };
 const tile = i => {
   const o = offers(i), art = el('span', { class: 'art' }, i.title);
-  if (i.poster) { const p = el('img', { src: i.poster, alt: '', loading: 'lazy' }); p.addEventListener('error', () => p.remove()); art.append(p); if (ownKind(i.kind)?.lettering) art.append(el('span', { class: 'words' }, el('strong', {}, i.title), i.author && el('small', {}, i.author))); }
+  if (i.poster) { const p = el('img', { src: i.poster, alt: '', loading: 'lazy' }); p.addEventListener('error', () => p.remove());
+    if (!arrived.has(i.poster)) p.addEventListener('load', () => { arrived.add(i.poster); move(p, { opacity: [0, 1] }, 300); }, { once: true }); art.append(p); if (ownKind(i.kind)?.lettering) art.append(el('span', { class: 'words' + longWord(i.title) }, el('strong', {}, i.title), i.author && el('small', {}, i.author))); }
   if (o[0] && !ownKind(i.kind)) art.append(icon(service(o[0].service), 'badge'));
   if (i.position && i.duration) { const b = el('i'); b.style.setProperty('--at', Math.min(1, i.position / i.duration)); art.append(b); }
   const lettered = ownKind(i.kind)?.lettering && i.poster; // its cover says title and author already
-  return el('button', { class: 'tile', onclick: () => details(i) }, art, lettered ? '' : el('span', { class: 'name' }, i.title), el('small', {}, lettered && under(i) === i.author ? 'Not started' : under(i) || '\u00a0'));
+  const t = el('button', { class: 'tile', onclick: () => details(i) }, art, lettered ? '' : el('span', { class: 'name' }, i.title), el('small', {}, lettered && under(i) === i.author ? 'Not started' : under(i) || '\u00a0'));
+  skin.bind(t, i); return t;
 };
 const row = (name, items, grid) => items.length ? el('section', {}, name && el('h2', {}, name), el('div', { class: grid ? 'grid' : 'row' }, ...items.map(tile))) : null;
 function stage(i) {
+  staged = i;
   const pic = el('div', { class: 'pic' }), o = offers(i)[0]; picture(pic, i);
   return el('div', { class: 'stage' }, pic, el('h1', {}, i.title), el('p', {}, [i.author, under(i)].filter((x, n, a) => x && a.indexOf(x) === n).join(', ')),
     el('div', { class: 'go' }, o && el('button', { class: 'main', onclick: () => start(i, o.service) }, svg('play'), `${verb(i)}${ownKind(i.kind) ? '' : ' on ' + service(o.service).name}`), el('button', { onclick: () => details(i) }, 'Details')));
@@ -291,7 +354,7 @@ async function popular(kind, s) {
 const note = (...t) => el('p', { class: 'note' }, ...t);
 function put(...what) {
   const at = $('#scroll').scrollTop, rows = new Map([...document.querySelectorAll('#lists section')].map(x => [x.querySelector('h2')?.textContent, x.querySelector('.row')?.scrollLeft]));
-  $('#lists').replaceChildren(...what.flat().filter(Boolean));
+  $('#lists').replaceChildren(...what.flat(3).filter(Boolean));
   $('#scroll').scrollTop = at; for (const x of document.querySelectorAll('#lists section')) { const l = rows.get(x.querySelector('h2')?.textContent); if (l) x.querySelector('.row').scrollLeft = l; }
 }
 function lists() { if (paired && tab === 'home' && !searching()) drawTab(); }
@@ -321,7 +384,8 @@ function home() {
       ...fromModules('home', i => now(i) && (real() || i !== first))]));
 }
 function ownPage(m) {
-  const key = tab + JSON.stringify(mine.of[m.id], (k, v) => k === 'position' || k === 'duration' ? Math.round(v / 60) : v); // not for every second if (key === lastLists) return;
+  const key = tab + JSON.stringify(mine.of[m.id], (k, v) => k === 'position' || k === 'duration' ? Math.round(v / 60) : v); // not for every second
+  if (key === lastLists) return;
   lastLists = key; put(m.page());
 }
 /* the row of choices above a list */
@@ -335,12 +399,20 @@ function chips() {
 }
 function go(to) {
   if (searching() || $('#q').value) { $('#q').value = ''; $('#clear').hidden = true; clearTimeout(typing); turn++; } else tops[tab] = $('#scroll').scrollTop;
+  const order = [...document.querySelectorAll('[data-tab]')].map(b => b.dataset.tab), way = Math.sign(order.indexOf(to) - order.indexOf(tab));
   const same = to === tab; tab = to; $('#q').blur(); $('#remote').classList.remove('searching'); $('#remote').classList.toggle('away', tab !== 'home');
   for (const b of document.querySelectorAll('[data-tab]')) b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
   if (tab !== 'film' && tab !== 'tv') only = '';
   if (tab === 'options') options = null;
   lastLists = ''; $('#lists').replaceChildren(); drawTab(); if (status) draw(); $('#scroll').scrollTop = same ? 0 : tops[tab] || 0;
+  mark(); if (!same) for (const e of [$('#lists'), $('#live')]) move(e, { opacity: [0, 1], transform: [`translateX(${way * 36}px)`, 'none'] }, 280);
 }
+/* The light over the section you are in. */
+function mark() {
+  const b = $('[data-tab][aria-current]'), m = $('#mark'); if (!b?.offsetWidth) return;
+  m.style.transform = `translateX(${b.offsetLeft + b.offsetWidth / 2 - 14}px)`; if (!m.classList.contains('on')) requestAnimationFrame(() => requestAnimationFrame(() => m.classList.add('on')));
+}
+addEventListener('resize', mark);
 $('#nav').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
 $('[data-tab=home]').setAttribute('aria-current', 'page');
 
@@ -353,12 +425,14 @@ async function drawOptions() {
   const land = c => { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(c); } catch { return c; } };
   const region = el('select', { onchange: e => set({ region: e.target.value }) }, ...['', 'GB', 'IE', 'FR', 'DE', 'ES', 'US', 'CA', 'AU'].map(c => { const x = el('option', { value: c }, c ? land(c) : `Automatic${o.autoRegion ? ` (${land(o.region)})` : ''}`); x.selected = c === (o.autoRegion ? '' : o.region); return x; }));
   const panel = (k, { name }) => o.panels.includes(k) && el('button', { onclick: async () => { try { await call('/v1/panel', o.panel === k ? {} : { name: k }); options = null; drawOptions(); } catch (e) { toast(e.message); } } }, o.panel === k ? `Close the ${name} panel` : `Open the ${name} panel`);
+  const skins = el('select', { onchange: e => set({ skin: e.target.value }) }, ...[{ id: '', name: 'Foyer' }, ...o.skins].map(s => { const x = el('option', { value: s.id }, s.name); x.selected = s.id === o.skin; return x; }));
   const extras = Object.entries(o.modules || {}).filter(([, x]) => x.extension);
   put(el('div', { class: 'opts' },
     el('h2', {}, 'Playing'), sw('fullOnPlay', 'Fill the screen when something starts'), sw('skipAds', 'Press “Skip ad”', 'When the service offers it'), sw('skipIntros', 'Skip intros and recaps'), sw('nextEpisode', 'Next episode at the end', 'May cut off scenes in the credits'),
     el('button', { onclick: where }, svg('screen'), 'Choose screen and sound'),
     extras.length > 0 && el('h2', {}, 'Extras'), ...extras.map(([, x]) => sw(x.switch, x.name, o.switches[x.switch] && x.state !== 'On' ? x.state : x.note)),
     o.panels.length > 0 && el('div', { class: 'go' }, ...extras.map(([id, x]) => panel(id, x))), o.panels.length > 0 && el('p', {}, 'The panels open on the PC’s screen.'),
+    el('h2', {}, 'Look'), el('label', { class: 'lock' }, el('span', {}, 'Skin', el('small', {}, 'For the PC and this remote')), skins), flip('Effects', null, o.effects, v => set({ effects: v })),
     el('h2', {}, 'Your services'), ...o.services.map(s => flip(s.name, null, s.shown, v => set(v ? { show: s.id } : { hide: s.id }), icon(s))),
     el('label', { class: 'lock' }, el('span', {}, 'Country', el('small', {}, 'Automatic follows your VPN')), region),
     el('h2', {}, 'Foyer'), sw('groupSeries', 'Group search results by series'), sw('track', 'Remember what I play', 'Kept on the PC'), ...fromModules('options', sw), sw('preload', 'Keep my services ready', 'Quicker to switch, uses more memory'),
@@ -394,6 +468,7 @@ let n = 0;
 setInterval(() => { if (paired && (!document.hidden || silence && !silence.paused)) { poll(); if (++n % 6 === 0) refresh(); } }, 1200);
 document.addEventListener('visibilitychange', () => { if (paired && !document.hidden) { poll(); refresh(); } });
 (async () => {
+  await dress(null);
   await loadModules('phone.js');
   // A module with a kind of its own gets a tab, before Options.
   for (const m of modules.values()) if (m.kind) $('[data-tab=options]').before(el('button', { 'data-tab': m.kind, hidden: '' }, svg(m.icon), m.label));

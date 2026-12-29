@@ -47,6 +47,10 @@ When a row is too long for the window, the arrows at its ends move along it and 
 | Arrows, Enter | Move around the posters and open one |
 | Esc | Leave search |
 
+An Xbox, DualShock 4 or DualSense controller does the same from the sofa: the D-pad or left stick moves, A opens, B goes back, Y searches with an on-screen keyboard, and the right stick is a mouse pointer. Settings lists every button.
+
+Settings > About Foyer shows the version. An installed copy looks for a newer one once a day, puts a dot on Settings, and has an **Update** button that installs it and opens Foyer again.
+
 ## Using it from a phone
 
 1. On the PC, press the phone button near the bottom of the left rail. Its panel opens beside whatever is playing.
@@ -96,6 +100,8 @@ Everything is in `%LOCALAPPDATA%\Foyer`:
 | JustWatch (unofficial API) | Titles, posters, episodes and links; receives searches and the title names being matched |
 | Wikidata | Grouping titles into series; receives IMDb ids |
 | Cloudflare trace page | Finding which country the PC appears to be in |
+| The services' own sites | Their icons, kept on this PC |
+| GitHub | The latest version of Foyer and of apps added from there, once a day, which can be turned off; and the installer when you press Update |
 
 ## Local API
 
@@ -107,7 +113,7 @@ The address is `http://127.0.0.1:38470`. Send the token from Settings as the `X-
 | `GET /v1/search?q=` | Search |
 | `GET /v1/favourites`, `/v1/recent`, `/v1/lists` | Stored lists |
 | `POST /v1/open` | Open a service, web address or title; add `"play": true` to start it |
-| `POST /v1/play`, `/pause`, `/toggle`, `/next`, `/skip`, `/stop` | Control playback |
+| `POST /v1/play`, `/pause`, `/toggle`, `/next`, `/previous`, `/skip`, `/stop` | Control playback |
 | `POST /v1/seek`, `/volume`, `/mute`, `/rate`, `/fullscreen` | Adjust playback |
 | `POST /v1/output` | Choose the screen or sound output |
 

@@ -25,10 +25,18 @@ public abstract class ExtensionModule : Module
     public virtual double PanelWidth => 360;
     public virtual string PanelButton => Name + " panel";
     public virtual string? PanelScript => null;
+    public virtual bool HasPanel => true;
+    /// <summary>True when it works with any page, so its panel is told about browser tabs as well as services.</summary>
+    public virtual bool AnySite => false;
+    public virtual string? OptionsPage => null;
+    /// <summary>The browser's id for it, when known before it is loaded.</summary>
+    public virtual string? BrowserId => ExtensionId;
+    protected virtual void Added(CoreWebView2BrowserExtension x) { }
 
     public string State { get; private set; } = "Off";
     public string? ExtensionId { get; private set; }
     string? _icon;
+    protected string? IconData => _icon;
     public bool Loaded => State == "On";
     public bool Wanted => Host.Settings.IsOn(Switch);
     /// <summary>False only while it is still being loaded for the first time.</summary>
@@ -62,6 +70,7 @@ public abstract class ExtensionModule : Module
             var ext = await Host.Profile.AddBrowserExtensionAsync(dir);
             if (!ext.IsEnabled) await ext.EnableAsync(true);
             ExtensionId = ext.Id;
+            Added(ext);
             _icon = Icon(dir);
             State = "On";
         }
@@ -74,7 +83,7 @@ public abstract class ExtensionModule : Module
         foreach (var x in await Host.Profile.GetBrowserExtensionsAsync()) if (x.Id == ExtensionId) { await x.EnableAsync(false); await x.EnableAsync(true); }
     }
 
-    static string? Icon(string dir)
+    protected static string? Icon(string dir)
     {
         try
         {

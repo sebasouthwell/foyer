@@ -29,7 +29,8 @@
       "enum": [
         "service",
         "module",
-        "extension"
+        "extension",
+        "skin"
       ]
     },
     "name": {
@@ -40,6 +41,11 @@
     "version": {
       "type": "string",
       "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "needs": {
+      "type": "string",
+      "pattern": "^\\d{1,4}\\.\\d{1,4}\\.\\d{1,4}$",
+      "description": "The oldest version of Foyer it works with"
     },
     "description": {
       "type": "string",
@@ -131,7 +137,17 @@
           "description": "JustWatch's codes for it"
         },
         "icon": {
-          "type": "string"
+          "type": "string",
+          "description": "Leave it out: the site's own icon is used. Only for an address whose picture you may use"
+        },
+        "noIcon": {
+          "type": "boolean",
+          "description": "Show a letter, and never fetch the site's icon"
+        },
+        "iconBack": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "The colour behind the icon when it is see-through; white without it"
         },
         "only": {
           "type": "string",
@@ -206,6 +222,475 @@
             },
             "watching": {
               "type": "string"
+            },
+            "episode": {
+              "type": "string",
+              "description": "The words that say which episode is playing"
+            }
+          }
+        }
+      }
+    },
+    "skin": {
+      "type": "object",
+      "description": "For a skin: its colours, letters and effects",
+      "additionalProperties": false,
+      "required": [
+        "colours"
+      ],
+      "properties": {
+        "colours": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "night",
+            "wall",
+            "velvet",
+            "seam",
+            "paper",
+            "mist",
+            "bulb"
+          ],
+          "properties": {
+            "night": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "wall": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "velvet": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "seam": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "paper": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "mist": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            },
+            "bulb": {
+              "type": "string",
+              "pattern": "^#[0-9a-fA-F]{6}$"
+            }
+          }
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "lettering": {
+          "enum": [
+            "plain",
+            "iron",
+            "neon",
+            "marquee",
+            "broadcast"
+          ]
+        },
+        "font": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,40}\\.(woff2|ttf)$"
+        },
+        "capitals": {
+          "type": "boolean"
+        },
+        "spacing": {
+          "type": "number",
+          "minimum": -0.1,
+          "maximum": 0.6
+        },
+        "logo": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,40}\\.(png|jpg|webp)$"
+        },
+        "icon": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,40}\\.(png)$"
+        },
+        "dim": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.6
+        },
+        "effects": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "mist",
+                  "embers",
+                  "dust",
+                  "rain",
+                  "snow",
+                  "lightning",
+                  "sigils",
+                  "glitch",
+                  "shatter"
+                ]
+              },
+              "colour": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "amount": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "speed": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          }
+        },
+        "antique": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z]{1,20}$"
+          }
+        },
+        "held": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z]{1,20}$"
+          }
+        },
+        "genres": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "horror": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "colour"
+              ],
+              "properties": {
+                "colour": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "effect": {
+                  "enum": [
+                    "mist",
+                    "embers",
+                    "dust",
+                    "rain",
+                    "snow",
+                    "lightning",
+                    "sigils",
+                    "glitch",
+                    "shatter"
+                  ]
+                }
+              }
+            },
+            "science-fiction": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "colour"
+              ],
+              "properties": {
+                "colour": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "effect": {
+                  "enum": [
+                    "mist",
+                    "embers",
+                    "dust",
+                    "rain",
+                    "snow",
+                    "lightning",
+                    "sigils",
+                    "glitch",
+                    "shatter"
+                  ]
+                }
+              }
+            },
+            "fantasy": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "colour"
+              ],
+              "properties": {
+                "colour": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "effect": {
+                  "enum": [
+                    "mist",
+                    "embers",
+                    "dust",
+                    "rain",
+                    "snow",
+                    "lightning",
+                    "sigils",
+                    "glitch",
+                    "shatter"
+                  ]
+                }
+              }
+            },
+            "crime": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "colour"
+              ],
+              "properties": {
+                "colour": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "effect": {
+                  "enum": [
+                    "mist",
+                    "embers",
+                    "dust",
+                    "rain",
+                    "snow",
+                    "lightning",
+                    "sigils",
+                    "glitch",
+                    "shatter"
+                  ]
+                }
+              }
+            },
+            "romance": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "colour"
+              ],
+              "properties": {
+                "colour": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "effect": {
+                  "enum": [
+                    "mist",
+                    "embers",
+                    "dust",
+                    "rain",
+                    "snow",
+                    "lightning",
+                    "sigils",
+                    "glitch",
+                    "shatter"
+                  ]
+                }
+              }
+            },
+            "history": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "colour"
+              ],
+              "properties": {
+                "colour": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "effect": {
+                  "enum": [
+                    "mist",
+                    "embers",
+                    "dust",
+                    "rain",
+                    "snow",
+                    "lightning",
+                    "sigils",
+                    "glitch",
+                    "shatter"
+                  ]
+                }
+              }
+            },
+            "documentary": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "colour"
+              ],
+              "properties": {
+                "colour": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "effect": {
+                  "enum": [
+                    "mist",
+                    "embers",
+                    "dust",
+                    "rain",
+                    "snow",
+                    "lightning",
+                    "sigils",
+                    "glitch",
+                    "shatter"
+                  ]
+                }
+              }
+            },
+            "family": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "colour"
+              ],
+              "properties": {
+                "colour": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "effect": {
+                  "enum": [
+                    "mist",
+                    "embers",
+                    "dust",
+                    "rain",
+                    "snow",
+                    "lightning",
+                    "sigils",
+                    "glitch",
+                    "shatter"
+                  ]
+                }
+              }
+            },
+            "comedy": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "colour"
+              ],
+              "properties": {
+                "colour": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "effect": {
+                  "enum": [
+                    "mist",
+                    "embers",
+                    "dust",
+                    "rain",
+                    "snow",
+                    "lightning",
+                    "sigils",
+                    "glitch",
+                    "shatter"
+                  ]
+                }
+              }
+            },
+            "action": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "colour"
+              ],
+              "properties": {
+                "colour": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "effect": {
+                  "enum": [
+                    "mist",
+                    "embers",
+                    "dust",
+                    "rain",
+                    "snow",
+                    "lightning",
+                    "sigils",
+                    "glitch",
+                    "shatter"
+                  ]
+                }
+              }
+            },
+            "drama": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "colour"
+              ],
+              "properties": {
+                "colour": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "effect": {
+                  "enum": [
+                    "mist",
+                    "embers",
+                    "dust",
+                    "rain",
+                    "snow",
+                    "lightning",
+                    "sigils",
+                    "glitch",
+                    "shatter"
+                  ]
+                }
+              }
+            },
+            "thriller": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "colour"
+              ],
+              "properties": {
+                "colour": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "effect": {
+                  "enum": [
+                    "mist",
+                    "embers",
+                    "dust",
+                    "rain",
+                    "snow",
+                    "lightning",
+                    "sigils",
+                    "glitch",
+                    "shatter"
+                  ]
+                }
+              }
             }
           }
         }

@@ -17,6 +17,8 @@ public partial class App : Application
             Shutdown(wrong.Count == 0 ? 0 : 1);
             return;
         }
+        // For the uninstaller, since a skin may have given them other names.
+        if (e.Args is ["--remove-shortcuts"]) { Shortcuts.Remove(); Shutdown(); return; }
         // One window per data folder: a second launch brings the first one forward.
         var id = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(Store.DataDir.ToLowerInvariant())))[..16];

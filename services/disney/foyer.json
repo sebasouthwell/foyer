@@ -11,6 +11,7 @@
   ],
   "service": {
     "order": 30,
+    "noIcon": true,
     "home": "https://www.disneyplus.com/home",
     "signIn": "https://www.disneyplus.com/identity/login",
     "search": "https://www.disneyplus.com/browse/search?q=",
@@ -30,7 +31,8 @@
     "pickEpisodeOnPage": true,
     "player": {
       "skipIntro": ".skip__button",
-      "play": "[data-testid=\"playback-action-button\"]"
+      "play": "[data-testid=\"playback-action-button\"]",
+      "episode": ".subtitle-field"
     }
   }
 }

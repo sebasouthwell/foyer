@@ -18,10 +18,10 @@ try {
     dotnet build "$try\foyer\Foyer.csproj" -c Release -nologo -v q -o "$try\built" | Where-Object { $_ -match 'error' }
     if ($LASTEXITCODE) { throw 'Foyer itself did not build.' }
     foreach ($id in $Take) {
-        $kind = if (Test-Path "$root\modules\$id") { 'modules' } elseif (Test-Path "$root\services\$id") { 'services' } else { throw "There is no module or service called '$id'." }
+        $kind = if (Test-Path "$root\modules\$id") { 'modules' } elseif (Test-Path "$root\services\$id") { 'services' } elseif (Test-Path "$root\skins\$id") { 'skins' } else { throw "There is no module, service or skin called '$id'." }
         New-Item -ItemType Directory -Force "$Out\$kind" | Out-Null
         Copy-Item "$root\$kind\$id" "$Out\$kind\$id" -Recurse
-        if ($kind -eq 'services') { continue }
+        if ($kind -ne 'modules') { continue }
         New-Item -ItemType Directory -Force "$try\$id" | Out-Null
         @"
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0-windows</TargetFramework><UseWPF>true</UseWPF><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>

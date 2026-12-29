@@ -22,10 +22,10 @@ public partial class MainWindow
         remoteAddresses = _store.Settings.Remote && RemoteServer.Addresses(_store.Settings.RemotePort) is { Count: > 0 } at ? at.Prepend(RemoteServer.ByName(_store.Settings.RemotePort)).Select(Address) : [],
         apiError = _store.Settings.Api ? _api.Error : null,
         services = Services.All.Select(s => ForScreen(s)), dataDir = Store.DataDir,
-        imports = Imports.All, importsRestart = Imports.NeedsRestart,
+        imports = Imports.All, skin = Skins.Now, skins = Skins.List(), importsRestart = Imports.NeedsRestart, importNews = Imports.News, importTrouble = Imports.Trouble,
     });
 
-    static object ForScreen(Service s) => new { s.Id, s.Name, s.Icon, search = s.Search != "", s.Module, wholeShow = s.WholeShow, note = s.SignOutNote };
+    static object ForScreen(Service s, string pictures = "https://foyer-pictures.example") => new { s.Id, s.Name, icon = Icons.For(s, pictures), ownIcon = Icons.IsOwn(s.Id), iconBack = Icons.IsOwn(s.Id) ? null : s.IconBack, search = s.Search != "", s.Module, wholeShow = s.WholeShow, note = s.SignOutNote };
 
     void PushState()
     {
@@ -41,7 +41,7 @@ public partial class MainWindow
         });
     }
 
-    IEnumerable<string> Panels() => Extensions.Where(x => x.Loaded).Select(x => x.Id);
+    IEnumerable<string> Panels() => Extensions.Where(x => x.Loaded && x.HasPanel).Select(x => x.Id);
 
     static Item ReadItem(JsonNode? n)
     {
@@ -51,12 +51,19 @@ public partial class MainWindow
         return i;
     }
 
+    async Task LookAt(Func<Task<Imports.Import>> look)
+    {
+        try { Post(new { type = "import", found = await look() }); }
+        catch (Exception e) when (e is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException or System.Net.Http.HttpRequestException or TaskCanceledException)
+        { Post(new { type = "import", error = e is System.IO.InvalidDataException ? e.Message : e is System.IO.IOException or UnauthorizedAccessException ? "That could not be read." : "GitHub could not be reached. Try again in a moment." }); }
+    }
+
     async Task FromShell(JsonObject m)
     {
         string? S(string k) => (string?)m[k];
         switch (S("type"))
         {
-            case "ready": PushSettings(); Each(m => m.ScreensReady()); PushLibrary(); PushState(); break;
+            case "ready": PushSettings(); Each(m => m.ScreensReady()); PushLibrary(); PushState(); PushControllers(); PushAbout(); break;
             case "module": if (_modules.Find(x => x.Id == S("id")) is { } to) await to.Message(S("act") ?? "", m); break;
             case "service": await OpenService(Services.Get(S("id"))!); break;
             case "serviceHome": await OpenService(Services.Get(S("id"))!, Services.Get(S("id"))!.Home); break;
@@ -83,15 +90,35 @@ public partial class MainWindow
             case "favourite":
                 { var i = ReadItem(m["item"]); Toast((_store.ToggleFavourite(i) ? "Saved " : "Removed ") + i.Title); PushLibrary(); break; }
             case "savePage": await SavePage(); break;
-            case "panel": { var k = S("id"); ShowPanel(k == _panel ? null : k); break; }
+            case "panel": { var k = S("id"); var page = (bool?)m["options"] == true ? Extension(k)?.OptionsPage : null; ShowPanel(k == _panel && page == _panelPage ? null : k, page); break; }
+            case "extensionList":
+                { var not = Extensions.Where(x => x is not AddedExtension).Select(x => x.BrowserId).OfType<string>().ToHashSet(); Post(new { type = "extension", list = await Task.Run(() => AddedExtension.InBrowsers(not)) }); break; }
+            case "extensionLook": await LookAtExtension(S("id")); break;
+            case "extensionAdd": await AddExtension(S("id") ?? ""); break;
+            case "extensionRemove": await RemoveExtension(S("key") ?? ""); break;
             case "options": _store.Settings.Options = !_store.Settings.Options; Layout(); PushSettings(); _store.Save(); break;
-            case "importLook":
-                try { Post(new { type = "import", found = await Imports.Look(S("url") ?? "") }); }
-                catch (Exception e) when (e is System.IO.InvalidDataException or System.IO.IOException or System.Net.Http.HttpRequestException or TaskCanceledException)
-                { Post(new { type = "import", error = e is System.IO.InvalidDataException ? e.Message : "GitHub could not be reached. Try again in a moment." }); }
+            case "importLook": await LookAt(() => Imports.Look(S("url") ?? "")); break;
+            case "importFile":
+                var pick = Environment.GetEnvironmentVariable("FOYER_PICK");
+                if (pick == null)
+                {
+                    var ask = new Microsoft.Win32.OpenFileDialog { Title = "Choose an app or a skin", Filter = "For Foyer (*.zip, foyer.json)|*.zip;foyer.json" };
+                    if (ask.ShowDialog(this) == true) pick = ask.FileName;
+                }
+                if (pick == null) Post(new { type = "import" }); else await LookAt(() => Imports.LookAtFile(pick));
                 break;
-            case "importAdd": Imports.Add(S("id") ?? "", S("commit") ?? ""); PushSettings(); break;
-            case "importRemove": Imports.Remove(S("id") ?? ""); PushSettings(); break;
+            case "iconPick" when Services.Get(S("id")) is { } its:
+                var pic = Environment.GetEnvironmentVariable("FOYER_PICK");
+                if (pic == null)
+                {
+                    var ask = new Microsoft.Win32.OpenFileDialog { Title = $"Choose a picture for {its.Name}", Filter = "Pictures (*.png, *.jpg, *.webp, *.ico)|*.png;*.jpg;*.jpeg;*.webp;*.ico" };
+                    if (ask.ShowDialog(this) == true) pic = ask.FileName;
+                }
+                if (pic != null) try { Icons.Choose(its, pic); PushSettings(); } catch (Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException) { Toast(e.Message); }
+                break;
+            case "iconReset" when Services.Get(S("id")) is { } its: Icons.Forget(its); PushSettings(); break;
+            case "importAdd": Imports.Add(S("id") ?? "", S("commit") ?? ""); DressUp(false); PushSettings(); break;
+            case "importRemove": Imports.Remove(S("id") ?? ""); DressUp(true); PushSettings(); break;
             case "removeDevice": _store.Settings.Devices = [.. _store.Settings.Devices.Where(d => d.Id != S("id"))]; _store.Save(); PushSettings(); break;
             case "forget": _store.Recent.RemoveAll(r => r.Key == S("key")); _store.Save(); foreach (var v in Views) v.Playing = null; PushLibrary(); break;
             case "clearRecent": _store.Recent.Clear(); _store.Save(); PushLibrary(); break;
@@ -100,6 +127,9 @@ public partial class MainWindow
             case "settings": await ChangeSettings(m["change"]!.AsObject()); break;
             case "stop": await Stop(); break;
             case "full": await GoFull(!_isFull); break;
+            case "updateLook": await LookForUpdate(true); break;
+            case "update": await Update(); break;
+            case "updatePage": OpenReleases(); break;
             case "outputs": PushOutputs(); break;
             case "output": if (ChooseOutput(S("screen"), S("sound")) is { } wrong) { Toast(wrong); PushOutputs(); } break;
             case "minimise": SystemCommands.MinimizeWindow(this); break;

@@ -74,7 +74,11 @@ public partial class MainWindow
         };
         c.HistoryChanged += (_, _) => StateSoon();
         c.DocumentTitleChanged += (_, _) => StateSoon();
-        c.FaviconChanged += (_, _) => StateSoon();
+        c.FaviconChanged += async (_, _) =>
+        {
+            StateSoon();
+            if (v.Service is { } s && c.FaviconUri != "" && await Icons.FromPage(s, c.Source, await c.ExecuteScriptAsync(Icons.Script), () => c.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png))) PushSettings();
+        };
         c.IsDocumentPlayingAudioChanged += (_, _) =>
         {
             if (c.IsDocumentPlayingAudio)
@@ -181,7 +185,7 @@ public partial class MainWindow
         {
             _last = v;
             if (from != v) _ = v.Ask("f.release()");
-            if (_panel != null && v.Service != null && from != v) ShowPanel(_panel); // follow the service on screen
+            if (_panel != null && v.Service != null && from != v) ShowPanel(_panel, _panelPage); // follow the service on screen
             Dispatcher.BeginInvoke(() => { if (_active == v) v.Ctl.Focus(); }, DispatcherPriority.Input);
         }
         else _shell.Focus();

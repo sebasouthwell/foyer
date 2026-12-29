@@ -83,6 +83,8 @@ public partial class MainWindow
         v.Playing.Position = (double?)status["position"];
         v.Playing.Duration = length;
         v.Playing.ResumeUrl = url;
+        var at = v.EpisodeShow?.Key == v.Playing.Key ? v.Episode : null;
+        (v.Playing.Episode, v.Playing.EpisodeName) = (at?.Id, at == null ? null : $"S{at.Season} E{at.Number}");
         _store.Opened(v.Playing, v.Service.Id);
         Each(m => m.Watched(v.Service));
         PushLibrary();

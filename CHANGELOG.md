@@ -1,0 +1,18 @@
+# What is new
+
+Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
+
+## 1.0.1
+The first version with an installer. Foyer is an independent project, not affiliated with any of the services it opens.
+
+- **Installer and updates**: Foyer-Setup needs no administrator and nothing else installed first. Run it again to repair or uninstall. From now on Foyer looks for a new version once a day, shows a small bell beside the window buttons when there is one, and Settings has an Update button.
+- **Game controllers**: Xbox, DualShock 4 and DualSense controllers move around Foyer, work the player and type into search on an on-screen keyboard. The right stick is a mouse for sign-in pages. A selects or clicks, whichever you were just doing. Settings lists the buttons and can turn controllers off.
+- **Skins**: change the colours, logo, lettering and effects on the PC and the phone together, from the paintbrush button. Comes with Premiere and Night rain, and takes more from GitHub, a .zip or a folder.
+- **Episodes**: Foyer shows which episode is playing, and can go back to the one before.
+- **Phone remote**: smooth movement between pages, and room for the whole screen as a home-screen app on an iPhone.
+- **Added apps and skins keep to themselves**: updating Foyer leaves them alone. Each has its own version and can say which Foyer it needs, and Settings tells you when one from GitHub has a newer version.
+- **Services' icons** come from each service's own site, on your PC. Foyer no longer refers to any logos, and shows a letter until it has the icon (Disney+ always has a letter). Press one in Settings to use a picture of your own.
+- **Browser extensions**: add ones from Chrome, Edge or Brave, or a .crx or .zip, and open their menus beside the page. With many, one button lists them all.
+- **Settings** has tabs and a search box.
+- **Fixed**: closing Foyer could leave its browser running unseen when an extension had opened a window of its own.
+- **Fixed**: the phone could offer to play something that was already playing, when a service's page was stuck loading.

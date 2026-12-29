@@ -20,13 +20,13 @@ $private = $null; $file = Join-Path $root 'private.json'
 if (Test-Path $file) { $private = Get-Content $file -Raw -Encoding UTF8 | ConvertFrom-Json }
 if (-not $PSBoundParameters.ContainsKey('Without')) { $Without = @($private.without) }
 $Without = @($Without | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-foreach ($w in $Without) { if (-not (Test-Path "$root\modules\$w") -and -not (Test-Path "$root\services\$w")) { throw "There is no module or service called '$w'." } }
+foreach ($w in $Without) { if (-not (Test-Path "$root\modules\$w") -and -not (Test-Path "$root\services\$w") -and -not (Test-Path "$root\skins\$w")) { throw "There is no module, service or skin called '$w'." } }
 
 $skip = @('bin', 'obj', 'dist', 'local.json', 'private.json')
 $files = Get-ChildItem $root -Recurse -File -Force | Where-Object {
     $rel = $_.FullName.Substring($root.Length + 1); $parts = $rel -split '\\'
     -not ($skip -contains $parts[0]) -and -not ($parts[0].StartsWith('.') -and $rel -ne '.gitignore') -and
-    -not ($parts.Count -gt 2 -and @('modules', 'services') -contains $parts[0] -and $Without -contains $parts[1])
+    -not ($parts.Count -gt 2 -and @('modules', 'services', 'skins') -contains $parts[0] -and $Without -contains $parts[1])
 }
 foreach ($f in $files) {
     $to = Join-Path $Out $f.FullName.Substring($root.Length + 1)

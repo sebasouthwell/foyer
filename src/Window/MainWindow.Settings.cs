@@ -8,7 +8,7 @@ namespace Foyer;
 public partial class MainWindow
 {
     // Foyer's own settings that its screens may change. Tokens, paired devices and the like have ways of their own.
-    static readonly string[] FromScreens = ["autoRegion", "region", "hidden", "fullOnPlay", "skipAds", "skipIntros", "nextEpisode", "preload", "groupSeries", "track", "options", "api", "apiPort", "remote", "welcomed"];
+    static readonly string[] FromScreens = ["autoRegion", "region", "hidden", "fullOnPlay", "skipAds", "skipIntros", "nextEpisode", "preload", "groupSeries", "track", "options", "api", "apiPort", "remote", "controller", "updates", "welcomed", "look"];
 
     async Task ChangeSettings(JsonObject change)
     {
@@ -21,13 +21,17 @@ public partial class MainWindow
         var next = node.Deserialize<Settings>(Store.Json)!;
         if (next.ApiPort is < 1024 or > 65535) next.ApiPort = s.ApiPort;
         if (!Regex.IsMatch(next.Region, "^[A-Z]{2}$")) next.Region = s.Region;
+        next.Look = (next.Look ?? new()).Clean();
         if (change.ContainsKey("newToken")) next.ApiToken = Settings.NewToken();
         _store.Settings = next;
         _store.Save();
+        if (change.ContainsKey("look")) DressUp(true);
         if (s.Api != next.Api || s.ApiPort != next.ApiPort || s.ApiToken != next.ApiToken) StartApi();
+        if (_controllers != null) _controllers.On = next.Controller;
         if (s.Remote != next.Remote) await StartRemote();
         var asked = change.Select(c => c.Key).ToHashSet();
         foreach (var m in _modules) await m.SettingsChanged(asked);
+        StateSoon(); // an extension may have gained or lost its panel
         foreach (var v in Views) _ = v.Ask($"f.configure({SkipConfig()})");
         if (s.Region != next.Region) await RegionChanged(false); else PushSettings();
         if (next.AutoRegion && !s.AutoRegion) await CheckRegion(TimeSpan.Zero);
@@ -35,7 +39,7 @@ public partial class MainWindow
 
     async Task SignOut(Service s)
     {
-        var c = _shell.CoreWebView2;
+        var c = _keeper.CoreWebView2;
         foreach (var k in await c.CookieManager.GetCookiesAsync(""))
             if (s.CookieDomains.Any(d => Services.HostIs(k.Domain.TrimStart('.'), d))) c.CookieManager.DeleteCookie(k);
         foreach (var origin in s.CookieDomains.Select(d => "https://www." + d))

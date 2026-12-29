@@ -38,6 +38,8 @@ public class Item
     public double? Duration { get; set; }
     public string? ResumeUrl { get; set; }
     public DateTime? At { get; set; }
+    public string? Episode { get; set; } // its id in the catalogue
+    public string? EpisodeName { get; set; } // "S2 E3"
     public List<string> Series { get; set; } = [];
 }
 
@@ -59,8 +61,13 @@ public class Settings
     public bool Api { get; set; } = true;
     public int ApiPort { get; set; } = 38470;
     public string ApiToken { get; set; } = NewToken();
+    public Look Look { get; set; } = new(); // the skin and what the user changed about it
     public bool Welcomed { get; set; } // the tour in ui/welcome.js has been seen or skipped
     public bool Remote { get; set; }
+    public bool Controller { get; set; } = true;
+    public bool Updates { get; set; } = true; // look for a newer version once a day
+    public DateTime? LookedForUpdate { get; set; }
+    public string? LastVersion { get; set; } // the one that ran last, to say so after an update
     public int RemotePort { get; set; } = 38480;
     public List<RemoteDevice> Devices { get; set; } = [];
     public string? Sound { get; set; } // a sound output's id; null follows Windows
@@ -148,7 +155,7 @@ public class Store
     {
         // Opening a title again must not forget how far it was watched.
         if (Recent.Find(r => r.Key == i.Key) is { } old && old.LastService == service && i.Position == null)
-            (i.Position, i.Duration, i.ResumeUrl) = (old.Position, old.Duration, old.ResumeUrl);
+            (i.Position, i.Duration, i.ResumeUrl, i.Episode, i.EpisodeName) = (old.Position, old.Duration, old.ResumeUrl, old.Episode, old.EpisodeName);
         Recent.RemoveAll(r => r.Key == i.Key);
         i.LastService = service;
         i.At = DateTime.UtcNow;

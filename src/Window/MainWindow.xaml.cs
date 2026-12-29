@@ -33,6 +33,8 @@ public partial class MainWindow : Window
     WindowState _beforeFull;
     int _tabNo;
     readonly Dictionary<string, View> _panels = []; // extension panels, beside the page
+    readonly WebView2 _keeper = new() { Visibility = Visibility.Hidden };
+    string? _panelPage;     // set when it shows something other than its usual page
     string? _panel;         // the one that is open
     CancellationTokenSource? _search;
 
@@ -40,6 +42,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         PlugIn();
+        DressUp(true);
         WindowChrome.SetWindowChrome(this, Chrome());
         _api = new LocalApi((m, p, b, q) => Dispatcher.InvokeAsync(() => ApiCall(m, p, b, q)).Task.Unwrap());
         _remote = new RemoteServer((m, p, b, q) => Dispatcher.InvokeAsync(() => ApiCall(m, p, b, q)).Task.Unwrap(),
@@ -81,9 +84,25 @@ public partial class MainWindow : Window
             _remote.Dispose();
             _code?.Close();
         };
+        Closed += (_, _) => CloseBrowser();
         _tick.Tick += async (_, _) => await PushPlayer();
         _stateSoon.Tick += (_, _) => { _stateSoon.Stop(); PushState(); };
         Layout();
+    }
+
+    /// <summary>Closes every page and waits for the browser to end. An extension that opened a window of its own, which nobody can see, would keep it running.</summary>
+    void CloseBrowser()
+    {
+        try
+        {
+            if (_shell.CoreWebView2 == null) return;
+            using var browser = System.Diagnostics.Process.GetProcessById((int)_shell.CoreWebView2.BrowserProcessId);
+            foreach (var v in Views.Concat(_panels.Values).ToList()) v.Ctl.Dispose();
+            _keeper.Dispose();
+            _shell.Dispose();
+            if (!browser.WaitForExit(2500)) browser.Kill();
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or System.Runtime.InteropServices.COMException) { Store.Log("closing: " + e.Message); }
     }
 
     static WindowChrome Chrome() => new()
@@ -107,7 +126,12 @@ public partial class MainWindow : Window
             _env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Store.DataDir, "browser"),
                 new CoreWebView2EnvironmentOptions(args) { AreBrowserExtensionsEnabled = true });
             ShellHost.Children.Add(_shell);
-            await _shell.EnsureCoreWebView2Async(_env);
+            // Foyer's own screens have a profile to themselves, so no extension that works on every page can reach them.
+            // An empty page stands for the other profile, which everything else shares.
+            var apart = _env.CreateCoreWebView2ControllerOptions();
+            apart.ProfileName = "foyer-screens";
+            Stage.Children.Add(_keeper);
+            await Task.WhenAll(_shell.EnsureCoreWebView2Async(_env, apart), _keeper.EnsureCoreWebView2Async(_env));
         }
         catch (Exception e)
         {
@@ -128,9 +152,18 @@ public partial class MainWindow : Window
         c.SetVirtualHostNameToFolderMapping(UiScripts.ImportsHost, Imports.Folder, CoreWebView2HostResourceAccessKind.DenyCors);
         // Some pictures need a token that pages never see, so a module fetches them. They have their own made-up host
         // because WebView2 does not raise this event for a host that is mapped to a folder.
+        c.AddWebResourceRequestedFilter("https://foyer-skins.example/*", CoreWebView2WebResourceContext.All);
         c.AddWebResourceRequestedFilter("https://foyer-pictures.example/*", CoreWebView2WebResourceContext.Image);
         c.WebResourceRequested += async (_, e) =>
         {
+            var at = new Uri(e.Request.Uri);
+            if (at.Host == "foyer-skins.example")
+            {
+                e.Response = at.AbsolutePath.Split('/') is ["", var skin, var file] && Skins.File(skin, file) is { } f
+                    ? _env.CreateWebResourceResponse(new MemoryStream(f.Bytes), 200, "OK", $"Content-Type: {f.Type}\nAccess-Control-Allow-Origin: https://foyer.example\nX-Content-Type-Options: nosniff")
+                    : _env.CreateWebResourceResponse(null, 404, "Not Found", "");
+                return;
+            }
             using var d = e.GetDeferral();
             var pic = await Picture(new Uri(e.Request.Uri).AbsolutePath);
             e.Response = pic is { } x
@@ -170,6 +203,7 @@ public partial class MainWindow : Window
         foreach (var x in Extensions) await x.Load();
         PushSettings();
         await Preload();
+        if (await Icons.FromSites(Shown)) PushSettings(); // for those that have not been opened
         Each(m => m.Settled());
     }
 }

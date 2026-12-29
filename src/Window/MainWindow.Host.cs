@@ -8,7 +8,8 @@ namespace Foyer;
 // What the window offers its modules, and how it asks them things. See Modules/Module.cs.
 public partial class MainWindow : IHost
 {
-    readonly List<Module> _modules = Module.FindAll();
+    // Replaced, never changed in place: something may be going through it.
+    List<Module> _modules = [.. Module.FindAll(), .. AddedExtension.All()];
     IEnumerable<ExtensionModule> Extensions => _modules.OfType<ExtensionModule>();
     ExtensionModule? Extension(string? id) => Extensions.FirstOrDefault(x => x.Id == id);
     Module? ModuleFor(Item i) => _modules.Find(m => m.Kind != null && m.Kind == i.Kind);
@@ -35,12 +36,13 @@ public partial class MainWindow : IHost
     async Task<(string Type, byte[] Bytes)?> Picture(string path)
     {
         var at = path.Trim('/').Split('/');
+        if (at is ["icons", var id]) return Icons.Read(id);
         return at.Length == 2 && _modules.Find(m => m.PicturePath == at[0]) is { } m ? await m.Picture(at[1]) : null;
     }
 
     // ---- IHost ----
     CoreWebView2Environment IHost.Browser => _env;
-    CoreWebView2Profile IHost.Profile => _shell.CoreWebView2.Profile;
+    CoreWebView2Profile IHost.Profile => _keeper.CoreWebView2.Profile;
     Window IHost.Window => this;
     Panel IHost.Hidden => Stage;
     Settings IHost.Settings => _store.Settings;

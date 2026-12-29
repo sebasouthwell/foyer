@@ -3,7 +3,7 @@
    stop with tour(): [[position, selector, title, text], ...]. */
 const STOPS = () => [
   [10, '#search', 'Search everything at once', 'Type a film or a show and Foyer looks across all your services. Ctrl+K brings you here from anywhere.'],
-  [20, '#rail button:not(.panel):not(.phone):not([title=Settings])', 'Your services live here', 'Each one opens inside Foyer. Sign in once and you stay signed in. A small light marks the ones already open.'],
+  [20, '#rail button:not(.panel):not(.phone):not(.look):not([title=Settings])', 'Your services live here', 'Each one opens inside Foyer. Sign in once and you stay signed in. A small light marks the ones already open.'],
   [30, '#filters .seg', 'Narrow it down', 'Show only films, only TV, or what a single service has.'],
   [40, '#shelves .shelf:has(.poster)', 'Rows that keep up with you', 'What you saved, what you are part-way through, and what is popular now. Point at a title to see more, or press it to open it.'],
   [50, '#rail .panel', 'Extras beside the film', 'Extensions open in a panel at the side, without leaving what is playing.'],
@@ -25,7 +25,7 @@ function startTour() {
   const seen = s => [...document.querySelectorAll(s)].some(e => e.getClientRects().length);
   tour = { stops: null, at: -1, seen };
   document.body.append(h('div', { id: 'tour', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tourTitle' }, h('div', { class: 'spot hello' }), h('div', { class: 'say hello' })));
-  for (const s of ['#main', '#rail', '#phone', '#search', '#nav']) $(s).inert = true;
+  for (const s of ['#main', '#rail', '#phone', '#skins', '#search', '#nav']) $(s).inert = true;
   document.activeElement?.blur(); document.addEventListener('keydown', tourPress, true);
   // Rows and pictures still arriving move things about, so the light keeps to its place.
   tour.timer = setInterval(() => ['home'].includes(state.active) ? tourPlace() : tour.at >= 0 && endTour(), 200);
@@ -34,7 +34,7 @@ function startTour() {
 function endTour(then) {
   if (!tour) return;
   clearInterval(tour.timer); tour = null; $('#tour').remove(); document.removeEventListener('keydown', tourPress, true);
-  for (const s of ['#main', '#rail', '#phone', '#search', '#nav']) $(s).inert = false;
+  for (const s of ['#main', '#rail', '#phone', '#skins', '#search', '#nav']) $(s).inert = false;
   if (!settings.welcomed) send('settings', { change: { welcomed: true } });
   then?.();
 }
@@ -48,7 +48,7 @@ function tourStep(to) {
   say.replaceChildren(...[
     h('h2', { id: 'tourTitle' }, hello ? 'Welcome to Foyer' : stop[2]),
     h('p', {}, hello ? 'Everything you watch, in one place. Shall we turn the lights on and look around?' : stop[3]),
-    h('div', { class: 'go' }, next, last && h('button', { class: 'btn', onclick: () => endTour(() => send('screen', { id: 'settings' })) }, 'Sign in to my services'),
+    h('div', { class: 'go' }, next, last && h('button', { class: 'btn', onclick: () => endTour(() => openSettings('services')) }, 'Sign in to my services'),
       !hello && !last && h('button', { class: 'btn', onclick: () => tourStep(tour.at - 1) }, 'Back'), !last && h('button', { class: 'link', onclick: () => endTour() }, 'Skip')),
     !hello && h('small', {}, `${tour.at + 1} of ${tour.stops.length}`)].filter(Boolean));
   say.classList.remove('in'); tourPlace(); void say.offsetWidth; say.classList.add('in'); next.focus({ preventScroll: true });

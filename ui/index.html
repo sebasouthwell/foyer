@@ -2,14 +2,16 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://foyer-imports.example; style-src 'self'; font-src 'self'; img-src 'self' https: data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://foyer-imports.example; style-src 'self'; font-src 'self' https://foyer-skins.example; img-src 'self' https: data:">
 <title>Foyer</title>
 <link rel="preconnect" href="https://images.justwatch.com">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="skin.css">
 </head>
 <body>
 <header id="bar">
+  <div class="skin-logo" hidden></div>
   <div id="nav">
     <button data-act="back" aria-label="Back" title="Back"><svg><use href="#i-back"/></svg></button>
     <button data-act="forward" aria-label="Forward" title="Forward"><svg><use href="#i-forward"/></svg></button>
@@ -23,17 +25,20 @@
   </form>
   <button data-act="save" id="save" title="Save what is on screen (Ctrl+D)"><svg><use href="#i-heart"/></svg><span>Save</span></button>
   <div id="transport" hidden>
+    <button data-player="previous" id="previous" aria-label="Previous episode" title="Previous episode" hidden><svg><use href="#i-prev"/></svg></button>
     <button data-player="seekBy" data-value="-10" aria-label="Back 10 seconds" title="Back 10 seconds"><svg><use href="#i-rew"/></svg></button>
     <button data-player="toggle" id="toggle" aria-label="Play"><svg><use href="#i-play"/></svg></button>
     <button data-player="seekBy" data-value="10" aria-label="Forward 10 seconds" title="Forward 10 seconds"><svg><use href="#i-ff"/></svg></button>
+    <button data-player="next" id="next" aria-label="Next episode" title="Next episode" hidden><svg><use href="#i-next"/></svg></button>
     <button id="rate" title="Playback speed, for following the dialogue">1×</button>
     <button data-player="skip" id="skip" hidden>Skip</button>
     <button data-act="full" aria-label="Full screen" title="Full screen (F11)"><svg><use href="#i-full"/></svg></button>
     <button data-act="stop" id="stop" aria-label="Stop and close" title="Stop and close"><svg><use href="#i-stop"/></svg></button>
-    <span id="time"></span>
+    <span id="episode" hidden></span><span id="time"></span>
   </div>
   <button data-act="options" id="options" title="Playback options"><svg><use href="#i-gear"/></svg><span>Options</span></button>
   <div id="grip"></div>
+  <button id="bell" hidden><svg><use href="#i-bell"/></svg><i class="live"></i></button>
   <div id="window">
     <button data-act="minimise" aria-label="Minimise"><svg><use href="#i-min"/></svg></button>
     <button data-act="maximise" aria-label="Maximise"><svg><use href="#i-max"/></svg></button>
@@ -45,7 +50,9 @@
 <div id="strip" hidden></div>
 
 <nav id="rail" aria-label="Places"></nav>
-<aside id="phone" aria-label="Phone remote" hidden></aside>
+<aside id="phone" class="own-panel" aria-label="Phone remote" hidden></aside>
+<aside id="extensions" class="own-panel" aria-label="Extensions" hidden></aside>
+<aside id="skins" class="own-panel" aria-label="Skins" hidden></aside>
 
 <main id="main">
   <div id="tabs" hidden></div>
@@ -76,18 +83,30 @@
   <symbol id="i-home" viewBox="0 0 24 24"><path d="M5 20V11a7 7 0 0 1 14 0v9zM10 20v-6h4v6"/></symbol>
   <symbol id="i-web" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c5 5 5 11 0 16M12 4c-5 5-5 11 0 16"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-look" viewBox="0 0 24 24"><path d="M20 4c-5 1-9.500 5.500-11.500 9.500l2.500 2.500C15 14 19.500 9 20 4z"/><path d="M8 14.500c-2.500 0-3.500 1.500-3.500 3.200 0 1-.5 1.800-1.500 2.300 3.500.8 7 0 7-3"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 6v12L9.500 12z"/><path d="M6.500 6v12"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 6v12l8.500-6z"/><path d="M17.500 6v12"/></symbol>
   <symbol id="i-full" viewBox="0 0 24 24"><path d="M5 9V5h4M19 9V5h-4M5 15v4h4M19 15v4h-4"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><path fill="currentColor" d="M7 7h10v10H7z"/></symbol>
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.500h11M9 12h11M9 17.500h11M4.500 6.500h.01M4.500 12h.01M4.500 17.500h.01"/></symbol>
+  <symbol id="i-extension" viewBox="0 0 24 24"><path d="M10 5.500a2 2 0 0 1 4 0V7h3.500A1.500 1.500 0 0 1 19 8.500V12h-1.500a2 2 0 0 0 0 4H19v2.500a1.500 1.500 0 0 1-1.500 1.500H14v-1.500a2 2 0 0 0-4 0V20H6.500A1.500 1.500 0 0 1 5 18.500V15h1a2 2 0 0 0 0-4H5V8.500A1.500 1.500 0 0 1 6.500 7H10z"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15z"/><path d="M10 20.500h4"/></symbol>
   <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.500"/><path d="M11 17.800h2"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-sound" viewBox="0 0 24 24"><path d="M5 10v4h3l4 3.500v-11L8 10zM16 9.500a4 4 0 0 1 0 5"/></symbol>
 </defs></svg>
+<script src="effects.js"></script>
+<script src="skin.js"></script>
+<script src="look.js"></script>
 <script src="series.js"></script>
 <script src="modules.js"></script>
 <script src="phone-panel.js"></script>
 <script src="welcome.js"></script>
 <script src="imports.js"></script>
+<script src="updates.js"></script>
+<script src="settings.js"></script>
+<script src="extensions.js"></script>
 <script src="app.js"></script>
+<script src="controller.js"></script>
 </body>
 </html>

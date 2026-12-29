@@ -1,0 +1,31 @@
+{
+  "$schema": "../../docs/foyer.schema.json",
+  "foyer": 1,
+  "id": "premiere",
+  "kind": "skin",
+  "name": "Premiere",
+  "version": "1.0.1",
+  "description": "Red curtain, gold bulbs and dust in the projector’s beam",
+  "skin": {
+    "colours": {
+      "night": "#1c0709",
+      "wall": "#2b0d11",
+      "velvet": "#4a161d",
+      "seam": "#6e2730",
+      "paper": "#fbeee2",
+      "mist": "#d0a9a2",
+      "bulb": "#f5b942"
+    },
+    "lettering": "marquee",
+    "font": "letters.woff2",
+    "icon": "icon.png",
+    "effects": [
+      {
+        "kind": "dust",
+        "colour": "#ffe2a8",
+        "amount": 0.6,
+        "speed": 0.4
+      }
+    ]
+  }
+}

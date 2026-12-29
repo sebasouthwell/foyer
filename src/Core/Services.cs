@@ -16,7 +16,9 @@ public class Service
     public string[] Hosts { get; set; } = [];
     public string[] CookieDomains { get; set; } = [];
     public string[] Packages { get; set; } = []; // JustWatch's codes for it; without any, it is not in the film catalogue
-    public string Icon { get; set; } = "";
+    public string Icon { get; set; } = ""; // usually empty: the site's own icon is used, see Icons.cs
+    public bool NoIcon { get; set; } // show its first letter, and never fetch its icon; the user can still choose a picture
+    public string? IconBack { get; set; } // the colour behind an icon that is see-through, such as #000000; white without it
     public string? Only { get; set; } // a pattern for which addresses on those hosts are the service itself
     public string[] PageNames { get; set; } = []; // more names that its page titles end in, as patterns
     public string? SignOutNote { get; set; }
@@ -73,7 +75,7 @@ public class Service
                     }
                     all.Add(s);
                 }
-                catch (Exception e) { Store.Log($"service {Path.GetFileName(dir)} left out: {e.Message}"); }
+                catch (Exception e) { Imports.Trouble[Path.GetFileName(dir)] = e is InvalidDataException ? e.Message : "It may be made for another version of Foyer."; Store.Log($"service {Path.GetFileName(dir)} left out: {e.Message}"); }
         }
         Take(Directory.Exists(own) ? Directory.GetDirectories(own) : [], false);
         Take(Imports.Folders("services"), true);

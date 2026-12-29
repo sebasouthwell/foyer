@@ -20,9 +20,11 @@ public class Manifest
     /// <summary>The version of the standard it follows.</summary>
     public int Foyer { get; set; }
     public string Id { get; set; } = "";
-    public string Kind { get; set; } = ""; // service | module | extension
+    public string Kind { get; set; } = ""; // service | module | extension | skin
     public string Name { get; set; } = "";
     public string Version { get; set; } = "";
+    /// <summary>The oldest version of Foyer itself that it works with, such as 1.2.0. Any, when it does not say.</summary>
+    [JsonPropertyName("needs")] public string? NeedsFoyer { get; set; }
     public string Description { get; set; } = "";
     public string? Author { get; set; }
     public string? Homepage { get; set; }
@@ -30,6 +32,8 @@ public class Manifest
     [JsonPropertyName("uses")] public string[] Needs { get; set; } = [];
     /// <summary>For a service: its sites and buttons.</summary>
     public Service? Service { get; set; }
+    /// <summary>For a skin: its colours, letters and effects.</summary>
+    public Skin? Skin { get; set; }
     /// <summary>For a module or extension: the class that Foyer starts.</summary>
     public string? Class { get; set; }
     /// <summary>For a module or extension: settings people may change, with what they start as.</summary>
@@ -65,27 +69,42 @@ public class Manifest
             // The version comes first: a later standard may have fields that this one does not know.
             var o = JsonNode.Parse(text, null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject ?? throw Bad("foyer.json is not an object");
             if (o["foyer"] is not JsonValue v || !v.TryGetValue(out int standard) || standard < 1) throw Bad($"foyer.json needs \"foyer\": {Standard}, the version of the standard");
-            if (standard > Standard) throw Bad("it was made for a newer Foyer");
+            if (standard > Standard) throw Bad("it was made for a newer Foyer, so update Foyer first");
+            // This too, since what is new in that version may include fields.
+            if (o["needs"] is { } least)
+            {
+                if (least is not JsonValue w || !w.TryGetValue(out string? version) || !Regex.IsMatch(version, @"^\d{1,4}\.\d{1,4}\.\d{1,4}$")) throw Bad("\"needs\" must be a version of Foyer, such as 1.0.0");
+                if (!Updates.AtLeast(version)) throw Bad($"it needs Foyer {version}, and this is {Updates.Version}, so update Foyer first");
+            }
             m = JsonSerializer.Deserialize<Manifest>(text, Strict)!;
         }
         catch (JsonException e) { throw Bad("foyer.json: " + Regex.Replace(e.Message, @"^The JSON property '([^']+)' could not be mapped.*$", "\"$1\" is not a field of the standard").Replace("System.Text.Json.", "")); }
 
         if (!Regex.IsMatch(id, "^[a-z0-9][a-z0-9-]{0,40}$")) throw Bad("the folder's name may have only small letters, digits and hyphens");
         if (m.Id != id) throw Bad($"\"id\" must be the folder's name, but it is \"{m.Id}\"");
-        if (m.Kind is not ("service" or "module" or "extension")) throw Bad("\"kind\" must be service, module or extension");
+        if (m.Kind is not ("service" or "module" or "extension" or "skin")) throw Bad("\"kind\" must be service, module, extension or skin");
         var folder = Path.GetFileName(Path.GetDirectoryName(dir));
-        if ((m.Kind == "service" ? "services" : "modules") != folder) throw Bad($"a {m.Kind} does not belong in {folder}/");
+        if (FolderOf(m.Kind) != folder) throw Bad($"a {m.Kind} does not belong in {folder}/");
         if (m.Name.Trim() is "" or { Length: > 40 }) throw Bad("\"name\" must have 1 to 40 characters");
         if (!Regex.IsMatch(m.Version, @"^\d+\.\d+\.\d+$")) throw Bad("\"version\" must look like 1.0.0");
         if (m.Description.Trim() is "" or { Length: > 200 }) throw Bad("\"description\" must have 1 to 200 characters");
         if (m.Homepage != null && !Services.IsWeb(m.Homepage)) throw Bad("\"homepage\" must be a web address");
         if (m.Needs.FirstOrDefault(u => !Uses.ContainsKey(u)) is { } odd) throw Bad($"\"uses\" has \"{odd}\", which is not one of {string.Join(", ", Uses.Keys)}");
 
+        if (m.Kind == "skin")
+        {
+            if (m.Skin is not { } look) throw Bad("a skin needs \"skin\"");
+            if (m.Service != null || m.Class != null || m.Settings.Count > 0 || m.Needs.Length > 0) throw Bad("a skin is only a look: it cannot have \"service\", \"class\", \"settings\" or \"uses\"");
+            if (look.Problem(dir) is { } wrong) throw Bad(wrong);
+            return m;
+        }
+        if (m.Skin != null) throw Bad("only a skin has \"skin\"");
         if (m.Kind == "service")
         {
             if (m.Service is not { } s) throw Bad("a service needs \"service\", with at least home and hosts");
             if (m.Class != null || m.Settings.Count > 0) throw Bad("a service cannot have \"class\" or \"settings\"; those are for modules");
             if (!Services.IsWeb(s.Home) || s.Hosts.Length == 0 || s.Hosts.Any(h => !h.Contains('.') || h.Contains('/'))) throw Bad("\"service\" needs a home address, and hosts such as example.com");
+            if (s.IconBack != null && !Regex.IsMatch(s.IconBack, "^#[0-9a-fA-F]{6}$")) throw Bad("\"iconBack\" must be a colour such as #000000");
             if (s.Id != "" || s.Name != "" || s.Module != null) throw Bad("id and name belong at the top of foyer.json, not in \"service\"");
             if ((s.Player.Count > 0 || File.Exists(Path.Combine(dir, "player.js")) || File.Exists(Path.Combine(dir, "episodes.js"))) && !m.Needs.Contains("pages")) throw Bad(Undeclared("pages"));
         }
@@ -104,6 +123,7 @@ public class Manifest
         }
         return m;
     }
+    public static string FolderOf(string kind) => kind switch { "service" => "services", "skin" => "skins", _ => "modules" };
     static string Undeclared(string use) => $"it {Uses[use].Says}, so \"uses\" must have \"{use}\"";
 
     /// <summary>Starts the module's class, and checks that it does no more than it declares.</summary>
@@ -125,16 +145,16 @@ public class Manifest
     public static List<string> Check(string root)
     {
         var wrong = new List<string>(); var seen = 0;
-        foreach (var dir in new[] { "services", "modules" }.Select(k => Path.Combine(root, k)).Where(Directory.Exists).SelectMany(Directory.GetDirectories))
+        foreach (var dir in new[] { "services", "modules", "skins" }.Select(k => Path.Combine(root, k)).Where(Directory.Exists).SelectMany(Directory.GetDirectories))
             try
             {
                 seen++;
                 var m = Read(dir);
-                if (m.Kind != "service" && Directory.GetFiles(dir, "*.dll") is { Length: > 0 } dll)
+                if (m.Class != null && Directory.GetFiles(dir, "*.dll") is { Length: > 0 } dll)
                     m.Start(dll.Length == 1 ? Assembly.Load(File.ReadAllBytes(dll[0])) : throw new InvalidDataException($"{m.Id}: it has more than one .dll"), Path.Combine(dir, "ui"), null);
             }
             catch (Exception e) { wrong.Add(e is InvalidDataException ? e.Message : $"{Path.GetFileName(dir)}: {e.Message}"); }
-        if (seen == 0) wrong.Add("There are no apps here: they go in services/<id>/ and modules/<id>/.");
+        if (seen == 0) wrong.Add("There are no apps here: they go in services/<id>/, modules/<id>/ and skins/<id>/.");
         return wrong;
     }
 }

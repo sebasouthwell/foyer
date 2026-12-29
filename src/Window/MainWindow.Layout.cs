@@ -41,10 +41,10 @@ public partial class MainWindow
             ? SystemParameters.WindowResizeBorderThickness.Left + 4 : 4);
         var options = _store.Settings.Options && _active != null;
         var side = _panel != null && !_isFull;
-        var width = _panel == PhonePanel ? PhoneWidth : Extension(_panel)?.PanelWidth ?? 0;
+        var width = IsOwn(_panel) ? PhoneWidth : Extension(_panel)?.PanelWidth ?? 0;
         var top = Bar + (options ? OptionStrip : 0) + (_active != null && _active.Service == null ? TabStrip : 0);
         Stage.Margin = _isFull ? new(0) : new(Rail, top, side ? width : 0, 0);
-        Side.Visibility = side && _panel != PhonePanel ? Visibility.Visible : Visibility.Collapsed;
+        Side.Visibility = side && !IsOwn(_panel) ? Visibility.Visible : Visibility.Collapsed;
         Side.Width = width;
         foreach (var (k, x) in _panels) x.Ctl.Visibility = k == _panel ? Visibility.Visible : Visibility.Collapsed;
         Side.Margin = new(0, top, 0, 0);

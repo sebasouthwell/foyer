@@ -4,13 +4,15 @@ An app for Foyer is a folder that declares itself in a file called `foyer.json`.
 same standard as anyone else's and pass the same checks each time Foyer starts. An app that breaks it is left out, the rest
 of Foyer carries on, and `foyer.log` says what to change.
 
-## Three kinds
+## Four kinds
 
 | Kind | Where | What it is | Code |
 |---|---|---|---|
 | `service` | `services/<id>/` | A streaming site with a place of its own in the rail | None needed; `player.js` and `episodes.js` if the site needs them |
 | `module` | `modules/<id>/` | A feature: a library of its own, rows, settings, commands | A C# class that derives from `Module`, and scripts in `ui/` |
 | `extension` | `modules/<id>/` | A browser extension that runs beside the page | A C# class that derives from `ExtensionModule` |
+
+A **skin** (`skins/<id>/`) is only a look, for the PC and the phone together. See "Skins" below.
 
 ## foyer.json
 
@@ -39,13 +41,14 @@ of Foyer carries on, and `foyer.log` says what to change.
 |---|---|---|
 | `foyer` | Yes | The version of this standard: `1` |
 | `id` | Yes | The folder's name: small letters, digits and hyphens |
-| `kind` | Yes | `service`, `module` or `extension` |
+| `kind` | Yes | `service`, `module`, `extension` or `skin` |
 | `name` | Yes | What people see, up to 40 characters |
 | `version` | Yes | The app's own version, such as `1.2.0` |
+| `needs` | No | The oldest version of Foyer it works with, such as `1.2.0`. An older Foyer then says that it should be updated, and leaves the app out until it is |
 | `description` | Yes | One line, up to 200 characters |
 | `uses` | If any | What it needs or touches: see below |
 | `author`, `homepage` | No | Who made it, and a web address about it |
-| `service` | For a service | `home` and `hosts` are needed. The rest is described in `foyer.schema.json` |
+| `service` | For a service | `home` and `hosts` are needed. The rest is described in `foyer.schema.json`. Do not put logos in the folder: Foyer takes the icon from the site itself, and `iconBack` sets the colour behind a see-through one, or `noIcon` keeps to a letter |
 | `class` | For a module or extension | The class that Foyer starts |
 | `settings` | No, modules and extensions only | Settings people may change, with what they start as: `{ "shelfSize": 20 }`. Names are shared by all of Foyer, so use one that is clearly yours |
 
@@ -70,6 +73,21 @@ People see this list before they add an app.
 "Checked" means that Foyer looks for it through its own hooks and leaves the app out if it is not declared. It is not a sandbox: a module or
 extension is a program with the same access to the PC as the person running it. The other three are the author's word.
 
+## Skins
+
+A skin is data: a `foyer.json` with `"kind": "skin"` and a `skin` part, plus pictures and a font beside it. It has no scripts or style sheets, so it cannot run anything, and only `.png`, `.jpg`, `.webp`, `.woff2`, `.ttf` and `font-licence.txt` are taken from an import. `skins/premiere` is a small example.
+
+| Part of `skin` | What it is |
+| --- | --- |
+| `colours` | All seven: `night` (window), `wall` (fields), `velvet` (hover), `seam` (lines), `paper` (text), `mist` (quiet text), `bulb` (accent). Refused if text would be hard to read |
+| `text`, `lettering`, `font`, `capitals`, `spacing` | The logo. Lettering is `plain`, `iron`, `neon`, `marquee` or `broadcast` |
+| `logo`, `icon` | A picture instead of words, and a square PNG for the window, shortcuts and phone |
+| `effects` | Up to six: `mist`, `embers`, `dust`, `rain`, `snow`, `lightning`, `sigils`, `glitch`, `shatter`, each with `colour`, `amount` and `speed` (0 to 1) |
+| `dim` | How far posters sink into the dark until pointed at, 0 to 0.6 |
+| `antique` | Kinds of title to show as old bound volumes |
+| `held` | Kinds of title whose covers hang frozen in crystal, each under a sigil of its own, until pointed at |
+| `genres` | A `colour` and `effect` while a title of that genre is looked at: `horror`, `thriller`, `science-fiction`, `fantasy`, `crime`, `romance`, `history`, `documentary`, `family`, `comedy`, `action`, `drama` |
+
 ## Rules
 
 1. An app reaches Foyer only through `Host`, and keeps to its own folder. If something is missing from `IHost`, it is added there.
@@ -82,6 +100,15 @@ extension is a program with the same access to the PC as the person running it. 
 
 `Foyer.exe --check <folder> <report file>` checks every app in a folder that has `services/` or `modules/` in it, and writes what is wrong to the report. It ends with 0 when all is well.
 `tools\pack-module.ps1` builds a module, makes the check and leaves a folder ready to upload to GitHub, for Settings > Add from GitHub.
+
+## Versions and updates
+
+Foyer and each app have versions of their own, and one can be updated without the other.
+
+- **An update of Foyer leaves added apps alone.** They are in the data folder, not beside the program, and stay as they are.
+- **A newer app is offered, not installed.** Once a day Foyer reads the `foyer.json` of each app that came from GitHub. If `version` is higher there, Settings says so. The person looks at it and then replaces theirs. So raise `version` with every change people should get, or nobody will be told.
+- **They are matched by `needs`.** Raise it when an app starts to use something new in Foyer. If a new version needs a newer Foyer, Settings says to update Foyer first. An app that stops working is left out and Settings says why; its settings are kept.
+- **A built module goes on working** in later releases with the same standard. Build it with the oldest Foyer that you name in `needs`.
 
 ## Changing the standard
 

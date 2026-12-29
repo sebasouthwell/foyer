@@ -36,7 +36,7 @@ public sealed class RemoteServer(Func<string, string, JsonObject, string?, Task<
     [
         .. modules.SelectMany(m => m.PhoneRoutes),
         "GET /v1/status", "GET /v1/favourites", "POST /v1/favourite", "POST /v1/forget", "POST /v1/browse", "GET /v1/options", "POST /v1/options", "GET /v1/recent", "GET /v1/episodes", "GET /v1/outputs", "POST /v1/output", "POST /v1/key", "POST /v1/type", "GET /v1/search", "POST /v1/play", "POST /v1/pause", "POST /v1/toggle", "POST /v1/stop",
-        "POST /v1/skip", "POST /v1/next", "POST /v1/seek", "POST /v1/volume", "POST /v1/mute", "POST /v1/rate", "POST /v1/fullscreen",
+        "POST /v1/skip", "POST /v1/next", "POST /v1/previous", "POST /v1/seek", "POST /v1/volume", "POST /v1/mute", "POST /v1/rate", "POST /v1/fullscreen",
         "POST /v1/home", "POST /v1/open", "POST /v1/panel",
     ];
 
@@ -162,7 +162,7 @@ public sealed class RemoteServer(Func<string, string, JsonObject, string?, Task<
         catch (Exception e) { Store.Log("remote: " + e); if (!c.Response.HasStarted) await Reply(c, 500, new { error = "That did not work." }); }
     }
 
-    bool IsPicture(string path) => modules.Any(m => m.PicturePath != null && path.StartsWith($"/{m.PicturePath}/"));
+    bool IsPicture(string path) => path.StartsWith("/icons/") || modules.Any(m => m.PicturePath != null && path.StartsWith($"/{m.PicturePath}/"));
 
     static string Text(JsonObject b, string k) => b[k] is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
 
@@ -229,12 +229,26 @@ public sealed class RemoteServer(Func<string, string, JsonObject, string?, Task<
             await c.Response.SendFileAsync(own);
             return;
         }
+        if (path is "/skin.json" or "/manifest.json")
+        {
+            c.Response.ContentType = path == "/skin.json" ? "application/json; charset=utf-8" : "application/manifest+json; charset=utf-8";
+            await c.Response.WriteAsync(path == "/skin.json" ? JsonSerializer.Serialize(Skins.Now, Store.Json) : Skins.PhoneManifest());
+            return;
+        }
+        if (path.StartsWith("/skins/"))
+        {
+            if (path.Split('/') is not ["", "skins", var skin, var name] || Skins.File(skin, name) is not { } f) { c.Response.StatusCode = 404; return; }
+            c.Response.ContentType = f.Type;
+            await c.Response.Body.WriteAsync(f.Bytes);
+            return;
+        }
+        if (Skins.PhoneIcon(path) is { } picture) { c.Response.ContentType = "image/png"; await c.Response.Body.WriteAsync(picture); return; }
         var (file, type) = path switch
         {
             "/" => ("remote/index.html", "text/html; charset=utf-8"), "/remote.js" => ("remote/remote.js", "text/javascript; charset=utf-8"), "/series.js" => ("series.js", "text/javascript; charset=utf-8"), "/modules.js" => ("modules.js", "text/javascript; charset=utf-8"),
             "/remote.css" => ("remote/remote.css", "text/css; charset=utf-8"), "/icon.png" => ("remote/icon.png", "image/png"),
             "/app-180.png" => ("remote/app-180.png", "image/png"), "/app-512.png" => ("remote/app-512.png", "image/png"), "/app-mask.png" => ("remote/app-mask.png", "image/png"),
-            "/manifest.json" => ("remote/manifest.json", "application/manifest+json"),
+            "/skin.js" => ("skin.js", "text/javascript; charset=utf-8"), "/effects.js" => ("effects.js", "text/javascript; charset=utf-8"), "/skin.css" => ("skin.css", "text/css; charset=utf-8"),
             "/bricolage.woff2" => ("fonts/bricolage-grotesque-latin-wdth-normal.woff2", "font/woff2"),
             "/instrument.woff2" => ("fonts/instrument-sans-latin-wght-normal.woff2", "font/woff2"), _ => (null, "")
         };

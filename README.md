@@ -3,6 +3,33 @@
 A Windows entertainment centre: your streaming services behind one search box, with saved titles, episode lists, a
 built-in browser, a phone remote and a local playback API. Built with .NET 8, WPF and WebView2.
 
+![Foyer's home screen: a film's details at the top, with saved and popular titles below](https://github.com/sebasouthwell/foyer/raw/screenshots/home.jpg)
+
+> **Not affiliated.** Foyer is an independent, unofficial project. It is not affiliated with, endorsed by, sponsored by or connected to Netflix, Amazon Prime Video, Disney+, Crunchyroll, the BBC, ITV, Channel 4, JustWatch, RemFluent, Teleparty, or any other service or company named here. All names and trademarks belong to their owners. You need your own account or subscription for each service, and its own terms apply.
+
+## What it does
+- **One search** for films and shows across your services, with series grouped together.
+- **Episode lists** in Foyer itself, saved titles, and what you were watching.
+- **A phone remote** on your home network: play, search, volume, and arrow buttons for moving around.
+- **Skins** for the PC and the phone together, and game controller support.
+- **Browser extensions** from Chrome or Edge, with their menus beside the page.
+
+| Search | Episodes |
+|---|---|
+| ![Search results grouped by series](https://github.com/sebasouthwell/foyer/raw/screenshots/search.jpg) | ![A show's episode list](https://github.com/sebasouthwell/foyer/raw/screenshots/episodes.jpg) |
+| **Skins** | **Settings** |
+| ![The Night rain skin with the skin picker open](https://github.com/sebasouthwell/foyer/raw/screenshots/skins.jpg) | ![Settings, on the Look tab](https://github.com/sebasouthwell/foyer/raw/screenshots/settings.jpg) |
+
+<img src="https://github.com/sebasouthwell/foyer/raw/screenshots/phone.jpg" width="260" alt="The phone remote's home page">
+
+<sub>Posters and stills in these pictures belong to their owners. They are not part of Foyer; it loads them from the film and TV data while it runs. To have a picture taken down, open an issue.</sub>
+
+## Install
+Download `Foyer-Setup-<version>.exe` from [the latest release](https://github.com/sebasouthwell/foyer/releases/latest) and run it. It needs Windows 10 or 11, and no administrator. To uninstall, use Windows' list of installed apps, or run the installer again and choose Uninstall; it asks whether to delete your sign-ins and settings as well.
+The installer is not signed, so Windows may say it does not know it: choose More info, then Run anyway. Each release page shows the file's SHA-256, to check it by.
+
+Foyer looks for a newer version once a day and shows a small bell beside the window buttons when there is one. **Update** there downloads it, checks it against GitHub's fingerprint, and opens Foyer again. Nothing is installed until you press it. What has changed is in [CHANGELOG.md](CHANGELOG.md).
+
 A short tour runs the first time it opens. Then sign in to each service from Settings.
 
 ## Keys
@@ -11,11 +38,29 @@ A short tour runs the first time it opens. Then sign in to each service from Set
 | Ctrl+K | Search films, TV shows or the web; a web address opens it |
 | Ctrl+1 to 8, Ctrl+9 | Go to a service in the order shown, then the browser |
 | Ctrl+H | Home |
+| Ctrl+F | Search, in Settings |
 | Ctrl+D | Save what is on screen |
 | Ctrl+T / Ctrl+W | New / close browser tab |
 | F11 | Full screen |
 | Arrows, Enter | Move around posters and open one |
 | Esc | Leave search and go back to what you were watching |
+
+## Game controller
+Xbox, DualShock 4 and DualSense controllers work by USB or Bluetooth, only while Foyer is the window in front. Settings shows which is connected and turns this off.
+
+| Button (Xbox / PlayStation) | On Foyer's screens | Over a player |
+|---|---|---|
+| D-pad or left stick | Move | Skip 10 seconds, change the volume |
+| A / Cross | Open | Play or pause |
+| B / Circle | Back | Back to Foyer |
+| X / Square | Save | Skip the intro or ad |
+| Y / Triangle | Search, with an on-screen keyboard | Full screen |
+| LB, RB / L1, R1 | Change the filter | Previous or next episode |
+| Menu / Options | Play or pause | Play or pause |
+| View / Create | Back to what was open | Back to Foyer |
+| Right stick | A mouse pointer; A clicks | The same |
+
+If Steam is set to turn the controller into a mouse on the desktop, each press can count twice; turn that off in Steam.
 
 ## Local API
 `http://127.0.0.1:38470`, this PC only. Send the token from Settings as `X-Foyer-Token`. Bodies are JSON.
@@ -23,7 +68,7 @@ A short tour runs the first time it opens. Then sign in to each service from Set
 | Call | Body |
 |---|---|
 | GET `/v1/status`, `/v1/favourites`, `/v1/recent`, `/v1/episodes?q=<show key>`, `/v1/search?q=` | |
-| POST `/v1/play` `/pause` `/toggle` `/skip` `/next` `/home` | |
+| POST `/v1/play` `/pause` `/toggle` `/skip` `/next` `/previous` `/home` | |
 | POST `/v1/seek` | `{"by": -10}` or `{"to": 600}` (seconds) |
 | POST `/v1/volume`, `/v1/mute`, `/v1/rate` | `{"level": 0.5}`, `{"on": true}`, `{"rate": 0.75}` |
 | POST `/v1/fullscreen` | `{"on": true}`, or nothing to switch |
@@ -75,7 +120,13 @@ address of its search page; `player` holds CSS selectors for its buttons. A play
 A browser extension is less work: derive from `ExtensionModule` and say where its folder is and which page is its panel. The
 rail button, the switches and the phone's options come with it. `modules/teleparty` is an example.
 
+### Add a skin
+
+The paintbrush on the left rail (and on the phone's home screen) changes the skin. A new one is a folder in `skins/` with a `foyer.json`; "Skins" in `docs/app-standard.md` lists what it can change. Settings > Add apps and skins takes one from GitHub, a `.zip`, or a folder's `foyer.json`, and it can be worn at once.
+
 ### Add from GitHub, and sharing what you make
+Settings > Extras adds Chromium extensions: ones already in Chrome, Edge or Brave, or a `.crx`, a `.zip` or an unpacked folder. Foyer shows what one can do before adding it, keeps its own copy in the data folder, and opens its menu beside the page. Foyer's own screens run in a separate browser profile, out of reach of extensions. Extensions that need a full browser (native programs, tab groups, permission prompts) may not work, and Manifest V2 ones do not.
+
 Settings > Add from GitHub takes the address of a repository laid out like this project:
 
 | In the repository | What it is |
@@ -85,7 +136,7 @@ Settings > Add from GitHub takes the address of a repository laid out like this 
 
 `powershell -File tools\pack-module.ps1 -Out <empty folder> -Take <module>` makes such a folder from a module here, ready to upload as a repository.
 Foyer shows what a repository holds before anything is added, and nothing of it runs until Foyer is opened again. **A module is a program with the same access to the PC as the person using it, and Foyer cannot tell a good one from a bad one**, so add only those from people you trust.
-It never updates by itself. A service cannot take over a site that Foyer already has. Imports are kept in `imports\` in the data folder (`src/Modules/Imports.cs`).
+It never updates by itself: Settings says when there is a newer version, and you choose. Updating Foyer leaves everything you added alone. Each app has a version, and can name the oldest Foyer it `needs`. A service cannot take over a site that Foyer already has. Imports are kept in `imports\` in the data folder (`src/Modules/Imports.cs`).
 
 ### Private values
 `local.json`, beside `Foyer.csproj`, can give modules' settings a first value on your own PC, such as an address or a folder:
@@ -98,12 +149,12 @@ hold the usual choices: `{ "without": ["name"], "words": ["my-domain"] }`.
 
 ## Your data
 The project holds no accounts and no data. Everyone who runs Foyer signs in to their own services, and what Foyer keeps (sign-ins, favourites, history, lists, tokens) stays in their own Windows profile, in `%LOCALAPPDATA%\Foyer`, never in this folder. Foyer has no server of its own.
-What goes out: searches and title names to JustWatch, IMDb ids to Wikidata, and a country check to Cloudflare.
+What goes out: searches and title names to JustWatch, IMDb ids to Wikidata, a country check to Cloudflare, each service's front page and icon from its own site, and once a day a request to GitHub for the latest version of Foyer and of anything you added from there, which can be turned off.
 
 ## Good to know
 - WebView2 is used because it carries the DRM the services need.
 - `src/Titles/Catalogue.cs` uses JustWatch's unofficial API: personal, non-commercial use only, and it can change without notice.
-- `SeriesFinder.cs` groups results using Wikidata (IMDb ids from the results are sent to it), cached for 30 days in `series.json`.
+- `SeriesFinder.cs` groups results using Wikidata (IMDb ids from the results are sent to it), kept for 30 days in `series.json`.
 - `Whereabouts.cs` asks Cloudflare's public trace page which country the PC appears to be in, so the catalogue follows a VPN. Settings can fix a country instead.
 - Popular lists and episode lists are kept in `catalogue.json`; searches are not.
 - Only one page is heard at a time: leaving a page mutes and pauses it, even if it was still loading. Browser tabs, and services marked `Audio`, carry on while Foyer's own screens are showing.
@@ -116,9 +167,20 @@ What goes out: searches and title names to JustWatch, IMDb ids to Wikidata, and 
 You need Windows 10 or 11, the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) and the WebView2 Runtime, which Windows 11 already has.
 
 `dotnet publish -c Release -o dist` (close Foyer first), then run `dist\Foyer.exe`. After deleting a service or module, delete `dist\services` and `dist\ui` before publishing.
-For testing, `FOYER_DATA` picks another data folder and `FOYER_DEBUG_PORT` opens a debug port.
+A copy built this way does not update itself; build it again, or use the installer.
+For testing, `FOYER_DATA` picks another data folder, `FOYER_GITHUB` a stand-in for GitHub on this PC, `FOYER_PAD` a file that stands in for a controller, and `FOYER_DEBUG_PORT` opens a debug port.
+
+## Make a release
+1. Raise `<Version>` in `Foyer.csproj`, the only place it is written, and add what is new to `CHANGELOG.md`.
+2. `powershell -File tools\release.ps1 -Out <empty folder>` makes a clean copy, builds it with .NET inside, and makes the installer (`tools/installer.iss`, with Inno Setup from NuGet, which is checked and not installed). Try it.
+3. The same again with `-Publish` pushes the copy, tags it `v<version>` and makes the GitHub release with the installer. Needs `git`, and `gh` signed in.
+
+The README's pictures are on a branch of their own, `screenshots`, which only ever has one commit, so a picture that is replaced or removed does not stay in the history. Put the full set in a folder and run `tools\screenshots.ps1 -From <folder>`; it replaces all of them.
+
+Every Foyer that was installed then offers the new version. In a fork, change `<RepositoryUrl>` too, so that it looks at your releases. A copy built with a `private.json` beside it never replaces itself, since the public version would lack its private parts. To let it, pack those parts with `tools\pack-module.ps1`, add them in Settings, and install the public version.
 
 ## Licence
 Foyer's code is under the [MIT licence](LICENSE). The fonts in `ui/fonts` have their own licences beside them.
 The film and TV data comes from JustWatch's unofficial API, which is for personal, non-commercial use only; the code's licence does not change that.
-Foyer is not connected with or endorsed by any of the services it opens, and you need your own subscription to each.
+Foyer is not affiliated with, endorsed by or connected to any service, product or company it names. Their names are trademarks of their owners and are used only to say what Foyer opens. No logos, posters or other artwork are part of the program (the README's pictures are kept apart, on the `screenshots` branch): each service's icon comes from its own site to your PC (press it in Settings to use a picture of your own, which stays on that PC), and posters come with the film and TV data.
+The installer also contains .NET, WebView2 and QRCoder, each under its own licence, in the `licences` folder beside the program.

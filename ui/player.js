@@ -121,10 +121,11 @@
       if (r) return { volume: 1, muted: false, rate: 1, canRate: false, canSkip: false, skipped: 0, audioOnly: true, ...r.status() };
       const v = video();
       if (!v) return null;
-      const n = engine();
+      // A service's own player may be one that has just ended, and then it throws or knows nothing.
+      const n = engine(), says = f => { try { const x = n[f]() / 1000; return x > 0 ? x : null; } catch { return null; } };
       return {
-        playing: !v.paused && !v.ended, position: n ? n.getCurrentTime() / 1000 : v.currentTime,
-        duration: n ? n.getDuration() / 1000 : (isFinite(v.duration) ? v.duration : null),
+        playing: !v.paused && !v.ended, position: n && says('getCurrentTime') || v.currentTime,
+        duration: n && says('getDuration') || (isFinite(v.duration) ? v.duration : null),
         volume: v.volume, muted: v.muted, rate: v.playbackRate, canSkip: !!findSkip(['ad', 'intro']), skipped, note: countdown(v),
       };
     },
@@ -236,7 +237,11 @@
       const meta = n => document.querySelector(`meta[property="${n}"],meta[name="${n}"]`)?.content || null;
       const player = document.querySelector('[data-uia="video-title"] h4,[data-uia="video-title"],.atvwebplayersdk-title-text,.show-title-link,.title-field')?.innerText;
       const art = document.querySelector('[data-automation-id="title"],.previewModal--player-titleTreatment-logo,h1');
-      return { player: player || null, media: navigator.mediaSession?.metadata?.title || null, og: meta('og:title'), heading: (art && (art.innerText || art.alt || art.title)) || null,
+      // Every place that may say which episode it is, with the words of separate elements kept apart.
+      const spread = el => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), t = []; for (let n; (n = w.nextNode());) if (n.data.trim()) t.push(n.data.trim()); return t.join(' '); };
+      const tags = [...roots()].flatMap(r => [...r.querySelectorAll(either(RULES.episode))].map(spread)), said = navigator.mediaSession?.metadata;
+      return { episode: [...tags, said && [said.title, said.album, said.artist].filter(Boolean).join(', '), meta('og:title'), document.title, document.querySelector('h1')?.innerText].filter(Boolean),
+        player: player || null, media: navigator.mediaSession?.metadata?.title || null, og: meta('og:title'), heading: (art && (art.innerText || art.alt || art.title)) || null,
         doc: document.title, image: meta('og:image'), url: location.href };
     },
   };

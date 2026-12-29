@@ -18,28 +18,46 @@ public class View
     public string? PlayingUrl;
     public int PlayingFor;
     public Item? Playing;
+    // Which episode it is (see MainWindow.Episodes.cs), the show it is of, and the one Foyer was last asked for.
+    public EpisodeNow? Episode;
+    public Item? EpisodeShow;
+    public (string Key, string Episode, DateTime At)? Wanted;
+    public string? EpisodeUrl, EpisodeSaid;
+    public int EpisodeTurn, EpisodeTries, EpisodeAsk; // EpisodeAsk goes up whenever Foyer opens something here
+    public bool FindingEpisode;
+    /// <summary>Forgets the episode, since something else was asked for. Some services show every episode at one address.</summary>
+    public void Afresh((string, string, DateTime)? wanted) { Wanted = wanted; Episode = null; EpisodeUrl = EpisodeSaid = null; EpisodeTries = EpisodeTurn = 0; EpisodeAsk++; }
     public Task Prepared = Task.CompletedTask, Ready = Task.CompletedTask;
     public CoreWebView2? Core => Ctl.CoreWebView2;
 
-    // A page that is busy loading may not answer for many seconds, and must not hold up the controls or the remote.
-    static async Task<string> Safe(Task<string> t) { try { return await t.WaitAsync(TimeSpan.FromSeconds(1.5)); } catch { return "null"; } }
+    // A page that is busy may not answer for many seconds, and must not hold up the controls or the remote.
+    static readonly TimeSpan Patience = TimeSpan.FromSeconds(1.5);
+    const string NoAnswer = "";
+    readonly Dictionary<object, Task> _waiting = []; // the page and frames that have not answered the last question yet
+    async Task<string> Put(object to, Func<Task<string>> ask)
+    {
+        if (_waiting.TryGetValue(to, out var last) && !last.IsCompleted) return NoAnswer; // no queue of questions and presses, which would all run late
+        try { var t = ask(); _waiting[to] = t; return await t.WaitAsync(Patience); } catch { return NoAnswer; }
+    }
 
-    /// <summary>Runs an expression on the page and its frames; f is the page's player helper.</summary>
-    public async Task<List<(Func<string, Task<string>> Run, JsonNode? Value)>> Ask(string expr)
+    /// <summary>Runs an expression on the page and its frames; f is the page's player helper. The page comes first, and is always there.</summary>
+    public async Task<List<(Func<string, Task<string>> Run, JsonNode? Value)>> Ask(string expr) => (await AskAll(expr)).Answers;
+    async Task<(List<(Func<string, Task<string>> Run, JsonNode? Value)> Answers, bool Silent)> AskAll(string expr)
     {
         var result = new List<(Func<string, Task<string>>, JsonNode?)>();
-        if (Core == null) return result;
+        if (Core == null) return (result, false);
         static string Wrap(string e) => "(()=>{const f=window.__foyer;return f?(" + e + "):null})()";
-        var runs = new List<Func<string, Task<string>>> { e => Safe(Core.ExecuteScriptAsync(Wrap(e))) };
-        foreach (var fr in Frames.ToArray()) runs.Add(e => Safe(fr.ExecuteScriptAsync(Wrap(e))));
+        foreach (var gone in _waiting.Keys.Where(k => k != Core && !Frames.Contains(k)).ToList()) _waiting.Remove(gone);
+        var runs = new List<Func<string, Task<string>>> { e => Put(Core, () => Core.ExecuteScriptAsync(Wrap(e))) };
+        foreach (var fr in Frames.ToArray()) runs.Add(e => Put(fr, () => fr.ExecuteScriptAsync(Wrap(e))));
         var answers = await Task.WhenAll(runs.Select(r => r(expr)));
         foreach (var (r, s) in runs.Zip(answers))
         {
             JsonNode? n = null;
-            try { n = JsonNode.Parse(s); } catch (JsonException) { }
+            try { if (s != NoAnswer) n = JsonNode.Parse(s); } catch (JsonException) { }
             result.Add((r, n));
         }
-        return result;
+        return (result, answers[0] == NoAnswer);
     }
 
     /// <summary>Runs an async expression on the page itself and waits for its answer. Null if it fails or takes too long.</summary>
@@ -55,20 +73,47 @@ public class View
         catch { return null; }
     }
 
+    (JsonObject Status, string Url, DateTime At)? _known;
     /// <summary>The page or frame holding the main video, with its status.</summary>
     public async Task<(Func<string, Task<string>> Run, JsonObject Status)?> Player()
     {
-        var all = (await Ask("f.status()")).Where(x => x.Value is JsonObject).ToList();
-        if (all.Count == 0) return null;
+        var (answers, silent) = await AskAll("f.status()");
+        var all = answers.Where(x => x.Value is JsonObject).ToList();
+        if (all.Count == 0)
+        {
+            // Saying nothing is not the same as saying there is no video. What was known still holds for a short while, and for
+            // as long as the page can be heard.
+            if (silent && _known is { } k && k.Url == Core?.Source && DateTime.UtcNow - k.At is var ago && (ago.TotalSeconds < 20 || Core.IsDocumentPlayingAudio))
+            {
+                if (ago.TotalSeconds > 8 && (bool?)k.Status["playing"] == true) Unstick();
+                var s = (JsonObject)k.Status.DeepClone();
+                if ((bool?)s["playing"] == true && (double?)s["position"] is { } at) s["position"] = Math.Min(at + ago.TotalSeconds * ((double?)s["rate"] ?? 1), (double?)s["duration"] ?? double.MaxValue);
+                return (answers[0].Run, s);
+            }
+            _known = null; return null;
+        }
         var best = all.OrderByDescending(x => (bool?)x.Value!["playing"] == true)
             .ThenByDescending(x => (double?)x.Value!["duration"] ?? 0).First();
+        _known = ((JsonObject)best.Value!.DeepClone(), Core?.Source ?? "", DateTime.UtcNow);
         return (best.Run, (JsonObject)best.Value!);
     }
+
+    /// <summary>
+    /// WebView2 passes nothing on to a page that is on its way somewhere else, and a service can start a load that never ends
+    /// while its video simply plays on. Calling that load off brings the page back; the video is not touched.
+    /// </summary>
+    void Unstick()
+    {
+        if (DateTime.UtcNow - _unstuck < TimeSpan.FromSeconds(8)) return;
+        _unstuck = DateTime.UtcNow; Store.Log($"{Id}: page did not answer while playing, loading: {Loading}; called off"); Core?.Stop();
+    }
+    DateTime _unstuck;
 
     public async Task<bool> Command(string name, double? x = null)
     {
         var p = await Player();
         if (p == null) return false;
+        if (_waiting.TryGetValue(Core!, out var w) && !w.IsCompleted) { _unstuck = default; Unstick(); try { await w.WaitAsync(Patience); } catch { } } // a press does not wait for that
         var arg = x?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "null";
         return await p.Value.Run($"f.command('{name}',{arg})") == "true";
     }

@@ -16,6 +16,7 @@ public class Teleparty : ExtensionModule
     const int ShimVersion = 1;
 
     public override string Switch => "teleparty";
+    public override string? BrowserId => StoreId;
     public override string Short => "Tp";
     public override string Note => "Watch together";
     public override string PanelButton => "Watch together";

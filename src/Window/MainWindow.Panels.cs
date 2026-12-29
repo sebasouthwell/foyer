@@ -5,18 +5,19 @@ namespace Foyer;
 // Browser extensions' own panels, beside the page.
 public partial class MainWindow
 {
-    const string PhonePanel = "phone"; // drawn by Foyer's own screens (ui/phone-panel.js), so it has no page here
+    static bool IsOwn(string? panel) => panel is "phone" or "skins" or "extensions"; // drawn by Foyer's own screens (ui/phone-panel.js, ui/look.js, ui/extensions.js), so they have no page here
 
     /// <summary>Opens an extension's own panel beside the page, as Chrome's side panel or toolbar would. Null closes it.</summary>
-    async void ShowPanel(string? kind)
+    async void ShowPanel(string? kind, string? page = null)
     {
         try
         {
-            if (kind != PhonePanel && Extension(kind)?.Loaded != true) kind = null;
+            if (!IsOwn(kind) && Extension(kind) is not { Loaded: true, HasPanel: true }) kind = null;
             // Closing a panel in Chrome ends it. Left running, RemFluent's goes on pausing the video to read its audio menu.
             if (_panel != null && _panel != kind && _panels.TryGetValue(_panel, out var old)) old.Core?.Navigate("about:blank");
             _panel = kind;
-            if (kind != null && kind != PhonePanel)
+            _panelPage = page;
+            if (kind != null && !IsOwn(kind))
             {
                 if (!_panels.TryGetValue(kind, out var v))
                 {
@@ -28,7 +29,7 @@ public partial class MainWindow
                 Layout();
                 await v.Prepared;
                 if (_panel != kind) return;
-                var url = Extension(kind)!.PanelUrl(PanelHost());
+                var url = PanelAddress(Extension(kind)!);
                 // Only the part after # may differ, which would not reload the panel by itself.
                 if (v.Core!.Source != url) { if (v.Core.Source.StartsWith("chrome-extension:")) v.Core.Navigate("about:blank"); v.Core.Navigate(url); }
             }
@@ -39,12 +40,64 @@ public partial class MainWindow
     }
 
     /// <summary>The site a panel should work with: the service on screen, or the last one that was.</summary>
-    string PanelHost()
+    string PanelHost(bool any)
     {
+        if (any && _active is { Service: null } tab && Uri.TryCreate(tab.Core?.Source, UriKind.Absolute, out var at)) return at.Host;
         var v = _active?.Service != null ? _active : _last?.Service != null ? _last : null;
         if (v == null) return "";
         return Uri.TryCreate(v.Core?.Source, UriKind.Absolute, out var u)
             ? v.Service!.Hosts.FirstOrDefault(h => Services.HostIs(u.Host, h)) ?? v.Service.Hosts[0] : v.Service!.Hosts[0];
+    }
+
+    string PanelAddress(ExtensionModule x) => _panelPage is { } page ? $"chrome-extension://{x.ExtensionId}/{AddedExtension.WithSite(page, PanelHost(x.AnySite))}" : x.PanelUrl(PanelHost(x.AnySite));
+
+    // ---- extensions the user adds, see Modules/AddedExtension.cs ----
+    async Task LookAtExtension(string? id)
+    {
+        try
+        {
+            if (id != null) { Post(new { type = "extension", found = await Task.Run(() => AddedExtension.LookInBrowser(id)) }); return; }
+            var file = Environment.GetEnvironmentVariable("FOYER_PICK");
+            if (file == null)
+            {
+                var ask = new Microsoft.Win32.OpenFileDialog { Title = "Choose an extension", Filter = "Extensions (*.crx, *.zip, manifest.json)|*.crx;*.zip;manifest.json" };
+                if (ask.ShowDialog(this) == true) file = ask.FileName;
+            }
+            Post(file == null ? new { type = "extension" } : new { type = "extension", found = await Task.Run(() => AddedExtension.LookAtFile(file)) });
+        }
+        catch (Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
+        { Post(new { type = "extension", error = e is System.IO.InvalidDataException ? e.Message : "That could not be read." }); }
+    }
+
+    async Task AddExtension(string id)
+    {
+        await DropExtension(id, false);
+        var x = await Task.Run(() => AddedExtension.Keep(id));
+        x.Host = this;
+        _store.Settings.Put(x.Switch, true);
+        _store.Save();
+        _modules = [.. _modules, x];
+        await x.Load();
+        PushSettings();
+        StateSoon();
+        Toast(x.Loaded ? $"{x.Name} is on. Reload any open page to use it there." : $"{x.Name}: {x.State}");
+    }
+
+    async Task RemoveExtension(string id)
+    {
+        if (await DropExtension(id, true) is { } x) Toast($"{x.Name} is removed. Reload any open page to be rid of it there.");
+        PushSettings();
+        StateSoon();
+    }
+
+    async Task<AddedExtension?> DropExtension(string id, bool forGood)
+    {
+        if (_modules.OfType<AddedExtension>().FirstOrDefault(m => m.Key == id) is not { } x) return null;
+        if (_panel == x.Id) ShowPanel(null);
+        if (_panels.Remove(x.Id, out var v)) { Side.Children.Remove(v.Ctl); v.Ctl.Dispose(); }
+        _modules = [.. _modules.Where(m => m != x)];
+        if (forGood) { await x.Remove(); _store.Settings.More?.Remove(x.Switch); _store.Save(); }
+        return x;
     }
 
     async Task PreparePanel(View v)
@@ -53,14 +106,22 @@ public partial class MainWindow
         var c = v.Core!;
         c.Settings.AreHostObjectsAllowed = false;
         c.Settings.IsWebMessageEnabled = false;
-        c.NewWindowRequested += async (_, e) => { e.Handled = true; await OpenUrl(e.Uri); };
+        c.NewWindowRequested += async (_, e) => { e.Handled = true; if (e.Uri.StartsWith($"chrome-extension://{Extension(v.Id)?.ExtensionId}/")) c.Navigate(e.Uri); else if (Services.IsWeb(e.Uri)) await OpenUrl(e.Uri); };
         var x = Extension(v.Id)!;
+        if (x is AddedExtension) c.WindowCloseRequested += (_, _) => { if (_panel == v.Id) ShowPanel(null); };
         // Edge shows "blocked" in place of an add-on that is not ready yet (a cold start) or is switched off. Try again, then
         // switch it off and on, then give up.
         var tries = 0;
         c.NavigationCompleted += async (_, e) =>
         {
-            if (e.IsSuccess) { if (c.Source.StartsWith("chrome-extension:")) tries = 0; return; }
+            if (e.IsSuccess) { 
+                if (!c.Source.StartsWith("chrome-extension:")) return;
+                tries = 0;
+                if (x is not AddedExtension own) return;
+                await Task.Delay(300); // most draw themselves after loading
+                if (_panel == v.Id && double.TryParse(await c.ExecuteScriptAsync("Math.max(document.body?.scrollWidth || 0, document.body?.offsetWidth || 0)"), out var wants) && own.Fit(wants)) { PushSettings(); Layout(); }
+                return;
+            }
             if (e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled || _panel != v.Id) return;
             Store.Log($"panel {v.Id}: {e.WebErrorStatus}, try {++tries}");
             if (tries > 3) { tries = 0; ShowPanel(null); Toast($"{x.Name} would not open. Restart Foyer to load it again."); return; }
@@ -68,7 +129,7 @@ public partial class MainWindow
             {
                 if (tries == 3) await x.Restart();
                 await Task.Delay(500);
-                if (_panel == v.Id) c.Navigate(x.PanelUrl(PanelHost()));
+                if (_panel == v.Id) c.Navigate(PanelAddress(x));
             }
             catch (Exception why) { Store.Log("panel: " + why.Message); }
         };

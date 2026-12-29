@@ -10,6 +10,7 @@
     "pages"
   ],
   "service": {
+    "iconBack": "#000000",
     "order": 10,
     "home": "https://www.netflix.com/browse",
     "signIn": "https://www.netflix.com/login",
@@ -35,7 +36,8 @@
       "skipIntro": "[data-uia=\"player-skip-intro\"],[data-uia=\"player-skip-recap\"],[data-uia=\"player-skip-preplay\"]",
       "nextAtEnd": "[data-uia=\"next-episode-seamless-button\"],[data-uia=\"next-episode-seamless-button-draining\"]",
       "next": "[data-uia=\"control-next\"]",
-      "play": "[data-uia=\"play-button\"]"
+      "play": "[data-uia=\"play-button\"]",
+      "episode": "[data-uia=\"video-title\"]"
     }
   }
 }

@@ -47,7 +47,7 @@ public partial class MainWindow
     }
     async Task FullOncePlaying(View v, int turn)
     {
-        if (!_store.Settings.FullOnPlay || v.Service is null or { Audio: true }) return;
+        if (!_store.Settings.FullOnPlay && _keepFull != turn || v.Service is null or { Audio: true }) return;
         for (var i = 0; i < 120; i++) // there may be a profile or a question to answer first
         {
             if (turn != _starting || _active != v || _isFull) return;
@@ -65,7 +65,7 @@ public partial class MainWindow
         if (_playerView == v) _playerView = null;
         if (_last == v) _last = null;
         if (v.Service == null) CloseTab(v);
-        else { v.Opened = v.Playing = null; v.Core?.Navigate(v.Service.Home); }
+        else { v.Opened = v.Playing = v.EpisodeShow = null; v.Episode = null; v.Wanted = null; v.Core?.Navigate(v.Service.Home); }
         StateSoon();
         return true;
     }
@@ -94,6 +94,7 @@ public partial class MainWindow
         {
             var status = await PlayerStatus();
             Post(new { type = "player", player = status });
+            if (status != null && _playerView is { Service: not null } on) await FollowEpisode(on, status);
             if (status != null && _active?.Service != null && _playerView == _active) await Track(_active, status);
         }
         catch (Exception e) { Store.Log("poll: " + e.Message); }
@@ -107,6 +108,8 @@ public partial class MainWindow
         p.Status["source"] = v.Service?.Id ?? "web";
         if (p.Status["title"] == null) p.Status["title"] = v.Opened?.Title ?? v.Core?.DocumentTitle;
         p.Status["onScreen"] = v == _active;
+        if (v.Episode is { } e && v.Core?.Source.Split('?', '#')[0] == v.EpisodeUrl)
+            p.Status["episode"] = JsonSerializer.SerializeToNode(new { e.Id, e.Season, e.Number, e.Title, show = v.EpisodeShow?.Title, previous = e.Previous != null, next = e.Next != null }, Store.Json);
         return p.Status;
     }
 
@@ -121,6 +124,7 @@ public partial class MainWindow
             if (v.Held) name = "play";
             Show(v);
         }
-        return await v.Command(name, x);
+        if (name == "previous") return await Hop(v, v.Episode?.Previous);
+        return await v.Command(name, x) || name == "next" && await Hop(v, v.Episode?.Next);
     }
 }

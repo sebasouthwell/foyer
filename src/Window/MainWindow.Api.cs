@@ -47,8 +47,9 @@ public partial class MainWindow
         return new
         {
             switches = AllSwitches.ToDictionary(k => k, k => (bool)all[k]!), region = _store.Settings.Region, autoRegion = _store.Settings.AutoRegion,
-            services = Services.All.Select(s => new { s.Id, s.Name, s.Icon, shown = !_store.Settings.Hidden.Contains(s.Id) }),
+            services = Services.All.Select(s => new { s.Id, s.Name, icon = Icons.For(s, ""), iconBack = Icons.IsOwn(s.Id) ? null : s.IconBack, shown = !_store.Settings.Hidden.Contains(s.Id) }),
             modules = _modules.ToDictionary(m => m.Id, m => m.Status ?? new { }), panel = _panel, panels = Panels(),
+            skin = _store.Settings.Look.Skin, effects = _store.Settings.Look.Effects, skins = Skins.List(),
         };
     }
 
@@ -57,7 +58,7 @@ public partial class MainWindow
         static (int, object) Ok(object? o = null) => (200, o ?? new { ok = true });
         static (int, object) Bad(string e, int code = 400) => (code, new { error = e });
         async Task<(int, object)> Do(string c, double? x = null) =>
-            await Control(c, x) ? Ok(await PlayerStatus()) : Bad(c is "skip" or "next" ? "There is nothing to skip right now." : "Nothing is open to control.", 409);
+            await Control(c, x) ? Ok(await PlayerStatus()) : Bad(c is "skip" or "next" ? "There is nothing to skip right now." : c == "previous" ? "There is no episode before this one, or Foyer cannot tell which one this is." : "Nothing is open to control.", 409);
         double? Num(string k) => b[k] is JsonValue v ? (double)v : null;
 
         switch (method + " " + path)
@@ -65,7 +66,7 @@ public partial class MainWindow
             case "GET /v1/status":
                 var playing = await PlayerStatus();
                 var of = playing == null ? null : (_active ?? _playerView)?.Service != null || _active == null ? _playerView : null;
-                return Ok(new { screen = _active == null ? _screen : _active.Service?.Id ?? "web", url = _active?.Core?.Source, fullscreen = _isFull, panel = _panel, marks = _modules.Where(m => m.Mark != null).ToDictionary(m => m.Id, m => m.Mark), services = Shown.Select(ForScreen), player = playing, item = of?.Playing ?? of?.Opened });
+                return Ok(new { screen = _active == null ? _screen : _active.Service?.Id ?? "web", url = _active?.Core?.Source, fullscreen = _isFull, panel = _panel, skin = Skins.Now.GetHashCode(), marks = _modules.Where(m => m.Mark != null).ToDictionary(m => m.Id, m => m.Mark), services = Shown.Select(s => ForScreen(s, "")), player = playing, item = of?.Playing ?? (of?.Episode != null ? of.EpisodeShow : null) ?? of?.Opened });
             case "POST /v1/stop": return await Stop() ? Ok() : Bad("Nothing is open to stop.", 409);
             case "POST /v1/key": return await PadKey((string?)b["key"] ?? "") is { } cannot ? Bad(cannot) : Ok();
             case "POST /v1/type":
@@ -92,6 +93,9 @@ public partial class MainWindow
                 var change = new JsonObject();
                 foreach (var (k, v) in b)
                     if (AllSwitches.Contains(k)) change[k] = (bool)v!;
+                    else if (k == "skin" && (string?)v is { } skin && (skin == "" || Skins.All().Any(x => x.It.Id == skin)))
+                        change["look"] = JsonSerializer.SerializeToNode(new Look { Skin = skin, Text = _store.Settings.Look.Text, Effects = _store.Settings.Look.Effects, Shortcut = _store.Settings.Look.Shortcut }, Store.Json);
+                    else if (k == "effects" && v is JsonValue) { var wear = JsonSerializer.SerializeToNode(_store.Settings.Look, Store.Json)!.AsObject(); wear["effects"] = (bool)v; change["look"] = wear; }
                     else if (k == "region") { change["autoRegion"] = (string)v! == ""; if ((string)v! != "") change["region"] = (string)v!; }
                     else if (k == "hide" && Services.Get((string?)v) is { } off) change["hidden"] = JsonSerializer.SerializeToNode(_store.Settings.Hidden.Append(off.Id).Distinct());
                     else if (k == "show" && Services.Get((string?)v) is { } back) change["hidden"] = JsonSerializer.SerializeToNode(_store.Settings.Hidden.Where(x => x != back.Id));
@@ -101,7 +105,7 @@ public partial class MainWindow
             case "GET /v1/search":
                 if (string.IsNullOrWhiteSpace(q)) return Bad("Add ?q= with something to look for.");
                 return Ok(new { items = OwnTitles(q, "all", null).Concat(await _catalogue.Find(q, "all", Shown, _store.Settings.Region, 20)) });
-            case "POST /v1/play" or "POST /v1/pause" or "POST /v1/toggle" or "POST /v1/skip" or "POST /v1/next":
+            case "POST /v1/play" or "POST /v1/pause" or "POST /v1/toggle" or "POST /v1/skip" or "POST /v1/next" or "POST /v1/previous":
                 return await Do(path[4..]);
             case "POST /v1/seek":
                 return Num("to") is { } to ? await Do("seekTo", to) : Num("by") is { } by ? await Do("seekBy", by) : Bad("Send {\"by\": seconds} or {\"to\": seconds}.");
@@ -113,7 +117,7 @@ public partial class MainWindow
                 Layout(); StateSoon();
                 return Ok();
             case "POST /v1/panel":
-                if ((string?)b["name"] is { } wanted && Extension(wanted) == null) return Bad("Send {\"name\": " + string.Join(" or ", Extensions.Select(x => x.Id)) + "}, or nothing to close.");
+                if ((string?)b["name"] is { } wanted && Extension(wanted)?.HasPanel != true) return Bad("Send {\"name\": " + string.Join(" or ", Extensions.Where(x => x.HasPanel).Select(x => x.Id)) + "}, or nothing to close.");
                 ShowPanel((string?)b["name"]);
                 return Ok();
             case "POST /v1/home": Show(null); return Ok();

@@ -46,7 +46,8 @@
       "nextAtEnd": ".atvwebplayersdk-nextupcard-button",
       "next": ".atvwebplayersdk-nexttitle-button",
       "play": "a[data-testid=\"play\"],[data-automation-id=\"play\"],[data-testid=\"dp-atf-play-button\"]",
-      "watching": ".atvwebplayersdk-player-container"
+      "watching": ".atvwebplayersdk-player-container",
+      "episode": ".atvwebplayersdk-subtitle-text"
     }
   }
 }

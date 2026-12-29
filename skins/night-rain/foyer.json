@@ -1,0 +1,31 @@
+{
+  "$schema": "../../docs/foyer.schema.json",
+  "foyer": 1,
+  "id": "night-rain",
+  "kind": "skin",
+  "name": "Night rain",
+  "version": "1.0.0",
+  "description": "A neon sign seen through a wet window",
+  "skin": {
+    "colours": {
+      "night": "#0b0f1e",
+      "wall": "#131a31",
+      "velvet": "#212c50",
+      "seam": "#33447a",
+      "paper": "#ecf1ff",
+      "mist": "#a3b1d9",
+      "bulb": "#ff7ab8"
+    },
+    "lettering": "neon",
+    "font": "letters.woff2",
+    "icon": "icon.png",
+    "effects": [
+      {
+        "kind": "rain",
+        "colour": "#8fb4ff",
+        "amount": 0.6,
+        "speed": 0.5
+      }
+    ]
+  }
+}
