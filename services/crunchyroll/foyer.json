@@ -1,0 +1,31 @@
+{
+  "$schema": "../../docs/foyer.schema.json",
+  "foyer": 1,
+  "id": "crunchyroll",
+  "kind": "service",
+  "name": "Crunchyroll",
+  "version": "1.0.0",
+  "description": "Crunchyroll anime",
+  "uses": [
+    "pages"
+  ],
+  "service": {
+    "order": 40,
+    "home": "https://www.crunchyroll.com/",
+    "signIn": "https://www.crunchyroll.com/login",
+    "search": "https://www.crunchyroll.com/search?q=",
+    "hosts": [
+      "crunchyroll.com"
+    ],
+    "cookieDomains": [
+      "crunchyroll.com"
+    ],
+    "packages": [
+      "cru"
+    ],
+    "player": {
+      "skipIntro": "[data-testid=\"skipButton\"] [role=\"button\"],[data-testid=\"skipButton\"]",
+      "next": "[data-testid=\"next-episode-button\"]"
+    }
+  }
+}

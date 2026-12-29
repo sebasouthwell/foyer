@@ -1,0 +1,24 @@
+{
+  "$schema": "../../docs/foyer.schema.json",
+  "foyer": 1,
+  "id": "channel4",
+  "kind": "service",
+  "name": "Channel 4",
+  "version": "1.0.0",
+  "description": "Channel 4 programmes",
+  "uses": [],
+  "service": {
+    "order": 80,
+    "home": "https://www.channel4.com/",
+    "signIn": "https://www.channel4.com/",
+    "hosts": [
+      "channel4.com"
+    ],
+    "cookieDomains": [
+      "channel4.com"
+    ],
+    "packages": [
+      "al4"
+    ]
+  }
+}

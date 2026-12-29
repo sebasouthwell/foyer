@@ -1,0 +1,19 @@
+{
+  "$schema": "../../docs/foyer.schema.json",
+  "foyer": 1,
+  "id": "remfluent",
+  "kind": "extension",
+  "name": "RemFluent",
+  "version": "1.0.0",
+  "description": "Your own unpacked build of the RemFluent extension, with its panel beside the film",
+  "uses": [
+    "pages",
+    "phone",
+    "files"
+  ],
+  "class": "RemFluent",
+  "settings": {
+    "remFluent": false,
+    "remFluentPath": ""
+  }
+}

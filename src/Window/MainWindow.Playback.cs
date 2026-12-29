@@ -1,0 +1,126 @@
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Windows;
+namespace Foyer;
+
+// Controlling what plays, from the window, the API or the phone.
+public partial class MainWindow
+{
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+    /// <summary>
+    /// A press on the phone's arrow pad. It moves around Foyer's own screens only; over a service the arrows work the
+    /// player instead, so nothing on a service's page can be pressed from it. Returns why not, if it did nothing.
+    /// </summary>
+    async Task<string?> PadKey(string key)
+    {
+        if (key is not ("up" or "down" or "left" or "right" or "ok" or "back" or "home")) return "Send {\"key\": up, down, left, right, ok, back or home}.";
+        if (WindowState == WindowState.Minimized) WindowState = _isFull ? WindowState.Maximized : WindowState.Normal;
+        if (key == "home" || _active != null && key == "back" || _active == null && _screen == "settings") { Show(null); if (key == "home") Post(new { type = "pad", key }); return null; }
+        if (_active == null) { Post(new { type = "pad", key }); return null; }
+        var p = JsonSerializer.SerializeToNode(await PlayerStatus(), Store.Json);
+        if (p == null) return "Nothing is playing here. Press Back for Foyer.";
+        double step = (bool?)p["audioOnly"] == true ? 30 : 10, volume = (double?)p["volume"] ?? 1;
+        await (key switch
+        {
+            "left" => Control("seekBy", -step), "right" => Control("seekBy", step), "ok" => Control("toggle", null),
+            _ => Control("volume", Math.Clamp(volume + (key == "up" ? .05 : -.05), 0, 1)),
+        });
+        return null;
+    }
+    /// <summary>Fills the screen: with the player alone where the page shows it small, otherwise with the whole page.</summary>
+    async Task GoFull(bool on)
+    {
+        var v = _active;
+        if (!on)
+        {
+            _userFull = false;
+            if (v?.Core?.ContainsFullScreenElement == true) await v.Fetch("document.exitFullscreen()");
+        }
+        else if (!_isFull)
+        {
+            var alone = v != null && await v.Fetch("window.__foyer?.full()") is JsonValue x && x.TryGetValue<bool>(out var yes) && yes;
+            if (v != _active) return;
+            if (!alone) _userFull = true;
+        }
+        Layout(); StateSoon();
+    }
+    async Task FullOncePlaying(View v, int turn)
+    {
+        if (!_store.Settings.FullOnPlay || v.Service is null or { Audio: true }) return;
+        for (var i = 0; i < 120; i++) // there may be a profile or a question to answer first
+        {
+            if (turn != _starting || _active != v || _isFull) return;
+            if (await v.Player() is { } p && (bool?)p.Status["playing"] == true && (bool?)p.Status["muted"] != true) { await GoFull(true); return; }
+            await Task.Delay(1000);
+        }
+    }
+    /// <summary>Ends what is playing and leaves it: a browser tab closes, a service goes back to its front page, and Foyer's home screen shows.</summary>
+    async Task<bool> Stop()
+    {
+        if ((await PlayerView() ?? _active) is not { } v) return false;
+        _starting++; // nor may a start still in progress press Play again
+        Quiet(v);
+        Show(null);
+        if (_playerView == v) _playerView = null;
+        if (_last == v) _last = null;
+        if (v.Service == null) CloseTab(v);
+        else { v.Opened = v.Playing = null; v.Core?.Navigate(v.Service.Home); }
+        StateSoon();
+        return true;
+    }
+
+    async Task<View?> PlayerView()
+    {
+        if (_active != null && await _active.Player() is { } on)
+        {
+            // The silent previews on a service's front page are not something to come back to.
+            var s = on.Status;
+            if (s["audioOnly"] != null || (double?)s["duration"] > 90 || (bool?)s["playing"] == true && (bool?)s["muted"] != true) _playerView = _active;
+            return _active;
+        }
+        // With a service on screen, the controls are for it and never for something hidden behind it.
+        if (_active?.Service != null) return null;
+        if (_playerView != null && await _playerView.Player() == null) _playerView = null;
+        return _playerView;
+    }
+
+    bool _polling;
+    async Task PushPlayer()
+    {
+        if (_polling || WindowState == WindowState.Minimized) return;
+        _polling = true;
+        try
+        {
+            var status = await PlayerStatus();
+            Post(new { type = "player", player = status });
+            if (status != null && _active?.Service != null && _playerView == _active) await Track(_active, status);
+        }
+        catch (Exception e) { Store.Log("poll: " + e.Message); }
+        finally { _polling = false; }
+    }
+
+    async Task<JsonObject?> PlayerStatus()
+    {
+        var v = await PlayerView();
+        if (v == null || await v.Player() is not { } p) return null;
+        p.Status["source"] = v.Service?.Id ?? "web";
+        if (p.Status["title"] == null) p.Status["title"] = v.Opened?.Title ?? v.Core?.DocumentTitle;
+        p.Status["onScreen"] = v == _active;
+        return p.Status;
+    }
+
+    async Task<bool> Control(string name, double? x)
+    {
+        var v = await PlayerView();
+        if (v == null) return false;
+        // Starting playback on something hidden brings it back on screen.
+        if (v != _active && (v.Service != null || v.Held) && name is ("play" or "toggle"))
+        {
+            // Showing it resumes what was paused on leaving, so a toggle must not pause it again.
+            if (v.Held) name = "play";
+            Show(v);
+        }
+        return await v.Command(name, x);
+    }
+}

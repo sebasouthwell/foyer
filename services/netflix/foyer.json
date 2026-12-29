@@ -1,0 +1,41 @@
+{
+  "$schema": "../../docs/foyer.schema.json",
+  "foyer": 1,
+  "id": "netflix",
+  "kind": "service",
+  "name": "Netflix",
+  "version": "1.0.0",
+  "description": "Netflix films and shows",
+  "uses": [
+    "pages"
+  ],
+  "service": {
+    "order": 10,
+    "home": "https://www.netflix.com/browse",
+    "signIn": "https://www.netflix.com/login",
+    "search": "https://www.netflix.com/search?q=",
+    "hosts": [
+      "netflix.com"
+    ],
+    "cookieDomains": [
+      "netflix.com"
+    ],
+    "packages": [
+      "nfx",
+      "nfa"
+    ],
+    "wholeShow": true,
+    "showId": "/title/(\\d+)",
+    "episodeLink": "https://www.netflix.com/watch/{id}",
+    "playLink": [
+      "/title/(\\d+)",
+      "/watch/$1"
+    ],
+    "player": {
+      "skipIntro": "[data-uia=\"player-skip-intro\"],[data-uia=\"player-skip-recap\"],[data-uia=\"player-skip-preplay\"]",
+      "nextAtEnd": "[data-uia=\"next-episode-seamless-button\"],[data-uia=\"next-episode-seamless-button-draining\"]",
+      "next": "[data-uia=\"control-next\"]",
+      "play": "[data-uia=\"play-button\"]"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+'use strict';
+/* Shared by the PC's screens and the phone page. A module's pc.js or phone.js calls addModule once, with any of these:
+     receive(data)     something its C# sent with Host.Send (PC only)
+     kind, label       a kind of title of its own; label names its filter or tab
+     available()       whether that kind is offered now
+     page()            the rows to show for that kind
+     items()           titles it holds, so that a search answers at once
+     facts(item), caption(item), searchNote(q, items)   the words around its titles
+     home()            [[position, row], ...] for the home screen: Saved 10, recent 20, popular 60 and 61
+     settings(change)  [[position, ...lines], ...] for Settings: services 10, screen 20, playing 40, skipping 50,
+                       search 80, watching 90, speed 100, remote 110, local control 120
+     serviceNote(s), serviceButton(s)   extras on a service's line in Settings
+     fetch(), options(sw)               for the phone: get its data, and lines for the Options tab; sw(setting, name, note)
+                       makes a switch
+   Every script can use what app.js or remote.js defines, such as h, icon, shelf and toast. */
+const modules = new Map();
+const addModule = (id, def) => modules.set(id, Object.assign(def, { id }));
+/* Asks every module that answers to this name, and puts the answers together. One that fails is left out. */
+const fromModules = (what, ...a) => [...modules].flatMap(([id, m]) => { try { return (typeof m[what] === 'function' ? m[what](...a) : m[what]) ?? []; } catch (e) { console.error(id, what, e); return []; } }).filter(Boolean);
+const ownKind = kind => [...modules.values()].find(m => m.kind && m.kind === kind);
+/* Parts that belong at a certain place on a screen, in order. */
+const inOrder = parts => parts.filter(p => p && p[1]).sort((a, b) => a[0] - b[0]).flatMap(p => p.slice(1));
+/* window.foyerModules names the modules that have this script. */
+const loadModules = script => Promise.all((window.foyerModules || []).map(id => new Promise(done => {
+  const s = document.createElement('script'); s.async = false; s.onload = s.onerror = done; s.src = `${window.foyerImported?.[id] || `modules/${id}/`}${script}`; document.head.append(s);
+})));

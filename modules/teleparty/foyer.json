@@ -1,0 +1,18 @@
+{
+  "$schema": "../../docs/foyer.schema.json",
+  "foyer": 1,
+  "id": "teleparty",
+  "kind": "extension",
+  "name": "Teleparty",
+  "version": "1.0.0",
+  "description": "The Teleparty extension from your own Chrome, Edge or Brave, with its panel beside the film",
+  "uses": [
+    "pages",
+    "phone",
+    "files"
+  ],
+  "class": "Teleparty",
+  "settings": {
+    "teleparty": true
+  }
+}

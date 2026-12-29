@@ -1,0 +1,118 @@
+{
+  "netflix": {
+    "pages": [
+      "https://www.netflix.com/browse",
+      "https://www.netflix.com/viewingactivity"
+    ],
+    "host": "netflix.com",
+    "link": "/browse\\?jbv=\\d+|/title/\\d+|/watch/\\d+",
+    "clean": [
+      [
+        ": (Limited Series|(Season|Series|Part|Volume|Book|Chapter|Collection) \\w+)\\b.*$",
+        "i",
+        ""
+      ]
+    ]
+  },
+  "prime": {
+    "pages": [
+      "https://www.primevideo.com/",
+      "https://www.primevideo.com/settings/watch-history"
+    ],
+    "host": "primevideo.com",
+    "link": "/detail/",
+    "clean": [
+      [
+        "^More details for ",
+        "",
+        ""
+      ],
+      [
+        "\\s*\\[.*?\\]| - (Extended|Director's|Theatrical).* (Cut|Edition|Version)$|\\s*\\((4K|UHD|HD|Subbed|Dubbed|English|Extended)[^)]*\\)",
+        "gi",
+        ""
+      ],
+      [
+        "[\\s,:–-]+(Season|Series) \\d+.*$",
+        "i",
+        ""
+      ],
+      [
+        "^(.+), (The|A|An)$",
+        "",
+        "$2 $1"
+      ]
+    ]
+  },
+  "disney": {
+    "pages": [
+      "https://www.disneyplus.com/home"
+    ],
+    "host": "disneyplus.com",
+    "link": "/browse/entity-|/play/",
+    "clean": [
+      [
+        " (Select for details|Rated \\S+ Released|Season \\d+ Episode|\\d+ (hours?|minutes?) ).*$",
+        "i",
+        ""
+      ],
+      [
+        "^((Number \\d+|New (\\w+ Badge|Season|Episodes?)|(Disney\\+|Hulu|FX) Original( Series| Film| Movie| Special)?) )+|( (Disney\\+|Hulu|FX) (Original( Series| Film| Movie| Special)?|Generic))+$",
+        "gi",
+        ""
+      ]
+    ]
+  },
+  "crunchyroll": {
+    "pages": [
+      "https://www.crunchyroll.com/discover",
+      "https://www.crunchyroll.com/history"
+    ],
+    "host": "crunchyroll.com",
+    "link": "/series/\\w+/",
+    "nameInLink": "/series/[^/?#]+/([^/?#]*)",
+    "headings": "h1,h2"
+  },
+  "iplayer": {
+    "pages": [
+      "https://www.bbc.co.uk/iplayer",
+      "https://www.bbc.co.uk/iplayer/most-popular"
+    ],
+    "host": "bbc.co.uk",
+    "link": "/iplayer/(episodes?|programme)/",
+    "clean": [
+      [
+        "^\\d+ of \\d+\\. ",
+        "",
+        ""
+      ],
+      [
+        "\\. (Category|Description|Duration|Synopsis):.*$",
+        "i",
+        ""
+      ],
+      [
+        " \\(\\d{4}[–-]\\d{0,4}\\)$",
+        "",
+        ""
+      ]
+    ]
+  },
+  "itvx": {
+    "pages": [
+      "https://www.itv.com/"
+    ],
+    "host": "itv.com",
+    "link": "/watch/(?!collections|categories|channels)[\\w-]+/\\w+",
+    "nameInLink": "/watch/([^/?#]*)"
+  },
+  "channel4": {
+    "pages": [
+      "https://www.channel4.com/"
+    ],
+    "host": "channel4.com",
+    "link": "/programmes/[\\w-]+",
+    "nameInLink": "/programmes/([^/?#]*)",
+    "headings": "h1,h2"
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "$schema": "../../docs/foyer.schema.json",
+  "foyer": 1,
+  "id": "prime",
+  "kind": "service",
+  "name": "Prime Video",
+  "version": "1.0.0",
+  "description": "Prime Video films and shows, with the channels sold through it",
+  "uses": [
+    "pages"
+  ],
+  "service": {
+    "order": 20,
+    "home": "https://www.primevideo.com/",
+    "signIn": "https://www.primevideo.com/auth-redirect",
+    "search": "https://www.primevideo.com/search?phrase=",
+    "hosts": [
+      "primevideo.com",
+      "amazon.co.uk",
+      "amazon.com"
+    ],
+    "cookieDomains": [
+      "primevideo.com",
+      "amazon.co.uk",
+      "amazon.com"
+    ],
+    "packages": [
+      "amp",
+      "prv",
+      "pva",
+      "aim"
+    ],
+    "signOutNote": "Signing out also signs you out of Amazon in Foyer",
+    "pageNames": [
+      "Amazon.*"
+    ],
+    "only": "^https?://([^/]+\\.)?primevideo\\.com(/|$)|^https?://watch\\.|^https?://[^/]+/(.*/)?gp/video",
+    "fixLinks": [
+      [
+        "^https://watch\\.amazon\\.[a-z.]+/detail\\?gti=([\\w.\\-]+).*$",
+        "https://app.primevideo.com/detail?gti=$1"
+      ]
+    ],
+    "player": {
+      "skipIntro": ".atvwebplayersdk-skipelement-button",
+      "nextAtEnd": ".atvwebplayersdk-nextupcard-button",
+      "next": ".atvwebplayersdk-nexttitle-button",
+      "play": "a[data-testid=\"play\"],[data-automation-id=\"play\"],[data-testid=\"dp-atf-play-button\"]",
+      "watching": ".atvwebplayersdk-player-container"
+    }
+  }
+}

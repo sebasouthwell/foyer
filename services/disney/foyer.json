@@ -1,0 +1,36 @@
+{
+  "$schema": "../../docs/foyer.schema.json",
+  "foyer": 1,
+  "id": "disney",
+  "kind": "service",
+  "name": "Disney+",
+  "version": "1.0.0",
+  "description": "Disney+ films and shows",
+  "uses": [
+    "pages"
+  ],
+  "service": {
+    "order": 30,
+    "home": "https://www.disneyplus.com/home",
+    "signIn": "https://www.disneyplus.com/identity/login",
+    "search": "https://www.disneyplus.com/browse/search?q=",
+    "hosts": [
+      "disneyplus.com"
+    ],
+    "cookieDomains": [
+      "disneyplus.com"
+    ],
+    "packages": [
+      "dnp"
+    ],
+    "pageNames": [
+      "Disney"
+    ],
+    "wholeShow": true,
+    "pickEpisodeOnPage": true,
+    "player": {
+      "skipIntro": ".skip__button",
+      "play": "[data-testid=\"playback-action-button\"]"
+    }
+  }
+}

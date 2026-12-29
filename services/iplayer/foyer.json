@@ -1,0 +1,32 @@
+{
+  "$schema": "../../docs/foyer.schema.json",
+  "foyer": 1,
+  "id": "iplayer",
+  "kind": "service",
+  "name": "BBC iPlayer",
+  "version": "1.0.0",
+  "description": "BBC iPlayer programmes",
+  "uses": [
+    "pages"
+  ],
+  "service": {
+    "order": 60,
+    "home": "https://www.bbc.co.uk/iplayer",
+    "signIn": "https://account.bbc.com/signin",
+    "search": "https://www.bbc.co.uk/iplayer/search?q=",
+    "hosts": [
+      "bbc.co.uk"
+    ],
+    "cookieDomains": [
+      "bbc.co.uk",
+      "bbc.com"
+    ],
+    "packages": [
+      "bbc"
+    ],
+    "only": "^https?://[^/]+/iplayer",
+    "player": {
+      "playFirst": "button.play-cta__inner"
+    }
+  }
+}

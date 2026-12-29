@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://foyer-imports.example; style-src 'self'; font-src 'self'; img-src 'self' https: data:">
+<title>Foyer</title>
+<link rel="preconnect" href="https://images.justwatch.com">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="bar">
+  <div id="nav">
+    <button data-act="back" aria-label="Back" title="Back"><svg><use href="#i-back"/></svg></button>
+    <button data-act="forward" aria-label="Forward" title="Forward"><svg><use href="#i-forward"/></svg></button>
+    <button data-act="reload" aria-label="Reload" title="Reload"><svg><use href="#i-reload"/></svg></button>
+  </div>
+  <form id="search" role="search">
+    <svg aria-hidden="true"><use href="#i-search"/></svg>
+    <input id="q" type="text" autocomplete="off" spellcheck="false" aria-label="Search films, TV shows or the web" placeholder="Search films, TV shows or the web">
+    <kbd>Ctrl K</kbd>
+    <button type="button" id="clear" aria-label="Clear search" hidden><svg><use href="#i-close"/></svg></button>
+  </form>
+  <button data-act="save" id="save" title="Save what is on screen (Ctrl+D)"><svg><use href="#i-heart"/></svg><span>Save</span></button>
+  <div id="transport" hidden>
+    <button data-player="seekBy" data-value="-10" aria-label="Back 10 seconds" title="Back 10 seconds"><svg><use href="#i-rew"/></svg></button>
+    <button data-player="toggle" id="toggle" aria-label="Play"><svg><use href="#i-play"/></svg></button>
+    <button data-player="seekBy" data-value="10" aria-label="Forward 10 seconds" title="Forward 10 seconds"><svg><use href="#i-ff"/></svg></button>
+    <button id="rate" title="Playback speed, for following the dialogue">1×</button>
+    <button data-player="skip" id="skip" hidden>Skip</button>
+    <button data-act="full" aria-label="Full screen" title="Full screen (F11)"><svg><use href="#i-full"/></svg></button>
+    <button data-act="stop" id="stop" aria-label="Stop and close" title="Stop and close"><svg><use href="#i-stop"/></svg></button>
+    <span id="time"></span>
+  </div>
+  <button data-act="options" id="options" title="Playback options"><svg><use href="#i-gear"/></svg><span>Options</span></button>
+  <div id="grip"></div>
+  <div id="window">
+    <button data-act="minimise" aria-label="Minimise"><svg><use href="#i-min"/></svg></button>
+    <button data-act="maximise" aria-label="Maximise"><svg><use href="#i-max"/></svg></button>
+    <button data-act="close" aria-label="Close" class="danger"><svg><use href="#i-close"/></svg></button>
+  </div>
+  <div id="toast" role="status"></div>
+</header>
+
+<div id="strip" hidden></div>
+
+<nav id="rail" aria-label="Places"></nav>
+<aside id="phone" aria-label="Phone remote" hidden></aside>
+
+<main id="main">
+  <div id="tabs" hidden></div>
+  <section id="browse" hidden>
+    <div id="stage">
+      <div class="art" id="artA"></div><div class="art" id="artB"></div>
+      <div id="card"></div>
+    </div>
+    <div id="filters"></div>
+    <div id="shelves"></div>
+  </section>
+  <section id="settings" hidden></section>
+</main>
+
+<svg width="0" height="0" aria-hidden="true"><defs>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-forward" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-reload" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1M19 3.5V8h-4.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-min" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+  <symbol id="i-max" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20S4 15 4 9.3A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 8 2.3C20 15 12 20 12 20z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path class="fill" d="M8 5.5v13l11-6.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path class="fill" d="M7 5.5h3.5v13H7zM13.5 5.500H17v13h-3.500z"/></symbol>
+  <symbol id="i-rew" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.2-5.1M5 3.500V8h4.5"/></symbol>
+  <symbol id="i-ff" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1M19 3.500V8h-4.5"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M5 20V11a7 7 0 0 1 14 0v9zM10 20v-6h4v6"/></symbol>
+  <symbol id="i-web" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c5 5 5 11 0 16M12 4c-5 5-5 11 0 16"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M5 9V5h4M19 9V5h-4M5 15v4h4M19 15v4h-4"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><path fill="currentColor" d="M7 7h10v10H7z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.500h11M9 12h11M9 17.500h11M4.500 6.500h.01M4.500 12h.01M4.500 17.500h.01"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.500"/><path d="M11 17.800h2"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M5 10v4h3l4 3.500v-11L8 10zM16 9.500a4 4 0 0 1 0 5"/></symbol>
+</defs></svg>
+<script src="series.js"></script>
+<script src="modules.js"></script>
+<script src="phone-panel.js"></script>
+<script src="welcome.js"></script>
+<script src="imports.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

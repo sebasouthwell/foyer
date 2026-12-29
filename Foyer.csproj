@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NoWarn>$(NoWarn);CA2255</NoWarn>
+    <ApplicationIcon>foyer.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <!-- Keeps the folder it was built in, and so the name of whoever built it, out of the program. -->
+    <PathMap>$(MSBuildProjectDirectory)=/foyer</PathMap>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DefaultItemExcludes>$(DefaultItemExcludes);dist/**;tools/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+    <Content Include="ui/**;services/**;modules/*/foyer.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Each module's screens, beside Foyer's own. A module that is not there simply adds nothing. -->
+    <Content Include="modules/*/ui/**" Link="ui/modules/$([System.String]::Copy('%(RecursiveDir)').Replace('\ui\','\'))%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Private first values for settings, for this PC only: see README. Never part of a public copy. -->
+    <Content Include="local.json" Condition="Exists('local.json')" CopyToOutputDirectory="PreserveNewest" />
+    <Resource Include="foyer.ico" />
+  </ItemGroup>
+</Project>

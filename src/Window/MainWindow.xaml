@@ -1,0 +1,10 @@
+<Window x:Class="Foyer.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Foyer" Icon="/foyer.ico"
+        Width="1360" Height="860" MinWidth="900" MinHeight="600" Background="#0C2226"
+        WindowStartupLocation="CenterScreen">
+  <Grid x:Name="Root" Background="#0C2226">
+    <Grid x:Name="ShellHost"/>
+    <Grid x:Name="Stage"/>
+    <Grid x:Name="Side" HorizontalAlignment="Right" Visibility="Collapsed"/>
+  </Grid>
+</Window>

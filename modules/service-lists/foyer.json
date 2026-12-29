@@ -1,0 +1,19 @@
+{
+  "$schema": "../../docs/foyer.schema.json",
+  "foyer": 1,
+  "id": "service-lists",
+  "kind": "module",
+  "name": "Service lists",
+  "version": "1.0.0",
+  "description": "Shows the rows from your own services: keep watching, watched, recommended and top ten",
+  "uses": [
+    "phone",
+    "localApi",
+    "signIns",
+    "files"
+  ],
+  "class": "ListsModule",
+  "settings": {
+    "lists": true
+  }
+}

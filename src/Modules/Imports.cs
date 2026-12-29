@@ -1,0 +1,129 @@
+using System.IO;
+using System.IO.Compression;
+using System.Net.Http;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+namespace Foyer;
+
+/// <summary>
+/// Services and modules added from a GitHub repository, kept in the data folder under imports/{owner}.{repo}/. A repository
+/// is laid out like Foyer itself: services/{id}/ and modules/{id}/, each with a
+/// foyer.json (docs/app-standard.md); a module also has one built .dll.
+/// Adding takes two steps, so that people see what is in it first: Look downloads and checks, Add puts it in place. Nothing
+/// from it runs before Add and a restart, and it never updates by itself: what was looked at is what runs.
+/// </summary>
+public static class Imports
+{
+    /// <param name="Program">Whether it is a program (a module or extension) and not only a description of a site.</param>
+    /// <param name="Uses">What it says it uses, in words.</param>
+    public record App(string Id, string Kind, string Name, string Version, string Description, string? Author, bool Program, string[] Uses, string[] Hosts);
+    public record Import(string Id, string Url, string Commit, DateTime Added, App[] Apps);
+
+    public static readonly string Folder = Path.Combine(Store.DataDir, "imports");
+    static readonly string Waiting = Path.Combine(Store.DataDir, "imports-new");
+    const long MaxZip = 25_000_000, MaxFiles = 100_000_000;
+    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
+    static readonly Regex Name = new("^[a-z0-9][a-z0-9-]{0,40}$");
+    static Import? _looked;
+
+    /// <summary>What is in place. Those added or removed since Foyer started take effect the next time.</summary>
+    public static List<Import> All { get; private set; } = Read();
+    static readonly string AtStart = Mark();
+    public static bool NeedsRestart => Mark() != AtStart;
+    static string Mark() => string.Join('|', All.Select(i => i.Id + i.Commit).Order());
+
+    static List<Import> Read()
+    {
+        var all = new List<Import>();
+        foreach (var dir in Directory.Exists(Folder) ? Directory.GetDirectories(Folder) : [])
+            try { all.Add(JsonSerializer.Deserialize<Import>(File.ReadAllText(Path.Combine(dir, "import.json")), Store.Json)! with { Id = Path.GetFileName(dir) }); }
+            catch (Exception e) { Store.Log($"import {Path.GetFileName(dir)} left out: {e.Message}"); }
+        return all;
+    }
+
+    /// <summary>The folders called services or modules in every import.</summary>
+    public static IEnumerable<string> Folders(string kind) => All.Select(i => Path.Combine(Folder, i.Id, kind)).Where(Directory.Exists).SelectMany(Directory.GetDirectories).ToList();
+
+    public static async Task<Import> Look(string address)
+    {
+        var at = Regex.Match(address.Trim(), @"^(?:https://)?(?:www\.)?github\.com/([A-Za-z0-9-]{1,39})/([A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:/tree/([A-Za-z0-9._/-]{1,100}))?/?$");
+        if (!at.Success || at.Groups[2].Value.Trim('.') == "" || at.Groups[3].Value.Contains("..")) throw new InvalidDataException("That is not the address of a GitHub repository. It looks like https://github.com/name/repository");
+        var (owner, repo) = (at.Groups[1].Value, at.Groups[2].Value);
+        var id = $"{owner}.{repo}".ToLowerInvariant();
+        var from = Environment.GetEnvironmentVariable("FOYER_GITHUB") is { } t && Uri.TryCreate(t, UriKind.Absolute, out var u) && u.IsLoopback ? t.TrimEnd('/') : "https://codeload.github.com";
+        using var zip = new MemoryStream();
+        using (var r = await Http.GetAsync($"{from}/{owner}/{repo}/zip/{(at.Groups[3].Success ? at.Groups[3].Value : "HEAD")}", HttpCompletionOption.ResponseHeadersRead))
+        {
+            if (r.StatusCode == System.Net.HttpStatusCode.NotFound) throw new InvalidDataException("GitHub has no such repository, or it is private.");
+            r.EnsureSuccessStatusCode();
+            await using var s = await r.Content.ReadAsStreamAsync();
+            var part = new byte[81920];
+            for (int n; (n = await s.ReadAsync(part)) > 0;)
+            {
+                if (zip.Length + n > MaxZip) throw new InvalidDataException("That repository is too big to be made for Foyer.");
+                zip.Write(part, 0, n);
+            }
+        }
+        _looked = null;
+        if (Directory.Exists(Waiting)) Directory.Delete(Waiting, true);
+        return _looked = await Task.Run(() => Unpack(zip, id, $"https://github.com/{owner}/{repo}{(at.Groups[3].Success ? "/tree/" + at.Groups[3].Value : "")}"));
+    }
+
+    static Import Unpack(MemoryStream file, string id, string url)
+    {
+        using var zip = new ZipArchive(file);
+        long size = 0;
+        foreach (var e in zip.Entries)
+        {
+            // GitHub puts everything in one folder. Only what Foyer uses is taken; the rest, such as source code, is not.
+            var p = e.FullName.Split('/')[1..];
+            if (e.Name == "" || p.Length < 3 || !Name.IsMatch(p[1]) || p.Any(x => x is "" or "." or ".." || x.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)) continue;
+            var wanted = p[0] == "services" ? p.Length == 3 && p[2] is "foyer.json" or "player.js" or "episodes.js"
+                : p[0] == "modules" && (p[2] == "ui" && p.Length > 3 || p.Length == 3 && (p[2] == "foyer.json" || p[2].EndsWith(".dll", StringComparison.OrdinalIgnoreCase)));
+            if (!wanted) continue;
+            if ((size += e.Length) > MaxFiles) throw new InvalidDataException("That repository is too big to be made for Foyer.");
+            var to = Path.GetFullPath(Path.Combine([Waiting, .. p]));
+            if (!to.StartsWith(Waiting + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            e.ExtractToFile(to, true);
+        }
+        string[] In(string kind) => Directory.Exists(Path.Combine(Waiting, kind)) ? Directory.GetDirectories(Path.Combine(Waiting, kind)) : [];
+
+        // Nothing may take the place of what is already here, above all not the site of a service people are signed in to.
+        var others = Services.All.Where(s => s.From != id).ToList();
+        var services = In("services").Select(Service.Read).ToList();
+        foreach (var s in services)
+            if (others.Find(o => s.Clashes(o)) is { } o) throw new InvalidDataException($"It has a service for {s.Hosts[0]}, but Foyer already has {o.Name} there.");
+        var modules = In("modules").Select(Manifest.Read).ToList();
+        foreach (var m in modules)
+        {
+            // Its code is not started here: whether it keeps to what it declares shows when Foyer next opens.
+            var dlls = Directory.GetFiles(Path.Combine(Waiting, "modules", m.Id), "*.dll").Length;
+            if (dlls != 1) throw new InvalidDataException(dlls == 0 ? $"{m.Name} is not built. It needs its .dll beside foyer.json." : $"{m.Name} has more than one .dll.");
+            if (Module.BuiltIn.Contains(m.Id) || All.Any(i => i.Id != id && i.Apps.Any(a => a.Program && a.Id == m.Id))) throw new InvalidDataException($"Foyer already has the module {m.Id}.");
+        }
+        if (services.Count + modules.Count == 0) throw new InvalidDataException("There is nothing for Foyer in that repository.");
+        App Describe(Manifest m) => new(m.Id, m.Kind, m.Name, m.Version, m.Description, m.Author, m.Kind != "service", [.. m.Needs.Select(u => Manifest.Uses[u].Says)], m.Service?.Hosts ?? []);
+        return new(id, url, Regex.IsMatch(zip.Comment, "^[0-9a-f]{40}$") ? zip.Comment : DateTime.UtcNow.ToString("s"), DateTime.UtcNow,
+            [.. In("services").Select(Manifest.Read).Concat(modules).Select(Describe)]);
+    }
+
+    /// <summary>Puts in place what was last looked at, if it is this one.</summary>
+    public static void Add(string id, string commit)
+    {
+        if (_looked is not { } it || it.Id != id || it.Commit != commit || !Directory.Exists(Waiting)) throw new InvalidDataException("Look at it again first.");
+        File.WriteAllText(Path.Combine(Waiting, "import.json"), JsonSerializer.Serialize(it, Store.Json));
+        Remove(id);
+        Directory.CreateDirectory(Folder);
+        Directory.Move(Waiting, Path.Combine(Folder, id));
+        _looked = null;
+        All = Read();
+    }
+
+    public static void Remove(string id)
+    {
+        if (All.Find(i => i.Id == id) is not { } old) return;
+        Directory.Delete(Path.Combine(Folder, old.Id), true);
+        All = Read();
+    }
+}

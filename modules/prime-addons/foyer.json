@@ -1,0 +1,14 @@
+{
+  "$schema": "../../docs/foyer.schema.json",
+  "foyer": 1,
+  "id": "prime-addons",
+  "kind": "module",
+  "name": "Prime add-ons",
+  "version": "1.0.0",
+  "description": "Finds the channels you have through Prime Video, so that their titles count as watchable",
+  "uses": [
+    "offers",
+    "signIns"
+  ],
+  "class": "AddOns"
+}

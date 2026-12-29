@@ -1,0 +1,401 @@
+'use strict';
+const $ = s => document.querySelector(s);
+const el = (t, p = {}, ...k) => { const e = document.createElement(t); for (const [a, v] of Object.entries(p)) a.startsWith('on') ? e.addEventListener(a.slice(2), v) : v != null && e.setAttribute(a, v); e.append(...k.filter(Boolean)); return e; };
+let status = null, services = [], held = false, timer, paired = false, request, countdown, lastLists = '';
+const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(timer); timer = setTimeout(() => e.classList.remove('on'), 2600); };
+async function call(path, body) {
+  const r = await fetch(path, body === undefined ? { signal: AbortSignal.timeout?.(path === '/v1/status' ? 4000 : 20000) } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && !path.startsWith('/pair')) { show(false); keep.clear(); throw Error('unpaired'); }
+  if (!r.ok) throw Error(j.error || 'That did not work.');
+  return j;
+}
+function show(on) { paired = on; $('#pair').hidden = on; $('#remote').hidden = !on; }
+
+/* pairing */
+const ua = navigator.userAgent;
+$('#name').value = localStorage.name || (/iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android phone' : /Mac/.test(ua) ? 'Mac' : 'Laptop');
+$('#install').hidden = navigator.standalone !== false; // only Safari on an iPhone or iPad, outside the installed app
+function askAgain(why) { clearInterval(countdown); $('#ask').hidden = false; $('#enter').hidden = true; $('#code').value = ''; $('#problem').textContent = why || ''; }
+$('#ask').addEventListener('submit', async e => {
+  e.preventDefault(); $('#problem').textContent = ''; localStorage.name = $('#name').value;
+  try {
+    const r = await call('/pair/start', { name: $('#name').value });
+    request = r.id; const ends = Date.now() + r.seconds * 1000;
+    $('#ask').hidden = true; $('#enter').hidden = false; $('#code').value = ''; $('#code').focus();
+    clearInterval(countdown);
+    const tick = () => { const s = Math.ceil((ends - Date.now()) / 1000); if (s <= 0) askAgain('That code has expired. Ask for a new one.'); else $('#left').textContent = `It expires in ${s} seconds.`; };
+    tick(); countdown = setInterval(tick, 500);
+  } catch (x) { $('#problem').textContent = x.message; }
+});
+$('#again').addEventListener('click', () => askAgain());
+$('#code').addEventListener('input', () => { if ($('#code').value.replace(/\D/g, '').length === 6) $('#enter').requestSubmit(); });
+let sending = false;
+$('#enter').addEventListener('submit', async e => {
+  e.preventDefault(); if (sending) return; sending = true;
+  try { await call('/pair/finish', { id: request, code: $('#code').value.replace(/\D/g, '') }); clearInterval(countdown); askAgain(); show(true); await poll(); refresh(); }
+  catch (x) { if (/expired|new one/.test(x.message)) askAgain(x.message); else { $('#problem').textContent = x.message; $('#code').select(); } }
+  sending = false;
+});
+
+/* remote */
+const clock = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
+const svg = id => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', '#i-' + id); s.append(u); return s; };
+const service = id => services.find(s => s.id === id);
+const paint = (e, src) => { const v = src ? `url("${src.replace(/["\\\n]/g, encodeURIComponent)}")` : ''; if (e.dataset.src !== v) { e.dataset.src = v; e.style.backgroundImage = v; } };
+/* The large picture. If it does not load, the poster stands in, softened. */
+function picture(e, i, spare) {
+  const wide = i?.backdrop, other = i?.poster || spare, first = wide || other || '';
+  if (e.dataset.src === first) return; e.dataset.src = first; e.classList.toggle('soft', !wide); e.replaceChildren(); if (!first) return;
+  const img = el('img', { alt: '', src: first }); e.append(img);
+  img.addEventListener('error', () => { if (wide && other && img.src !== other) { e.classList.add('soft'); img.src = other; } else { img.remove(); delete e.dataset.src; } });
+}
+const left = i => { const m = Math.max(1, Math.round((i.duration - i.position) / 60)); return m < 90 ? `${m} min left` : `${Math.round(m / 60)} hours left`; };
+const under = i => i.finished ? 'Finished' : i.position && i.duration ? (i.position / i.duration > .93 && !ownKind(i.kind) ? 'Watched' : left(i)) : i.author || [i.kind === 'film' ? 'Film' : i.kind === 'tv' ? 'TV' : '', i.year].filter(Boolean).join(', ');
+const real = () => { const p = status?.player; return p && (p.audioOnly || p.playing && !p.muted || p.duration > 90) ? p : null; };
+
+let inView = true;
+function draw() {
+  lockScreen();
+  const p = real(), i = status?.item, on = p && service(p.source);
+  for (const m of modules.values()) if (m.kind) $(`[data-tab=${m.kind}]`).hidden = !m.available();
+  if ($('#live').hidden === !!p) { $('#live').hidden = !p; lastLists = ''; lists(); }
+  $('#mini').hidden = !p || inView && tab === 'home' && !searching();
+  if (!p) return;
+  const name = i?.title || p.title || 'Playing', sub = p.note || [on?.name || 'Browser', p.duration ? `${clock(Math.max(0, p.duration - p.position))} left` : null].filter(Boolean).join(', ');
+  $('#mini strong').textContent = name; $('#mini small').textContent = sub;
+  $('#mini .bar').style.setProperty('--at', p.duration ? Math.min(1, p.position / p.duration) : 0);
+  paint($('#mini .thumb'), i?.poster || on?.icon);
+  $('#title').textContent = name; $('#sub').textContent = p.note || `${p.playing ? 'Playing' : 'Paused'} ${on ? 'on ' + on.name : 'in the browser'}`;
+  picture($('#live .pic'), i, on?.icon);
+  for (const u of document.querySelectorAll('[data-c=toggle] use')) u.setAttribute('href', p.playing ? '#i-pause' : '#i-play');
+  for (const b of document.querySelectorAll('[data-c=toggle]')) b.setAttribute('aria-label', p.playing ? 'Pause' : 'Play');
+  $('#skip').hidden = $('#miniSkip').hidden = !p.canSkip;
+  $('#mute use').setAttribute('href', p.muted ? '#i-mute' : '#i-sound'); $('#mute').setAttribute('aria-label', p.muted ? 'Unmute' : 'Mute'); $('#mute').disabled = !!p.audioOnly;
+  $('#rate b').textContent = `${+(p.rate || 1).toFixed(2)}×`; $('#rate').disabled = p.audioOnly && !p.canRate;
+  for (const b of ['#rew b', '#ff b']) $(b).textContent = step();
+  $('#rew').setAttribute('aria-label', `Back ${step()} seconds`); $('#ff').setAttribute('aria-label', `Forward ${step()} seconds`);
+  $('.seek').hidden = !p.duration;
+  if (!held) { $('#seek').max = p.duration || 1; $('#seek').value = p.position; $('#vol').value = p.volume; $('#at').textContent = clock(p.position); $('#rest').textContent = '-' + clock(p.duration - p.position); }
+}
+const step = () => status?.player?.audioOnly ? 30 : 10;
+let failed = 0;
+function gone(yes) {
+  if (!yes && !$('#gone').hidden) { browsed.clear(); options = null; }
+  if ($('#gone').hidden === !yes) return;
+  $('#gone').hidden = !yes; $('#remote').classList.toggle('down', yes);
+  if (yes) { status = null; $('#live').hidden = $('#mini').hidden = true; for (const s of document.querySelectorAll('.sheet')) if (!s.hidden) { close(); break; } lockOff(); $('#scroll').scrollTop = 0; }
+  else { lastLists = ''; drawTab(); }
+}
+async function poll() {
+  try { status = await call('/v1/status'); services = status.services; failed = 0; gone(false); draw(); return true; }
+  catch (e) {
+    // One quick second try tells a dropped packet from Foyer having closed.
+    if (e.message !== 'unpaired') { if (++failed === 1) setTimeout(poll, 250); else if (failed === 2) gone(true); }
+    return false;
+  }
+}
+async function act(c, b) { try { await call('/v1/' + c, b || {}); await poll(); } catch (e) { if (e.message !== 'unpaired') toast(e.message); } }
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-c]'); if (!b) return;
+  navigator.vibrate?.(8); act(b.dataset.c);
+});
+$('#rew').addEventListener('click', () => act('seek', { by: -step() }));
+$('#ff').addEventListener('click', () => act('seek', { by: step() }));
+$('#rate').addEventListener('click', () => { const r = [1, 1.25, 1.5, 0.75, 0.9]; act('rate', { rate: r[(r.indexOf(+(status.player?.rate || 1).toFixed(2)) + 1) % r.length] }); });
+for (const [id, c, k] of [['#seek', 'seek', 'to'], ['#vol', 'volume', 'level']]) {
+  $(id).addEventListener('input', () => { held = true; if (c === 'seek') { $('#at').textContent = clock(+$(id).value); $('#rest').textContent = '-' + clock(status.player.duration - $(id).value); } });
+  $(id).addEventListener('change', async () => { await act(c, { [k]: +$(id).value }); held = false; });
+}
+
+/* Lock screen: a phone shows its media controls only for a page that is playing sound itself, so while the PC plays
+   this page plays silence. It has to start from a tap, which any tap on the remote provides. */
+const media = navigator.mediaSession; let silence = null, lastSeen = 0, told = 0, shown = '';
+const wanted = () => !!media && localStorage.lock !== 'off';
+function quiet() {
+  const rate = 8000, n = rate * 60, v = new DataView(new ArrayBuffer(44 + n)), put = (at, t) => [...t].forEach((c, k) => v.setUint8(at + k, c.charCodeAt(0)));
+  put(0, 'RIFF'); v.setUint32(4, 36 + n, true); put(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); put(36, 'data'); v.setUint32(40, n, true);
+  new Uint8Array(v.buffer, 44).fill(128);
+  const a = new Audio(URL.createObjectURL(new Blob([v], { type: 'audio/wav' }))); a.loop = true; return a;
+}
+function lockOff() { if (!silence) return; silence.pause(); media.metadata = null; media.playbackState = 'none'; shown = ''; }
+function lockScreen() {
+  const p = real();
+  if (!wanted()) return lockOff();
+  // Between episodes there is briefly nothing playing; the controls stay through that.
+  if (!p) { if (Date.now() - lastSeen > 20000) lockOff(); return; }
+  lastSeen = Date.now();
+  if (!silence) return;
+  const i = status.item, on = service(p.source), art = i?.poster || i?.backdrop || on?.icon, key = [i?.title || p.title, on?.name, art, p.note].join('|');
+  if (key !== shown) { shown = key; media.metadata = new MediaMetadata({ title: i?.title || p.title || 'Playing', artist: p.note || `${on?.name || 'Browser'} on the PC`, album: 'Foyer', artwork: art ? [{ src: new URL(art, location).href, sizes: '512x512' }] : [] }); }
+  if (Date.now() - told > 1500) { // just after a press here, the PC may still report the old state
+    if (p.playing && silence.paused) silence.play().catch(() => { }); else if (!p.playing && !silence.paused) silence.pause();
+    media.playbackState = p.playing ? 'playing' : 'paused';
+  }
+  try { p.duration > 0 ? media.setPositionState({ duration: p.duration, position: Math.min(Math.max(0, p.position), p.duration), playbackRate: p.rate || 1 }) : media.setPositionState(); } catch { }
+}
+function lockPress(play) { told = Date.now(); if (play) silence?.play().catch(() => { }); else silence?.pause(); media.playbackState = play ? 'playing' : 'paused'; act(play ? 'play' : 'pause'); }
+if (media) for (const [name, run] of [['play', () => lockPress(true)], ['pause', () => lockPress(false)], ['stop', () => act('stop')], ['seekbackward', d => act('seek', { by: -(d.seekOffset || step()) })],
+  ['seekforward', d => act('seek', { by: d.seekOffset || step() })], ['seekto', d => { if (!d.fastSeek && d.seekTime != null) act('seek', { to: d.seekTime }); }]]) try { media.setActionHandler(name, run); } catch { }
+$('#lockRow').hidden = !media; $('#lock').checked = wanted();
+$('#lock').addEventListener('change', () => { localStorage.lock = $('#lock').checked ? 'on' : 'off'; lockScreen(); });
+document.addEventListener('click', () => {
+  if (!wanted() || !real() || silence) return;
+  silence = quiet(); if (real().playing) silence.play().catch(() => { silence = null; }); lockScreen();
+});
+
+/* sheets: the phone's own back button or gesture closes them too */
+let back = null;
+function openSheet(s) { back = document.activeElement; $('#shade').hidden = false; s.hidden = false; s.scrollTop = 0; history.pushState({ sheet: 1 }, ''); s.querySelector('button')?.focus({ preventScroll: true }); }
+function hide() { for (const s of document.querySelectorAll('.sheet')) s.hidden = true; $('#shade').hidden = true; back?.focus?.({ preventScroll: true }); }
+function close() { if (history.state?.sheet) history.back(); else hide(); }
+addEventListener('popstate', hide);
+addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+$('#shade').addEventListener('click', close);
+document.addEventListener('click', e => { if (e.target.closest('[data-close]')) close(); });
+new IntersectionObserver(([e]) => { inView = e.intersectionRatio > .35; if (status) draw(); }, { root: $('#scroll'), threshold: [0, .35, 1] }).observe($('#live'));
+$('#open').addEventListener('click', () => { if (tab !== 'home' || $('#q').value) go('home'); $('#scroll').scrollTo({ top: 0, behavior: 'smooth' }); });
+$('#showVol').addEventListener('click', () => { const v = $('#volume'); v.hidden = !v.hidden; $('#showVol').setAttribute('aria-expanded', String(!v.hidden)); });
+let drag = null;
+for (const s of document.querySelectorAll('.sheet')) {
+  s.addEventListener('touchstart', e => { drag = s.scrollTop <= 0 && !e.target.closest('input, .disc') ? e.touches[0].clientY : null; }, { passive: true });
+  s.addEventListener('touchmove', e => { if (drag != null) s.style.transform = `translateY(${Math.max(0, e.touches[0].clientY - drag)}px)`; }, { passive: true });
+  s.addEventListener('touchend', e => { if (drag != null && e.changedTouches[0].clientY - drag > 110) close(); s.style.transform = ''; drag = null; });
+}
+
+/* arrow pad: presses go one after another so that they arrive in order; holding an arrow repeats it */
+let queue = Promise.resolve(), waiting = 0, hold = null;
+// iPhones have no vibration for web pages, but give a tick when a switch is flipped.
+const tick = () => { if (navigator.vibrate) navigator.vibrate(10); else $('#tick').click(); };
+function press(key) {
+  if (waiting > 3) return; waiting++;
+  queue = queue.then(() => call('/v1/key', { key })).catch(e => { if (e.message !== 'unpaired') toast(e.message); }).finally(() => { waiting--; });
+}
+const release = () => { clearTimeout(hold); clearInterval(hold); hold = null; };
+for (const b of document.querySelectorAll('[data-k]')) {
+  const key = b.dataset.k, arrow = /up|down|left|right/.test(key);
+  b.addEventListener('pointerdown', () => { if (!arrow) return; release(); press(key); hold = setTimeout(() => { hold = setInterval(() => press(key), 170); }, 420); });
+  // The tick needs a finished tap. A press by keyboard or screen reader has no pointer and arrives only as a click.
+  b.addEventListener('click', e => { tick(); if (!arrow || e.detail === 0) press(key); if (key === 'home' || key === 'back') setTimeout(poll, 400); });
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, release);
+  b.addEventListener('contextmenu', e => e.preventDefault());
+}
+let typeTimer; const sendText = enter => { clearTimeout(typeTimer); const text = $('#type').value; queue = queue.then(() => call('/v1/type', { text })).then(() => enter && new Promise(r => setTimeout(r, 450)).then(() => call('/v1/type', { text, enter }))).catch(e => { if (e.message !== 'unpaired') toast(e.message); }); };
+$('#type').addEventListener('input', () => { clearTimeout(typeTimer); typeTimer = setTimeout(sendText, 160); });
+$('#typing').addEventListener('submit', e => { e.preventDefault(); $('#type').blur(); sendText(true); });
+for (const b of ['#showPad', '#padToo']) $(b).addEventListener('click', () => { $('#type').value = ''; openSheet($('#padSheet')); });
+
+/* which of the PC's screens and sound outputs to use */
+async function where() {
+  let o; try { o = await call('/v1/outputs'); } catch (e) { if (e.message !== 'unpaired') toast(e.message); return; }
+  const draw = o => {
+    const pick = async b => { try { draw(await call('/v1/output', b)); } catch (e) { toast(e.message); } };
+    const choice = (name, note, on, b) => el('button', { role: 'radio', 'aria-checked': String(!!on), onclick: () => pick(b) }, el('span', {}, name, note && el('small', {}, note)));
+    $('#sheet').replaceChildren(el('button', { class: 'x', 'data-close': '', 'aria-label': 'Close' }, svg('close')), el('div', { class: 'where' },
+      o.screens.length > 1 && el('h2', { id: 'ws' }, 'Show on'), o.screens.length > 1 && el('div', { role: 'radiogroup', 'aria-labelledby': 'ws' }, ...o.screens.map(s => choice(s.name, s.sound && 'With its own sound', s.current, { screen: s.id }))),
+      el('h2', { id: 'wn' }, 'Play sound through'), el('div', { role: 'radiogroup', 'aria-labelledby': 'wn' }, choice('Same as Windows', o.usual, o.automatic, { sound: '' }), ...o.sounds.map(s => choice(s.name.replace(/ \((.*)\)$/, ''), s.name.match(/ \((.*)\)$/)?.[1], s.current, { sound: s.id })))));
+  };
+  draw(o); openSheet($('#sheet'));
+}
+$('#where').addEventListener('click', where);
+
+/* titles */
+const verb = i => ownKind(i.kind) ? ownKind(i.kind).verb(i) : i.position && i.duration && i.position / i.duration < .93 ? 'Resume' : 'Play';
+function start(i, s, play = true) { toast(play ? `Starting ${i.title} on the PC` : `Opening ${i.title} on the PC`); act('open', { key: i.key, service: s, play }); }
+// With a service chosen above the list, a title opens there; otherwise where it was last watched.
+const offers = i => { const o = (i.offers || []).filter(o => service(o.service)), want = (tab !== 'home' || searching()) && only && o.some(x => x.service === only) ? only : i.lastService; return [...o.filter(x => x.service === want), ...o.filter(x => x.service !== want)]; };
+// A title found by browsing does not know how far it was watched; the recent list does.
+const own = i => { const r = mine.recent.find(r => r.key === i.key); return r && !ownKind(i.kind) ? { ...i, position: r.position, duration: r.duration, lastService: r.lastService, resumeUrl: r.resumeUrl } : i; };
+function details(i) {
+  i = own(i); const o = offers(i), pic = el('div', { class: 'top' }); picture(pic, i);
+  const facts = ownKind(i.kind)?.facts(i) || [i.kind === 'film' ? 'Film' : 'TV show', i.year, i.seasons && `${i.seasons} season${i.seasons > 1 ? 's' : ''}`, i.runtime && `${i.runtime} min${i.kind === 'tv' ? ' episodes' : ''}`, i.age && `Rated ${i.age}`, i.score && `IMDb ${i.score.toFixed(1)}`];
+  const x = el('button', { class: 'round x', 'data-close': '', 'aria-label': 'Close' }, svg('close'));
+  $('#sheet').replaceChildren(x, pic, el('div', { class: 'in' }, el('h2', {}, i.title), el('p', {}, facts.filter(Boolean).join(', ')),
+    ...o.map((f, n) => el('button', { class: 'play' + (n ? '' : ' main'), onclick: () => { close(); start(i, f.service); } }, icon(service(f.service)), `${verb(i)} on ${service(f.service).name}${f.via ? ` with ${f.via}` : ''}`, svg('play'))),
+    !o.length && el('p', {}, i.kind === 'page' ? 'A saved page.' : 'Not on your services in the country the PC appears to be in.'),
+    el('div', { class: 'also' }, saveButton(i), !ownKind(i.kind) && mine.recent.some(r => r.key === i.key) && el('button', { onclick: async () => { close(); try { await call('/v1/forget', { key: i.key }); toast(`Removed ${i.title} from the list`); await fetchMine(); redraw(); } catch (e) { toast(e.message); } } }, svg('close'), 'Remove from recent')),
+    i.text && el('p', { class: 'text' }, i.text),
+    i.kind === 'tv' && /^ts\d+$/.test(i.key) && el('div', { id: 'eps' }, el('p', {}, 'Finding the episodes…')),
+    here(o).length > 0 && el('div', { class: 'here' }, el('h3', {}, 'Watch on this phone instead'), el('div', {}, ...here(o).map(f => el('a', { href: f.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Open on this phone in ${service(f.service).name}` }, icon(service(f.service)))))),
+    (o.length || i.kind === 'page') && el('button', { class: 'page', onclick: () => { close(); start(i, o[0]?.service, false); } }, 'Open its page without playing')));
+  openSheet($('#sheet'));
+  if (i.kind === 'tv' && /^ts\d+$/.test(i.key)) episodes(i);
+}
+const here = o => o.filter((f, n) => /^https:\/\//.test(f.url) && o.findIndex(x => x.service === f.service) === n);
+function saveButton(i) {
+  const b = el('button', {}), draw = () => { const on = mine.saved.some(s => s.key === i.key); b.setAttribute('aria-pressed', String(on)); b.replaceChildren(svg('heart'), on ? 'Saved' : 'Save'); };
+  b.addEventListener('click', async () => { b.disabled = true; try { const r = await call('/v1/favourite', { key: i.key }); toast(`${r.saved ? 'Saved' : 'Removed'} ${i.title}`); await fetchMine(); draw(); redraw(); } catch (e) { if (e.message !== 'unpaired') toast(e.message); } b.disabled = false; });
+  draw(); return b;
+}
+async function episodes(i) {
+  let seasons; const box = $('#eps');
+  try { seasons = (await call('/v1/episodes?q=' + encodeURIComponent(i.key))).seasons; } catch (e) { box.replaceChildren(el('p', {}, 'The episode list could not be reached.')); return; }
+  if (!seasons.length) { box.remove(); return; }
+  const whole = o => service(o.service)?.wholeShow, can = e => { const o = e.offers.filter(o => service(o.service)); return o.find(x => x.service === i.lastService && !whole(x)) || o.find(x => !whole(x)) || o[0]; };
+  const list = el('ol'), draw = s => list.replaceChildren(...s.episodes.map(e => { const o = can(e);
+    const b = el('button', { onclick: () => { close(); toast(`Starting ${i.title}, episode ${e.number}`); act('open', { key: i.key, service: o.service, episode: e.id, play: true }); } },
+      el('b', {}, String(e.number)), el('span', {}, el('strong', {}, e.title || `Episode ${e.number}`), el('small', {}, [e.runtime && `${e.runtime} min`, !o && 'not on your services'].filter(Boolean).join(', '))), o && icon(service(o.service)));
+    b.disabled = !o; return el('li', {}, b); }));
+  const pick = el('select', { 'aria-label': 'Season', onchange: e => draw(seasons[e.target.value]) }, ...seasons.map((s, n) => el('option', { value: n }, s.number ? `Season ${s.number}` : s.title || 'Specials')));
+  box.replaceChildren(el('div', { class: 'eh' }, el('h3', {}, 'Episodes'), pick), list); draw(seasons[0]);
+}
+const icon = (s, c) => el('img', { src: s.icon, alt: s.name, class: c });
+const tile = i => {
+  const o = offers(i), art = el('span', { class: 'art' }, i.title);
+  if (i.poster) { const p = el('img', { src: i.poster, alt: '', loading: 'lazy' }); p.addEventListener('error', () => p.remove()); art.append(p); if (ownKind(i.kind)?.lettering) art.append(el('span', { class: 'words' }, el('strong', {}, i.title), i.author && el('small', {}, i.author))); }
+  if (o[0] && !ownKind(i.kind)) art.append(icon(service(o[0].service), 'badge'));
+  if (i.position && i.duration) { const b = el('i'); b.style.setProperty('--at', Math.min(1, i.position / i.duration)); art.append(b); }
+  const lettered = ownKind(i.kind)?.lettering && i.poster; // its cover says title and author already
+  return el('button', { class: 'tile', onclick: () => details(i) }, art, lettered ? '' : el('span', { class: 'name' }, i.title), el('small', {}, lettered && under(i) === i.author ? 'Not started' : under(i) || '\u00a0'));
+};
+const row = (name, items, grid) => items.length ? el('section', {}, name && el('h2', {}, name), el('div', { class: grid ? 'grid' : 'row' }, ...items.map(tile))) : null;
+function stage(i) {
+  const pic = el('div', { class: 'pic' }), o = offers(i)[0]; picture(pic, i);
+  return el('div', { class: 'stage' }, pic, el('h1', {}, i.title), el('p', {}, [i.author, under(i)].filter((x, n, a) => x && a.indexOf(x) === n).join(', ')),
+    el('div', { class: 'go' }, o && el('button', { class: 'main', onclick: () => start(i, o.service) }, svg('play'), `${verb(i)}${ownKind(i.kind) ? '' : ' on ' + service(o.service).name}`), el('button', { onclick: () => details(i) }, 'Details')));
+}
+/* what is yours, and what there is to browse */
+let tab = 'home', only = '', sort = 'all', options = null, turn = 0, typing;
+const mine = { recent: [], saved: [], of: {}, marks: {} }, browsed = new Map(), tops = {};
+const searching = () => $('#q').value.trim().length > 1;
+const redraw = () => { lastLists = ''; if (!searching()) drawTab(); };
+async function fetchMine() {
+  const [r, f] = await Promise.all([call('/v1/recent'), call('/v1/favourites')]);
+  Object.assign(mine, { recent: r.items, saved: f.items });
+  // A module with a mark is asked again only when that changes; one without, every time.
+  await Promise.all([...modules].map(async ([id, m]) => {
+    const mark = status?.marks?.[id]; if (!m.fetch || mark != null && mark === mine.marks[id]) return;
+    mine.of[id] = await m.fetch(); mine.marks[id] = mark; if (mark != null) mine.region = null;
+  }));
+  if (!mine.region) mine.region = (await call('/v1/options')).region;
+  keep.set('mine', 1, mine);
+}
+async function refresh() { try { await fetchMine(); if (!searching() && tab !== 'options') drawTab(); } catch { } }
+/* Popular titles: a first screenful at once, then as many as the catalogue gives. */
+// Kept lists belong to one set of services and one country.
+const seenMark = () => services.map(s => s.id) + '|' + mine.region;
+const shelfKey = (kind, s) => kind + '|' + (s || '');
+async function popular(kind, s) {
+  const key = shelfKey(kind, s), had = browsed.get(key);
+  if (had && (had.busy || had.items && Date.now() - had.at < 18e5)) return;
+  const now = { busy: true, items: had?.items || keep.get(key, seenMark()), at: Date.now() }; browsed.set(key, now);
+  for (const count of [40, 100]) {
+    try { now.items = (await call('/v1/browse', { kind, service: s || '', count })).items; now.error = null; if (browsed.get(key) !== now) return; if (count === 40) keep.set(key, seenMark(), now.items); }
+    catch (e) { if (e.message === 'unpaired') { browsed.delete(key); return; } if (!now.items) now.error = e.message; now.at = 0; break; }
+    if (!searching() && (tab === 'home' || tab === kind && only === (s || ''))) { lastLists = ''; drawTab(); }
+    if (now.items.length < count) break;
+  }
+  now.busy = false; if (now.error) { now.at = Date.now() - 17.8e5; if (!searching()) { lastLists = ''; drawTab(); } }
+}
+const note = (...t) => el('p', { class: 'note' }, ...t);
+function put(...what) {
+  const at = $('#scroll').scrollTop, rows = new Map([...document.querySelectorAll('#lists section')].map(x => [x.querySelector('h2')?.textContent, x.querySelector('.row')?.scrollLeft]));
+  $('#lists').replaceChildren(...what.flat().filter(Boolean));
+  $('#scroll').scrollTop = at; for (const x of document.querySelectorAll('#lists section')) { const l = rows.get(x.querySelector('h2')?.textContent); if (l) x.querySelector('.row').scrollLeft = l; }
+}
+function lists() { if (paired && tab === 'home' && !searching()) drawTab(); }
+function drawTab() {
+  if (searching() || !status) return;
+  chips();
+  if (tab === 'home') return home();
+  if (tab === 'options') return drawOptions();
+  if (ownKind(tab)) return ownPage(ownKind(tab));
+  popular(tab, only); const p = browsed.get(shelfKey(tab, only)), key = [tab, only, p?.items?.length, p?.error].join('|') + marks();
+  if (key === lastLists) return; lastLists = key;
+  const name = `Popular ${tab === 'film' ? 'films' : 'TV shows'}${only ? ' on ' + service(only)?.name : ''}`;
+  put(p?.items ? row(name, p.items.map(own), true) || note(`Nothing is listed ${only ? 'for ' + service(only)?.name : 'on your services'} in this country just now.`) : note(p?.error || 'Loading…'));
+}
+const marks = () => mine.recent.map(r => r.key + Math.round((r.position || 0) / 60)).join();
+function home() {
+  popular('film'); popular('tv');
+  const f = browsed.get('film|'), t = browsed.get('tv|');
+  const going = i => i.position && i.duration && i.position / i.duration < .93, now = i => i.key !== status?.item?.key || !real();
+  // The stage takes what was watched last. A module's own title takes it only when there is nothing to watch.
+  const first = [...mine.recent].filter(i => offers(i).length).sort((x, y) => (going(y) ? 1 : 0) - (going(x) ? 1 : 0) || new Date(y.at || 0) - new Date(x.at || 0))[0] || [...mine.saved, ...(f?.items || []), ...fromModules('spare')].find(i => offers(i).length);
+  const key = 'home' + JSON.stringify([mine.recent, mine.saved, fromModules('items')].map(l => l.map(i => [i.key, i.poster, Math.round((i.position || 0) / 60), i.offers?.length]))) + services.map(s => s.id) + !!real() + status?.item?.key + JSON.stringify(mine.marks) + [f, t].map(p => p?.items?.slice(0, 40).map(i => i.key));
+  if (key === lastLists) return; lastLists = key;
+  const more = (name, kind, p) => { const r = p?.items && row(name, p.items.slice(0, 40).map(own)); r?.querySelector('h2').append(el('button', { class: 'all', onclick: () => go(kind) }, 'See all')); return r; };
+  put(!real() && first && stage(first), el('div', { class: 'row services' }, ...services.map(s => el('button', { 'aria-label': `Open ${s.name} on the PC`, onclick: () => act('open', { service: s.id }) }, icon(s)))),
+    inOrder([[10, row('Pick up where you left off', mine.recent.filter(i => now(i) && (real() || i !== first)))], [20, row('Saved', mine.saved)], [60, more('Popular films', 'film', f)], [61, more('Popular TV shows', 'tv', t)],
+      ...fromModules('home', i => now(i) && (real() || i !== first))]));
+}
+function ownPage(m) {
+  const key = tab + JSON.stringify(mine.of[m.id], (k, v) => k === 'position' || k === 'duration' ? Math.round(v / 60) : v); // not for every second if (key === lastLists) return;
+  lastLists = key; put(m.page());
+}
+/* the row of choices above a list */
+function chips() {
+  const find = searching(), box = $('#chips'), show = find || tab === 'film' || tab === 'tv'; box.hidden = !show; if (!show) return;
+  const key = JSON.stringify([find, find && sort, only, services.map(s => s.id)]); if (box.dataset.key === key) return; box.dataset.key = key;
+  const at = box.scrollLeft, chip = (on, act, name, ...k) => el('button', { 'aria-pressed': String(on), 'aria-label': name, onclick: () => { act(); lastLists = ''; $('#scroll').scrollTop = 0; find ? search(true) : drawTab(); chips(); } }, ...k);
+  box.replaceChildren(...(find ? [['all', 'All'], ['film', 'Films'], ['tv', 'TV'], ...[...modules.values()].filter(m => m.kind && m.available()).map(m => [m.kind, m.label])].map(([k, t]) => chip(sort === k, () => { sort = k; if (ownKind(k)) only = ''; }, null, t)) : []),
+    ...(find && ownKind(sort) ? [] : [!find && chip(!only, () => only = '', null, 'All services'), ...services.filter(s => !s.module).map(s => chip(only === s.id, () => only = only === s.id ? '' : s.id, `Only ${s.name}`, icon(s)))].filter(Boolean)));
+  box.scrollLeft = at;
+}
+function go(to) {
+  if (searching() || $('#q').value) { $('#q').value = ''; $('#clear').hidden = true; clearTimeout(typing); turn++; } else tops[tab] = $('#scroll').scrollTop;
+  const same = to === tab; tab = to; $('#q').blur(); $('#remote').classList.remove('searching'); $('#remote').classList.toggle('away', tab !== 'home');
+  for (const b of document.querySelectorAll('[data-tab]')) b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
+  if (tab !== 'film' && tab !== 'tv') only = '';
+  if (tab === 'options') options = null;
+  lastLists = ''; $('#lists').replaceChildren(); drawTab(); if (status) draw(); $('#scroll').scrollTop = same ? 0 : tops[tab] || 0;
+}
+$('#nav').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
+$('[data-tab=home]').setAttribute('aria-current', 'page');
+
+/* options: the everyday ones. Accounts, tokens and paired devices stay on the PC. */
+async function drawOptions() {
+  if (!options) { put(note('Loading…')); try { options = await call('/v1/options'); } catch (e) { if (tab === 'options' && !searching()) put(note(e.message)); return; } if (tab !== 'options' || searching()) return; }
+  const o = options, set = async b => { try { options = await call('/v1/options', b); if (b.region != null || b.hide || b.show) browsed.clear(); await poll(); } catch (e) { if (e.message !== 'unpaired') toast(e.message); } if (tab === 'options' && !searching()) drawOptions(); };
+  const flip = (name, small, on, act, pic) => { const i = el('input', { type: 'checkbox', role: 'switch', onchange: e => act(e.target.checked) }); i.checked = on; return el('label', { class: 'lock' }, pic, el('span', {}, name, small && el('small', {}, small)), i); };
+  const sw = (k, name, small) => flip(name, small, o.switches[k], v => set({ [k]: v }));
+  const land = c => { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(c); } catch { return c; } };
+  const region = el('select', { onchange: e => set({ region: e.target.value }) }, ...['', 'GB', 'IE', 'FR', 'DE', 'ES', 'US', 'CA', 'AU'].map(c => { const x = el('option', { value: c }, c ? land(c) : `Automatic${o.autoRegion ? ` (${land(o.region)})` : ''}`); x.selected = c === (o.autoRegion ? '' : o.region); return x; }));
+  const panel = (k, { name }) => o.panels.includes(k) && el('button', { onclick: async () => { try { await call('/v1/panel', o.panel === k ? {} : { name: k }); options = null; drawOptions(); } catch (e) { toast(e.message); } } }, o.panel === k ? `Close the ${name} panel` : `Open the ${name} panel`);
+  const extras = Object.entries(o.modules || {}).filter(([, x]) => x.extension);
+  put(el('div', { class: 'opts' },
+    el('h2', {}, 'Playing'), sw('fullOnPlay', 'Fill the screen when something starts'), sw('skipAds', 'Press “Skip ad”', 'When the service offers it'), sw('skipIntros', 'Skip intros and recaps'), sw('nextEpisode', 'Next episode at the end', 'May cut off scenes in the credits'),
+    el('button', { onclick: where }, svg('screen'), 'Choose screen and sound'),
+    extras.length > 0 && el('h2', {}, 'Extras'), ...extras.map(([, x]) => sw(x.switch, x.name, o.switches[x.switch] && x.state !== 'On' ? x.state : x.note)),
+    o.panels.length > 0 && el('div', { class: 'go' }, ...extras.map(([id, x]) => panel(id, x))), o.panels.length > 0 && el('p', {}, 'The panels open on the PC’s screen.'),
+    el('h2', {}, 'Your services'), ...o.services.map(s => flip(s.name, null, s.shown, v => set(v ? { show: s.id } : { hide: s.id }), icon(s))),
+    el('label', { class: 'lock' }, el('span', {}, 'Country', el('small', {}, 'Automatic follows your VPN')), region),
+    el('h2', {}, 'Foyer'), sw('groupSeries', 'Group search results by series'), sw('track', 'Remember what I play', 'Kept on the PC'), ...fromModules('options', sw), sw('preload', 'Keep my services ready', 'Quicker to switch, uses more memory'),
+    el('p', {}, 'Signing in and paired devices are in Settings on the PC.')));
+}
+
+/* search */
+function results(r, q) {
+  const { groups, rest } = r.group ? bySeries(r.items) : { groups: [], rest: r.items }, name = service(only)?.name;
+  const look = ownKind(sort) ? [] : services.filter(s => s.search);
+  put(groups.map(g => row(g.name, g.items.map(own))), row(groups.length ? 'Other titles' : '', rest.map(own), true),
+    !r.items.length && note(`Nothing called “${q}” is ${ownKind(sort) ? ownKind(sort).place : name ? 'on ' + name : 'on your services'}.`),
+    look.length > 0 && el('div', { class: 'look' }, el('h3', {}, 'Look on a service, on the PC'), el('div', {}, ...look.map(s => el('button', { 'aria-label': `Search ${s.name} on the PC`, onclick: () => { toast(`Searching ${s.name} on the PC`); act('open', { service: s.id, q }); } }, icon(s))))));
+}
+async function search() {
+  const q = $('#q').value.trim(), at = ++turn, ask = { q, kind: sort, service: only, count: 40 };
+  try {
+    const r = await call('/v1/browse', ask); if (at !== turn) return;
+    lastLists = ''; $('#scroll').scrollTop = 0; results(r, q);
+    if (r.more) { const g = await call('/v1/browse', { ...ask, series: true }); if (at === turn && !g.more) results(g, q); }
+  } catch (e) { if (at === turn && e.message !== 'unpaired') toast(e.message); }
+}
+$('#q').addEventListener('input', () => {
+  clearTimeout(typing); turn++; const on = searching(), was = $('#remote').classList.contains('searching');
+  if (on && !was) { tops[tab] = $('#scroll').scrollTop; only = ''; sort = 'all'; }
+  $('#clear').hidden = !$('#q').value; $('#remote').classList.toggle('searching', on); chips(); if (status) draw();
+  if (!on) { if (was) { only = ''; lastLists = ''; $('#lists').replaceChildren(); drawTab(); } return; }
+  typing = setTimeout(search, 220);
+});
+$('#clear').addEventListener('click', () => { $('#q').value = ''; $('#q').dispatchEvent(new Event('input')); $('#q').focus(); });
+$('#find').addEventListener('submit', e => { e.preventDefault(); $('#q').blur(); });
+let n = 0;
+setInterval(() => { if (paired && (!document.hidden || silence && !silence.paused)) { poll(); if (++n % 6 === 0) refresh(); } }, 1200);
+document.addEventListener('visibilitychange', () => { if (paired && !document.hidden) { poll(); refresh(); } });
+(async () => {
+  await loadModules('phone.js');
+  // A module with a kind of its own gets a tab, before Options.
+  for (const m of modules.values()) if (m.kind) $('[data-tab=options]').before(el('button', { 'data-tab': m.kind, hidden: '' }, svg(m.icon), m.label));
+  if ([...modules.values()].some(m => m.kind)) for (const a of ['placeholder', 'aria-label']) $('#q').setAttribute(a, 'Search films, TV and ' + [...modules.values()].filter(m => m.kind).map(m => m.label.toLowerCase()).join(' and '));
+  try { status = await call('/v1/status'); services = status.services; Object.assign(mine, keep.get('mine', 1) || {}); show(true); draw(); drawTab(); refresh(); } catch (e) { if (e.message !== 'unpaired') { show(false); $('#problem').textContent = 'Cannot reach Foyer. Is it open on the PC?'; } } })();

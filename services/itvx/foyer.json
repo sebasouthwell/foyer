@@ -1,0 +1,24 @@
+{
+  "$schema": "../../docs/foyer.schema.json",
+  "foyer": 1,
+  "id": "itvx",
+  "kind": "service",
+  "name": "ITVX",
+  "version": "1.0.0",
+  "description": "ITVX programmes",
+  "uses": [],
+  "service": {
+    "order": 70,
+    "home": "https://www.itv.com/",
+    "signIn": "https://www.itv.com/",
+    "hosts": [
+      "itv.com"
+    ],
+    "cookieDomains": [
+      "itv.com"
+    ],
+    "packages": [
+      "itv"
+    ]
+  }
+}
