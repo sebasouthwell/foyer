@@ -11,6 +11,7 @@ built-in browser, a phone remote and a local playback API. Built with .NET 8, WP
 - **One search** for films and shows across your services, with series grouped together.
 - **Episode lists** in Foyer itself, saved titles, and what you were watching.
 - **A phone remote** on your home network: play, search, volume, and arrow buttons for moving around.
+- **Watch together** with friends who have Foyer, with chat on the PC and the phone. No account or server: see below.
 - **Skins** for the PC and the phone together, and game controller support.
 - **Browser extensions** from Chrome or Edge, with their menus beside the page.
 
@@ -31,6 +32,11 @@ The installer is not signed, so Windows may say it does not know it: choose More
 Foyer looks for a newer version once a day and shows a small bell beside the window buttons when there is one. **Update** there downloads it, checks it against GitHub's fingerprint, and opens Foyer again. Nothing is installed until you press it. What has changed is in [CHANGELOG.md](CHANGELOG.md).
 
 A short tour runs the first time it opens. It asks for your language, which skin you like, which services you use, and whether Foyer may bring in lists from them. Then sign in to each service from Settings.
+
+## Watch together
+Press the people button in the side menu, start a party and send a friend the code. What the host opens then opens for everyone, on their own account, and playing, pausing and skipping are shared. Joining, people say which of the host's services they have, and search then shows what all have. A video on another website can be shared as well, after a question on both sides. Whoever leaves keeps watching.
+
+The PCs connect to each other, so the people you invite can see your internet address. Public [Nostr](https://nostr.com) relays run by volunteers (`nos.lol` first, others as spares) help them find each other, and a server of Cloudflare's (`stun.cloudflare.com`) tells each PC its own address. They see your address too, but not your chat or what you watch, which never pass through them. Some strict networks allow no direct connection. GIFs need a free GIPHY key of your own.
 
 ## Keys
 | Key | Does |

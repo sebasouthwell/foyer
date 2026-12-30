@@ -5,7 +5,7 @@ namespace Foyer;
 // Browser extensions' own panels, beside the page.
 public partial class MainWindow
 {
-    static bool IsOwn(string? panel) => panel is "phone" or "skins" or "extensions"; // drawn by Foyer's own screens (ui/phone-panel.js, ui/look.js, ui/extensions.js), so they have no page here
+    bool IsOwn(string? panel) => panel is "phone" or "skins" or "extensions" || _modules.Any(m => m.OwnPanel && m.Id == panel); // drawn by Foyer's own screens (ui/phone-panel.js, ui/look.js, ui/extensions.js), so they have no page here
 
     /// <summary>Opens an extension's own panel beside the page, as Chrome's side panel or toolbar would. Null closes it.</summary>
     async void ShowPanel(string? kind, string? page = null)

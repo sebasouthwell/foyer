@@ -15,7 +15,7 @@ public partial class MainWindow
         {
             var kind = (string?)m["kind"] ?? "all";
             var own = OwnTitles(q, kind, only);
-            var items = !InCatalogue(kind) ? [] : await _catalogue.Find(q, kind, Shown.Where(s => only is null or "" || s.Id == only),
+            var items = !InCatalogue(kind) ? [] : await _catalogue.Find(q, kind, Searched.Where(s => only is null or "" || s.Id == only),
                 _store.Settings.Region, (int?)m["count"] ?? 30, ct);
             if (own.Count > 0) items = [.. own, .. items];
             var known = string.IsNullOrWhiteSpace(q) || !_store.Settings.GroupSeries || _series.Fill(items);
@@ -46,7 +46,7 @@ public partial class MainWindow
             if (ByKey(key) is not { Imdb: { } imdb }) return new { groups = Array.Empty<object>() };
             var groups = await _series.Together(imdb); var found = new List<(string, List<Item>)>();
             foreach (var g in groups)
-                found.Add((g.Name, await _catalogue.Known([.. g.Members.Select(m => (m.Imdb, m.Title))], Shown, _store.Settings.Region)));
+                found.Add((g.Name, await _catalogue.Known([.. g.Members.Select(m => (m.Imdb, m.Title))], Searched, _store.Settings.Region)));
             return new { groups = SeriesFinder.Arrange(found, key).Select(g => new { name = g.Name, items = g.Items }) };
         }
         catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { Store.Log("together: " + e.Message); return new { groups = Array.Empty<object>(), failed = true }; }
@@ -60,7 +60,7 @@ public partial class MainWindow
         var count = Math.Clamp((int?)b["count"] ?? 40, 1, 100);
         var own = OwnTitles(q, kind, only);
         List<Item> found;
-        try { found = !InCatalogue(kind) ? [] : await _catalogue.Find(q, kind, Shown.Where(s => only is null or "" || s.Id == only), _store.Settings.Region, count); }
+        try { found = !InCatalogue(kind) ? [] : await _catalogue.Find(q, kind, Searched.Where(s => only is null or "" || s.Id == only), _store.Settings.Region, count); }
         catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException)
         { Store.Log("browse: " + e.Message); return (502, new { error = Say("The film and TV catalogue could not be reached. Try again in a moment.") }); }
         var known = string.IsNullOrEmpty(q) || !_store.Settings.GroupSeries || _series.Fill(found);

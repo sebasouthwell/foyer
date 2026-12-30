@@ -12,6 +12,7 @@ Foyer is a Windows app that puts several streaming services and a web browser be
 | Episodes | Seasons and episodes listed in Foyer, with a resume option |
 | Playback | Play, pause, skip, volume, speed, full screen and skip-ad buttons |
 | Add-ons | RemFluent and Teleparty, each in a side panel |
+| Watch together | Parties with friends who have Foyer, connected directly, with chat on the PC and the phone |
 | Phone remote | Browsing, controls, arrow pad, lock-screen buttons and a choice of screen or sound output |
 
 Foyer plays nothing itself. Each service runs in its own page, under your own sign-in and subscription.

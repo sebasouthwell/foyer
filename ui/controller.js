@@ -41,10 +41,10 @@ function controllerKey(key) {
       const all = [...document.querySelectorAll('#filters .seg:first-child button')], at = all.findIndex(b => b.getAttribute('aria-pressed') === 'true');
       all[(at + (key === 'rb' ? 1 : -1) + all.length) % all.length]?.click(); $('#shelves').scrollTop = 0; return aim(aimStart());
     }
-    const panel = boxOf(aimed) === '.own-panel' || key === 'back' && OWN_PANELS.includes(state.panel);
+    const panel = boxOf(aimed) === '.own-panel' || key === 'back' && ownPanel(state.panel);
     if (key === 'back' && panel) { send('panel', { id: state.panel }); return aim(state.active === 'settings' ? inBox('#settings')[0] : aimStart()); }
     if (key === 'back' && state.active === 'settings') { aim(null); return send('screen', { id: 'home' }); }
-    if (key === 'ok' && aimed?.matches('.look, .phone')) setTimeout(() => { byPad = true; const p = inBox('.own-panel'); if (p.length) { cameFrom = null; aim(p.find(e => e.getAttribute('aria-checked') === 'true') || p[1] || p[0]); } byPad = false; }, 350);
+    if (key === 'ok' && aimed?.matches('.look, .phone, .side')) setTimeout(() => { byPad = true; const p = inBox('.own-panel'); if (p.length) { cameFrom = null; aim(p.find(e => e.getAttribute('aria-checked') === 'true') || p[1] || p[0]); } byPad = false; }, 350);
     pad(key);
   } finally { byPad = false; }
 }

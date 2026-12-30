@@ -118,7 +118,7 @@ public sealed class RemoteServer(Func<string, string, JsonObject, string?, Task<
         c.Response.Headers["X-Content-Type-Options"] = "nosniff";
         c.Response.Headers["Referrer-Policy"] = "no-referrer";
         c.Response.Headers["Cache-Control"] = "no-store";
-        c.Response.Headers["Content-Security-Policy"] = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' " + Pictures + "; connect-src 'self'; media-src blob:; manifest-src 'self'; frame-ancestors 'none'";
+        c.Response.Headers["Content-Security-Policy"] = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' " + Pictures + string.Concat(modules.SelectMany(m => m.PictureSites).Select(x => " " + x)) + "; connect-src 'self'; media-src blob:; manifest-src 'self'; frame-ancestors 'none'";
         // The Host check defeats a web page that points its own domain name at this PC.
         var host = r.Host.Host.Trim('[', ']');
         if (!Private(c.Connection.RemoteIpAddress) || !(IPAddress.TryParse(host, out _) || host is "localhost"

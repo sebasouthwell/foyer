@@ -66,7 +66,7 @@ public partial class MainWindow
             case "GET /v1/status":
                 var playing = await PlayerStatus();
                 var of = playing == null ? null : (_active ?? _playerView)?.Service != null || _active == null ? _playerView : null;
-                return Ok(new { screen = _active == null ? _screen : _active.Service?.Id ?? "web", url = _active?.Core?.Source, fullscreen = _isFull, panel = _panel, skin = Skins.Now.GetHashCode(), language = Words.Code, marks = _modules.Where(m => m.Mark != null).ToDictionary(m => m.Id, m => m.Mark), services = Shown.Select(s => ForScreen(s, "")), player = playing, ask = await Asking(playing), panels = (await PhonePanels(true)).Select(p => p.Panel), item = of?.Playing ?? (of?.Episode != null ? of.EpisodeShow : null) ?? of?.Opened });
+                return Ok(new { screen = _active == null ? _screen : _active.Service?.Id ?? "web", url = _active?.Core?.Source, fullscreen = _isFull, panel = _panel, skin = Skins.Now.GetHashCode(), language = Words.Code, marks = _modules.Where(m => m.Mark != null).ToDictionary(m => m.Id, m => m.Mark), services = Shown.Select(s => ForScreen(s, "")), only = _only, player = playing, ask = await Asking(playing), panels = (await PhonePanels(true)).Select(p => p.Panel), item = of?.Playing ?? (of?.Episode != null ? of.EpisodeShow : null) ?? of?.Opened });
             case "POST /v1/stop": return await Stop() ? Ok() : Bad(Say("Nothing is open to stop."), 409);
             case "POST /v1/key": return await PadKey((string?)b["key"] ?? "") is { } cannot ? Bad(cannot) : Ok();
             case "GET /v1/subtitles" or "GET /v1/audio": return await Choices(path[4..]) is { } offered ? Ok(new { choices = offered }) : Bad(path == "/v1/audio" ? Say("Foyer cannot reach the languages of what is playing.") : Say("Foyer cannot reach the subtitles of what is playing."), 409);
@@ -89,7 +89,7 @@ public partial class MainWindow
             case "GET /v1/outputs": return Ok(OutputList());
             case "POST /v1/output":
                 return (string?)b["screen"] is null && (string?)b["sound"] is null ? Bad("Send {\"screen\": id} or {\"sound\": id}.") : ChooseOutput((string?)b["screen"], (string?)b["sound"]) is { } no ? Bad(no) : Ok(OutputList());
-            case "GET /v1/episodes": return Ok(new { seasons = await _catalogue.Seasons(q ?? "", Shown, _store.Settings.Region) });
+            case "GET /v1/episodes": return Ok(new { seasons = await _catalogue.Seasons(q ?? "", Searched, _store.Settings.Region) });
             case "GET /v1/together": return Ok(await Together(q ?? ""));
             case "GET /v1/recent": return Ok(new { items = _store.Recent });
             case "GET /v1/favourites": return Ok(new { items = _store.Favourites });
@@ -117,7 +117,7 @@ public partial class MainWindow
                 return Ok(PhoneOptions());
             case "GET /v1/search":
                 if (string.IsNullOrWhiteSpace(q)) return Bad("Add ?q= with something to look for.");
-                return Ok(new { items = OwnTitles(q, "all", null).Concat(await _catalogue.Find(q, "all", Shown, _store.Settings.Region, 20)) });
+                return Ok(new { items = OwnTitles(q, "all", null).Concat(await _catalogue.Find(q, "all", Searched, _store.Settings.Region, 20)) });
             case "POST /v1/play" or "POST /v1/pause" or "POST /v1/toggle" or "POST /v1/skip" or "POST /v1/next" or "POST /v1/previous":
                 return await Do(path[4..]);
             case "POST /v1/seek":

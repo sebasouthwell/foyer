@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <!-- The one place the version is written. tools/release.ps1 makes a release of it. -->
-    <Version>1.0.12</Version>
+    <Version>1.1.0</Version>
     <!-- What built modules are tied to. It stays the same from one release to the next, so that they keep working after an
          update. Raise it only together with Manifest.Standard, when old modules really would break. -->
     <AssemblyVersion>1.0.0.0</AssemblyVersion>

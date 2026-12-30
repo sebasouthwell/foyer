@@ -53,6 +53,41 @@ public partial class MainWindow : IHost
     void IHost.SettingsSaved() { _store.Save(); PushSettings(); }
     void IHost.Send(Module to, object data) => Post(new { type = "module", id = to.Id, data });
     void IHost.ClosePanel(string id) { if (_panel == id) ShowPanel(null); }
+    async Task<object> IHost.Now()
+    {
+        var player = await PlayerStatus();
+        var v = player == null ? null : _playerView;
+        if (v is { Service: null, Core: { } tab }) return new { player, page = new { url = tab.Source, title = tab.DocumentTitle } };
+        if (v?.Service is not { Module: null }) v = null;
+        var i = v?.Playing ?? (v?.Episode != null ? v.EpisodeShow : null) ?? v?.Opened;
+        return new { player, service = v?.Service?.Id, item = i is { Kind: "film" or "tv" } ? new { i.Key, i.Kind, i.Title, i.Year, i.Poster } : null };
+    }
+    async Task<string?> IHost.Open(Item item, string service, string? episode, bool play)
+    {
+        if (Shown.All(s => s.Id != service)) return "service";
+        await RefreshOffers([item]);
+        if (item.Offers.All(o => o.Service != service)) return "title";
+        await OpenItem(item, service, play, episode);
+        return null;
+    }
+    async Task<string?> IHost.Start(Item item)
+    {
+        await RefreshOffers([item]);
+        item.Offers = [.. item.Offers.Where(o => Searched.Any(s => s.Id == o.Service))];
+        if (item.Offers.Count == 0) return "title";
+        if (item.Kind == "tv") { Show(null); Post(new { type = "choose", item }); }
+        else await OpenItem(item, item.Offers[0].Service, true);
+        return null;
+    }
+    async Task IHost.OpenPage(string url) { if (Services.IsWeb(url)) await OpenUrl(url); }
+    List<string>? _only;
+    /// <summary>The services that searches and lists look in: those shown, or fewer while something narrows them.</summary>
+    IEnumerable<Service> Searched => _only == null ? Shown : Shown.Where(s => s.Module != null || _only.Contains(s.Id));
+    void IHost.Narrow(IReadOnlyCollection<string>? services) { _only = services?.ToList(); PushSettings(); }
+    async Task IHost.Over(string? who, string text)
+    {
+        if (_active?.Core is { } c) try { await c.ExecuteScriptAsync($"window.__foyer?.over?.({JsonSerializer.Serialize(who ?? "")},{JsonSerializer.Serialize(text)})"); } catch (Exception e) { Store.Log("over: " + e.Message); }
+    }
     void IHost.ServicesChanged(string close)
     {
         Services.Load(_modules.SelectMany(m => m.Services));

@@ -36,7 +36,9 @@ const logo = s => {
   i.addEventListener('error', () => i.replaceWith(h('span', { class: 'logo' }, s.name[0])), { once: true });
   return i;
 };
-const streams = () => shown().filter(s => !s.module); // those in the film catalogue
+const within = id => !meta.only || meta.only.includes(id) || !!service(id)?.module; // fewer than all while something narrows them, such as watching together
+const offersOf = i => (i.offers || []).filter(o => within(o.service));
+const streams = () => shown().filter(s => !s.module && within(s.id)); // those in the film catalogue
 const tell = (id, act, o = {}) => send('module', { ...o, id, act }); // to a module's own C#
 const status = id => meta.modules?.[id] || {};
 /* Browser extensions, as their modules describe them. */
@@ -47,7 +49,23 @@ const country = countryName;
 const picture = u => u?.startsWith('/') ? 'https://foyer-pictures.example' + u : u; // these only a module can fetch
 const saved = item => library.favourites.some(f => f.key === item.key);
 
-const OWN_PANELS = ['phone', 'skins', 'extensions']; // the panels Foyer draws itself
+const modulePanels = () => [...modules.values()].filter(m => m.panel && meta.modules?.[m.id] && m.panel.on());
+const ownPanel = id => ['phone', 'skins', 'extensions'].includes(id) || !!modules.get(id)?.panel; // the panels Foyer draws itself
+/* Who is there and what they are doing, while people watch together. */
+let pillKey = '';
+function drawPill() {
+  const [id, p] = [...modules].map(([id, m]) => [id, m.pill?.()]).find(x => x[1]) || [], key = JSON.stringify([p, state.panel === id]); if (key === pillKey) return; pillKey = key;
+  const b = $('#pill'); b.hidden = !p; if (!p) return;
+  b.replaceChildren(h('span', { class: 'faces' }, p.people.slice(0, 3).map(n => h('i', {}, [...n][0].toUpperCase()))), h('span', { class: 'says' }, p.text), p.news && h('span', { class: 'live' }) || '');
+  b.classList.toggle('wait', !!p.wait); b.title = p.text; b.setAttribute('aria-label', p.news ? say`${p.text}. New messages` : p.text); b.setAttribute('aria-pressed', String(state.panel === id)); b.onclick = () => modules.get(id).pressed();
+}
+function drawModulePanels() {
+  drawPill();
+  for (const m of modules.values()) if (m.panel) {
+    let box = $('#side-' + m.id); if (!box) $('#skins').after(box = h('aside', { id: 'side-' + m.id, class: 'own-panel', 'aria-label': m.panel.label(), hidden: true }));
+    const open = state.panel === m.id; box.hidden = !open; m.panel.draw(box, open);
+  }
+}
 
 /* ---- rail, bar, tabs ---- */
 function drawRail() {
@@ -61,6 +79,7 @@ function drawRail() {
     at('web', say`Browser (Ctrl+${shown().length + 1})`, icon('i-web'), () => send('web'), state.tabs.length > 0),
     h('span', { class: 'gap' }),
     extensionButtons(),
+    ...modulePanels().map(m => h('button', { class: 'side', 'data-side': m.id, 'aria-label': m.panel.label(), title: m.panel.label(), 'aria-pressed': String(state.panel === m.id), onclick: () => send('panel', { id: m.id }) }, icon(m.panel.icon), m.panel.live() && h('span', { class: 'live' }))),
     h('button', { class: 'look', 'aria-label': say('Skins'), title: say('Skins'), 'aria-pressed': String(state.panel === 'skins'), onclick: () => send('panel', { id: 'skins' }) }, icon('i-look')),
     h('button', { class: 'phone', 'aria-label': say('Phone remote'), title: say('Phone remote'), 'aria-pressed': String(state.panel === 'phone'), onclick: () => send('panel', { id: 'phone' }) }, icon('i-phone')),
     at('settings', newer() ? say`Settings, version ${newer().version} is out` : say(extraNews() ? 'Settings, something you added has a newer version' : 'Settings'), icon('i-gear'), () => send('screen', { id: 'settings' }), !!newer() || extraNews())].flat());
@@ -74,7 +93,7 @@ function drawBar() {
   $('#save').hidden = own;
   $('#options').hidden = own;
   $('#options').setAttribute('aria-pressed', String(!!settings.options));
-  $('#main').style.right = OWN_PANELS.includes(state.panel) ? '340px' : own && extension(state.panel) ? extension(state.panel).width + 'px' : ''; // pages are resized by the window
+  $('#main').style.right = ownPanel(state.panel) ? '340px' : own && extension(state.panel) ? extension(state.panel).width + 'px' : ''; // pages are resized by the window
   document.body.classList.toggle('loading', !!state.loading && !own);
   drawStrip(own);
   const q = $('#q');
@@ -161,7 +180,7 @@ const left = i => { const m = Math.max(1, Math.round((i.duration - i.position) /
 function begun(i) {
   if (i.kind !== 'film' && i.kind !== 'tv') return null;
   const r = library.recent.find(r => r.key === i.key);
-  if (!r || !i.offers?.some(o => o.service === r.lastService)) return null;
+  if (!r || !offersOf(i).some(o => o.service === r.lastService)) return null;
   const part = r.position > 30 && r.duration && r.position / r.duration < .93;
   return part || i.kind === 'tv' ? { item: { ...r, offers: i.offers, region: i.region }, service: service(r.lastService), left: part ? left(r) : null } : null;
 }
@@ -185,15 +204,15 @@ function drawCard() {
     h('h1', {}, i.title), h('div', { class: 'facts' }, facts.map(f => h('span', {}, String(f)))), i.text ? h('p', {}, i.text) : '',
     h('div', { class: 'go' },
       (was = begun(i)) && h('button', { class: 'btn main', onclick: () => send('open', { item: was.item, service: was.service.id, play: true }) }, icon('i-play'), was.left ? say`Resume on ${was.service.name}` : say`Continue on ${was.service.name}`, was.left && h('small', {}, was.left)),
-      i.offers?.length
-        ? i.offers.map((o, n) => h('button', { class: 'btn' + (n || was ? '' : ' main'), onclick: () => open(i, o.service) }, logo(service(o.service)), o.via ? say`${service(o.service).name} with ${o.via}` : service(o.service).name))
+      offersOf(i).length
+        ? offersOf(i).map((o, n) => h('button', { class: 'btn' + (n || was ? '' : ' main'), onclick: () => open(i, o.service) }, logo(service(o.service)), o.via ? say`${service(o.service).name} with ${o.via}` : service(o.service).name))
         : i.kind === 'page' ? h('button', { class: 'btn main', onclick: () => open(i) }, say('Open page')) : h('span', { class: 'away' }, say`Not on your services in ${country(settings.region)}`),
       hasEpisodes(i) && h('button', { class: 'btn', 'aria-pressed': String(epi?.item.key === i.key), onclick: () => epi?.item.key === i.key ? closeEpisodes() : showEpisodes(i) }, icon('i-list'), epi?.item.key === i.key ? say('Hide episodes') : say('Episodes')),
-      h('button', { class: 'btn' + (saved(i) ? ' on' : ''), onclick: () => send('favourite', { item: i }) }, icon('i-heart'), saved(i) ? say('Saved') : say('Save'))));
+      h('button', { class: 'btn' + (saved(i) ? ' on' : ''), onclick: () => send('favourite', { item: i }) }, icon('i-heart'), saved(i) ? say('Saved') : say('Save')), ['film', 'tv'].includes(i.kind) && fromModules('titleButtons', i)));
   $('#card').dataset.key = i.key; fitText(); if (before) $('#card p').scrollTop = before;
 }
 // With a service filter on, a title opens there; otherwise where it was last watched, then the first service that has it.
-const best = item => { const on = id => id && item.offers?.some(o => o.service === id); return on(only) ? only : on(item.lastService) ? item.lastService : item.offers?.[0]?.service; };
+const best = item => { const on = id => id && offersOf(item).some(o => o.service === id); return on(only) ? only : on(item.lastService) ? item.lastService : offersOf(item)[0]?.service; };
 let padPress = false; // pressed from the phone's pad, which has no second button for Play, so it plays at once
 const open = (item, s) => send('open', { item, service: s || best(item), play: padPress || item.kind === 'film' });
 
@@ -224,7 +243,7 @@ let dwell;
 const longWord = t => { const n = Math.max(...t.split(/[\s-]+/).map(w => w.length)); return n > 11 ? ' longest' : n > 8 ? ' long' : ''; }; // so that no word on a cover is cut off
 function tile(item, recent) {
   const el = h('div', { class: 'title' }); skin.bind(el, item);
-  const first = item.offers?.length ? service(best(item)) : null;
+  const first = offersOf(item).length ? service(best(item)) : null;
   const poster = h('button', { class: 'poster', 'aria-label': hasEpisodes(item) ? say`Episodes of ${item.title}` : first ? say`Open ${item.title} on ${first.name}` : say`Open ${item.title}`,
     // A show opens its episodes; the service buttons go straight to the service.
     onclick: () => { if (!hasEpisodes(item)) return open(item); clearTimeout(dwell); picked = true; light(item, el); showEpisodes(item); }, onfocus: () => { clearTimeout(dwell); picked = true; light(item, el); } }, h('span', { class: 'fallback' }, item.title));
@@ -238,7 +257,7 @@ function tile(item, recent) {
     const bar = h('span', { class: 'seen' }); bar.style.setProperty('--at', Math.min(1, item.position / item.duration)); poster.append(bar);
   }
   el.append(poster, h('div', { class: 'under' },
-    (item.offers || []).map(o => service(o.service)).filter(Boolean).map(s =>
+    offersOf(item).map(o => service(o.service)).filter(Boolean).map(s =>
       h('button', { 'aria-label': say`Open on ${s.name}`, title: say`Open on ${s.name}`, onclick: () => open(item, s.id) }, logo(s))),
     h('small', {}, item.kind === 'page' ? say('Saved page') : ownKind(item.kind) ? ownKind(item.kind).caption(item) : recent && item.position && item.duration ? (item.episodeName ? item.episodeName + ', ' : '') + (item.position / item.duration > .93 ? say('watched') : left(item)) : [say(item.kind === 'film' ? 'Film' : 'TV show'), item.year].filter(Boolean).join(', '))));
   // Wait for the pointer to settle, so crossing the shelves does not flash every backdrop.
@@ -248,7 +267,7 @@ function tile(item, recent) {
   el.item = item;
   return el;
 }
-const fits = i => (kind === 'all' || i.kind === kind) && (!only || i.offers?.some(o => o.service === only) || i.lastService === only);
+const fits = i => (kind === 'all' || i.kind === kind) && (!only || i.offers?.some(o => o.service === only) || i.lastService === only) && (!meta.only || !['film', 'tv'].includes(i.kind) || offersOf(i).length > 0);
 const opened = new Set(); // rows shown in full
 /* A row too long for the window gets an arrow at each end, going round at the last title, and a button to show it all. */
 const measure = new ResizeObserver(all => { for (const { target: r } of all) fitRow(r); });
@@ -349,7 +368,7 @@ function known(q) {
   for (const i of pool.values()) {
     const t = plain(i.title);
     const rank = t === want ? 0 : t.startsWith(want) ? 1 : (' ' + t).includes(' ' + want) ? 2 : 9;
-    if (rank < 9 && fits(i) && i.offers.some(o => !settings.hidden.includes(o.service))) mine.push([rank, i]);
+    if (rank < 9 && fits(i) && i.offers.some(o => !settings.hidden.includes(o.service) && within(o.service))) mine.push([rank, i]);
   }
   return mine.sort((a, b) => a[0] - b[0]).slice(0, 40).map(x => x[1]);
 }
@@ -534,7 +553,7 @@ function drawSettings(top) {
 /* ---- everything ---- */
 function drawAll() {
   if (!settings) return;
-  drawRail(); drawBar(); drawPlayer(); drawPhone(); drawSkins(); drawExtensions();
+  drawRail(); drawBar(); drawPlayer(); drawPhone(); drawSkins(); drawExtensions(); drawModulePanels();
   $('#browse').hidden = !['home', 'search'].includes(state.active);
   $('#settings').hidden = state.active !== 'settings';
   const own = ['home', 'search', 'settings'].includes(state.active); document.body.classList.toggle('own', own); effects.pause(!own);
@@ -552,13 +571,13 @@ window.chrome.webview.addEventListener('message', ({ data: m }) => {
     if (was !== m.active) send('outputs');
     if (was !== m.active) { if (m.active === 'settings') settingsOpened(); drawSettings(true); if (['home', 'search'].includes(m.active)) { drawFilters(); if (m.active === 'home') loadPopular(); drawShelves(); } }
   } else if (m.type === 'settings') {
-    const sig = s => [s.region, s.hidden, meta.offers].join('|'), before = settings && sig(settings);
+    const sig = s => [s.region, s.hidden, meta.offers, meta.only].join('|'), before = settings && sig(settings);
     if (m.language !== words.code && sessionStorage.language !== m.language) { sessionStorage.language = m.language; sessionStorage.tab = setView.tab; if (tour) sessionStorage.tour = 1; location.reload(); return; } // everything is said again, in the other language
     delete sessionStorage.language;
     settings = m.settings; services = m.services; meta = m;
     skin.change(m.skin, changed => {
     if (changed) skin.follow(lit); tourLook();
-    if (settings.hidden.includes(only)) only = '';
+    if (settings.hidden.includes(only) || only && !within(only)) only = '';
     if (ownKind(kind)?.available() === false) kind = 'all';
     if (before !== sig(settings)) { popular = {}; pool.clear(); learn(fromModules('items')); }
     drawAll(); drawBell(); drawFilters(); drawSettings(); if (state.active === 'home') loadPopular(); drawShelves();
@@ -566,6 +585,7 @@ window.chrome.webview.addEventListener('message', ({ data: m }) => {
     });
   } else if (m.type === 'library') { library = m; learn(m.favourites); learn(m.recent); drawShelves(); drawCard(); }
   else if (m.type === 'module') modules.get(m.id)?.receive?.(m.data);
+  else if (m.type === 'choose') { clearSearch(); picked = true; learn([m.item]); light(m.item); showEpisodes(m.item); }
   else if (m.type === 'import') imported(m);
   else if (m.type === 'pointing') { document.body.classList.toggle('pointing', m.on); if ($('#hints')) hints(true); }
   else if (m.type === 'pad') { if (m.here) controllerKey(m.key); else if (!tourKey(m.key)) pad(m.key); }

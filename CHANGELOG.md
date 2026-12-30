@@ -2,6 +2,16 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.1.0
+
+- **New**: Watch together, in the side menu and on the phone. Start a party, send a friend the code, and what you open opens for them too, each on their own account. Playing, pausing and skipping are shared, and it waits for people who are loading or in adverts. There is chat on the PC and the phone, and emoji that rise over the picture.
+- It needs no account, no server and no port forwarding: the PCs connect to each other. Public relays only help them find each other, and Foyer says what that means before the first time. Some strict networks do not allow a direct connection.
+- Joining, everyone says which of the host’s services they have. Search and home then show what all of you have.
+- Anyone can suggest a film or show and vote on what is next. A line at the top says who is there and who is being waited for; press it for the chat.
+- A video on another website, or a plain video file, can be shared too. Foyer asks before sending its address, and before opening one.
+- GIFs, if you add a free GIPHY key of your own in Settings.
+- Whoever leaves keeps watching.
+
 ## 1.0.12
 
 - **Fixed**: Netflix closes the stream when it has been paused for a long time, and Play in Foyer or on the phone then did nothing. It now presses the button that Netflix shows, and the title and the time stay where they were.

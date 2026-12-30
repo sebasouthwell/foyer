@@ -46,6 +46,10 @@ public abstract class Module
     public virtual void Watched(Service s) { }
 
     // ---- what it adds ----
+    /// <summary>It has a panel of its own beside the page, which pc.js draws and which gets a button in the side menu (panel in ui/modules.js).</summary>
+    public virtual bool OwnPanel => false;
+    /// <summary>Other places the phone page may load pictures from, as origins.</summary>
+    public virtual string[] PictureSites => [];
     /// <summary>Services of its own, with Module set to Id. Asked again after Host.ServicesChanged.</summary>
     public virtual IEnumerable<Service> Services => [];
     /// <summary>A kind of title of its own, such as "concert", searched only through this module.</summary>
@@ -118,6 +122,18 @@ public interface IHost
     /// <summary>Titles may be on other services now, so saved links are looked up again.</summary>
     Task OffersChanged();
     void ClosePanel(string id);
+    /// <summary>What plays now: { player, service, item }, with the episode in player, or { player, page: { url, title } } in a browser tab. Player is null when nothing does.</summary>
+    Task<object> Now();
+    /// <summary>Opens a title from the catalogue on one service. Returns why not: "service" when it is not used here, "title" when the title is not on it in this country.</summary>
+    Task<string?> Open(Item item, string service, string? episode, bool play);
+    /// <summary>Starts a film on whichever service of those searched has it, or shows a series' episodes to choose from. Returns why not, as Open does.</summary>
+    Task<string?> Start(Item item);
+    /// <summary>Opens a page in the browser. Only for an address that the person has agreed to.</summary>
+    Task OpenPage(string url);
+    /// <summary>Searches and lists only these services until called with null.</summary>
+    void Narrow(IReadOnlyCollection<string>? services);
+    /// <summary>Shows a short text over the page on screen for a few seconds.</summary>
+    Task Over(string? who, string text);
 }
 
 /// <summary>For a module that knows about more places to watch: channels sold through a service, for example.</summary>

@@ -432,5 +432,34 @@
         doc: document.title, image: meta('og:image'), url: location.href };
     },
   };
+  /* A short text over the page for a few seconds, above a video that fills the screen too. */
+  let shown = null, sky = null;
+  /* An emoji rises over the whole picture, a few at a time, with the name of who sent it. */
+  const rise = (who, emoji) => {
+    if (!sky?.isConnected) { sky = document.createElement('div'); sky.popover = 'manual'; sky.dataset.foyer = 'emoji'; document.documentElement.append(sky); Object.assign(sky.style, { position: 'fixed', inset: 0, width: '100vw', height: '100vh', maxWidth: 'none', maxHeight: 'none', margin: 0, padding: 0, border: 0, background: 'none', overflow: 'hidden', pointerEvents: 'none' }); }
+    try { sky.hidePopover(); } catch { } try { sky.showPopover(); } catch { }
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches, x = 12 + Math.random() * 70; if (sky.children.length > 40) return;
+    for (let i = 0; i < (still ? 1 : 5); i++) {
+      const e = document.createElement('div'), size = i ? 34 + Math.random() * 30 : 76, side = (Math.random() - .5) * 12; e.textContent = emoji;
+      Object.assign(e.style, { position: 'absolute', left: `${Math.min(94, Math.max(2, x + (i ? (Math.random() - .5) * 18 : 0)))}%`, bottom: still ? '20%' : '-12vh', font: `${size}px/1.1 "Segoe UI Emoji",sans-serif`, textAlign: 'center', willChange: 'transform' });
+      if (!i && who) { const n = document.createElement('div'); n.textContent = who; Object.assign(n.style, { font: '600 17px/1.3 "Segoe UI",system-ui,sans-serif', color: '#fff', textShadow: '0 1px 4px #000,0 0 12px #000' }); e.append(n); }
+      sky.append(e);
+      const a = e.animate(still ? [{ opacity: 0 }, { opacity: 1, offset: .1 }, { opacity: 1, offset: .8 }, { opacity: 0 }] : [{ transform: 'none', opacity: 0 }, { opacity: 1, offset: .12 }, { transform: `translate(${side / 2}vw,-50vh) rotate(${side}deg)`, opacity: 1, offset: .65 }, { transform: `translate(${side}vw,-82vh) rotate(${-side}deg)`, opacity: 0 }], { duration: still ? 2600 : 3200 + Math.random() * 1400, delay: i * 130, easing: 'cubic-bezier(.2,.6,.4,1)', fill: 'both' });
+      a.onfinish = () => { e.remove(); if (!sky.children.length) try { sky.hidePopover(); } catch { } };
+    }
+  };
+  api.over = (who, text) => {
+    if (/^\p{Extended_Pictographic}[\u{fe0f}\u{1f3fb}-\u{1f3ff}]*$/u.test(text)) return rise(who, text);
+    if (!shown?.isConnected) {
+      shown = document.createElement('div'); shown.popover = 'manual'; document.documentElement.append(shown);
+      Object.assign(shown.style, { position: 'fixed', inset: 'auto auto 14% 3%', margin: 0, padding: 0, border: 0, background: 'none', maxWidth: '34vw', overflow: 'visible', pointerEvents: 'none', display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'flex-start' });
+    }
+    const line = document.createElement('div'), name = document.createElement('b');
+    name.textContent = who ? who + ' ' : ''; line.append(name, text.slice(0, 300)); name.style.color = '#ffc65c';
+    Object.assign(line.style, { font: `20px/1.3 "Segoe UI",system-ui,sans-serif`, color: '#fff', background: 'rgb(8 20 23 / .82)', padding: '8px 14px', borderRadius: '12px', overflowWrap: 'anywhere', transition: 'opacity .4s' });
+    shown.append(line); while (shown.children.length > 4) shown.firstChild.remove();
+    try { shown.hidePopover(); } catch { } try { shown.showPopover(); } catch { } // again, so that it is above whatever went full screen since
+    setTimeout(() => { line.style.opacity = 0; setTimeout(() => { line.remove(); if (!shown.children.length) try { shown.hidePopover(); } catch { } }, 450); }, 6500);
+  };
   Object.defineProperty(window, '__foyer', { value: api });
 })();

@@ -7,7 +7,7 @@ const withPanels = () => (state.panels || []).map(extension).filter(Boolean);
 
 /** One button each while there is room; after that, one button for all of them. */
 function extensionButtons() {
-  const all = withPanels(), buttons = shown().length + 6 + all.length, tight = innerHeight <= 860 ? 50 : 60;
+  const all = withPanels(), buttons = shown().length + 6 + modulePanels().length + all.length, tight = innerHeight <= 860 ? 50 : 60;
   if (all.length > 3 || all.length > 1 && buttons * tight > innerHeight) {
     const open = all.find(x => x.id === state.panel), label = open ? say`Extensions, ${open.name} is open` : say('Extensions');
     return [h('button', { class: 'panel many', 'aria-label': label, title: label, 'aria-pressed': String(!!open || state.panel === 'extensions'), onclick: () => send('panel', { id: 'extensions' }) }, icon('i-extension'))];

@@ -96,6 +96,10 @@ Foyer draws it, as plain text only. `press` and `send` may give `false` to say t
 To control a browser extension that people have added themselves, make a module whose `page.js` works on what that extension puts in the page.
 `modules/teleparty` is an example.
 
+## A panel of its own
+
+A module can have a button in the side menu and a panel beside the page: `OwnPanel` in its class says so, and `panel` in `pc.js` draws it. On the phone, `card()` gives something to show under what plays and on the home screen. `PictureSites` names other places the phone may load pictures from. `modules/watch-together` is an example.
+
 ## Skins
 
 A skin is data: a `foyer.json` with `"kind": "skin"` and a `skin` part, plus pictures and a font beside it. It has no scripts or style sheets, so it cannot run anything, and only `.png`, `.jpg`, `.webp`, `.woff2`, `.ttf` and `font-licence.txt` are taken from an import. `skins/premiere` is a small example.

@@ -1,0 +1,25 @@
+{
+  "$schema": "../../docs/foyer.schema.json",
+  "foyer": 1,
+  "id": "watch-together",
+  "kind": "module",
+  "name": "Watch together",
+  "version": "1.0.0",
+  "description": "Play, pause and chat with friends who have Foyer, each on their own account",
+  "uses": [
+    "phone",
+    "localApi",
+    "internet"
+  ],
+  "class": "WatchTogether",
+  "settings": {
+    "togetherTab": true,
+    "togetherNoted": false,
+    "togetherName": "",
+    "togetherShare": true,
+    "togetherWait": true,
+    "togetherFloat": true,
+    "togetherRelays": "",
+    "togetherGiphy": ""
+  }
+}

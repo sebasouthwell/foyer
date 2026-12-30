@@ -1,0 +1,329 @@
+'use strict';
+/* Watch parties: the party itself, its panel on the PC, and what the phone is told. link.js connects people and sync.js decides
+   who has to catch up. The host is at the centre: everyone is connected to the host, who passes on what they say. */
+(() => {
+  const ID = 'watch-together', base = document.currentScript.src.replace(/pc\.js.*$/, ''), V = 1, MOST = 8;
+  const CHEERS = ['😂', '😍', '😮', '😢', '👏', '🔥', '🍿', '💀'];
+  document.head.append(h('link', { rel: 'stylesheet', href: base + 'pc.css' }));
+  const loaded = Promise.all(['link.js', 'sync.js'].map(f => new Promise(done => document.head.append(h('script', { src: base + f, onload: done, onerror: done })))));
+  const tellIt = (act, o) => tell(ID, act, o);
+  const clean = (s, most) => String(s ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, most);
+  const GIF = /^https:\/\/(media\d*|i)\.giphy\.com\/[\w./-]+\.(gif|webp)$/;
+  /* Videos on other websites: shared only when the host presses for it, and opened only when the guest agrees to that site. */
+  const address = u => { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) && !x.username && x.href.length < 2000 ? x : null; } catch { return null; } };
+  const samePage = (a, b) => { a = address(a); b = address(b); return !!a && !!b && a.host === b.host && a.pathname === b.pathname && a.searchParams.get('v') === b.searchParams.get('v'); };
+  const mine = () => status(ID).services || [], byId = id => mine().find(s => s.id === id);
+
+  /* phase: off, opening, host, looking, connecting, confirm, guest or lost */
+  let P = { phase: 'off', note: '' }, turn = 0;
+  const on = () => P.phase !== 'off', inside = () => P.phase === 'host' || P.phase === 'guest';
+  const fresh = o => ({ note: '', people: [], list: [], both: [], lines: [], next: [], unread: 0, narrow: true, missing: {}, target: null, guests: new Map(), ...o });
+  const keep = () => { on() && P.code ? sessionStorage.party = JSON.stringify({ role: P.role, code: P.code, has: P.has }) : delete sessionStorage.party; };
+
+  function line(l) {
+    P.lines.push({ n: (P.lines.at(-1)?.n || 0) + 1, ...l }); if (P.lines.length > 150) P.lines.shift();
+    if (!l.mine && !l.quiet) P.unread++; // until the chat is on screen: see draw
+    if (l.cheer) tellIt('over', { who: l.who, text: l.text }); // over the picture for everyone, whoever sent it
+    else if (!l.mine && (state.panel !== ID || full())) tellIt('over', { who: l.quiet ? '' : l.who, text: l.gif ? say('Sent a GIF') : l.text });
+    changed();
+  }
+  const full = () => innerWidth === screen.width && innerHeight >= screen.height - 2;
+  const quiet = text => line({ quiet: true, text });
+
+  /* ---- the overlap of services ---- */
+  // Compared by id and by the site they are for, since anyone can add a service of their own under any id.
+  const has = s => { const m = byId(s.id); return !!m && m.site === s.site; };
+  function overlap() {
+    if (P.role !== 'host') return;
+    const inParty = [...P.guests.values()].filter(g => g.has);
+    P.both = P.list.map(s => s.id).filter(id => inParty.every(g => g.has.includes(id)));
+    P.missing = Object.fromEntries(inParty.map(g => [g.id, P.list.filter(s => !g.has.includes(s.id)).map(s => s.name)]).filter(([, m]) => m.length));
+    all({ t: 'both', ids: P.both }); narrow();
+  }
+  let narrowed = 'null';
+  function narrow() {
+    const others = P.role === 'host' ? [...P.guests.values()].some(g => g.has) : P.phase === 'guest';
+    const ids = inside() && others && P.narrow && P.both.length ? P.both : null, now = JSON.stringify(ids);
+    if (now !== narrowed) { narrowed = now; tellIt('only', { ids }); } changed();
+  }
+
+  /* ---- host ---- */
+  const all = (o, but) => { for (const g of P.guests.values()) if (g.has && g !== but) g.link.send(o); };
+  const people = () => { const l = [{ id: 0, name: P.me, host: true }, ...[...P.guests.values()].filter(g => g.has).map(g => ({ id: g.id, name: g.name, state: g.state }))]; P.people = l; all({ t: 'people', people: l }); changed(); };
+  const shareList = () => mine().filter(s => s.shown).map(({ id, name, site }) => ({ id, name, site }));
+  async function start(code) {
+    if (on() || !ready()) return; const t = ++turn; P = fresh({ phase: 'opening', role: 'host', me: settings.togetherName }); changed(); await loaded;
+    if (t !== turn) return; P.code = partyLink.tidy(code) || partyLink.newCode(); P.list = shareList(); P.lead = partySync.leader(); P.ids = 1;
+    const room = await partyLink.host(P.code, { relays: partyLink.relaysFrom(settings.togetherRelays), full: () => P.guests.size >= MOST, arrive,
+      changed: r => { if (t !== turn) return; P.relays = r.map(x => ({ name: new URL(x.url).hostname, up: x.up, refused: x.refused })); changed(); } });
+    if (t !== turn) return room.close(); P.room = room; P.phase = 'host'; keep(); people(); tellIt('watch', { on: true });
+  }
+  function arrive(link, on) {
+    if (P.role !== 'host' || P.guests.size >= MOST) return link.close();
+    const g = { id: P.ids++, link, name: '', state: 'away', has: null, said: [] }, party = P; P.guests.set(g.id, g);
+    const late = setTimeout(() => { if (!g.name) link.close(); }, 15000);
+    on.close = () => { clearTimeout(late); if (P !== party || !P.guests.delete(g.id)) return; if (g.has) { quiet(say`${g.name} left`); people(); overlap(); } };
+    on.message = m => {
+      if (P !== party) return;
+      if (m.t === 'hello' && !g.name) {
+        g.name = clean(m.name, 24) || say('Guest'); if (P.people.some(p => p.name === g.name)) g.name = (g.name + ' ' + (g.id + 1)).slice(0, 28);
+        if (m.v !== V) { link.send({ t: 'bye', why: 'version', v: V }); link.close(); return; }
+        link.send({ t: 'welcome', v: V, you: g.id, name: g.name, host: P.me, services: P.list });
+      } else if (!g.name) return;
+      // Only answers about the host's own list are taken, so nobody's other services are ever known here.
+      else if (m.t === 'confirm' && Array.isArray(m.has)) {
+        const first = !g.has; g.has = P.list.map(s => s.id).filter(id => m.has.includes(id)); if (first) quiet(say`${g.name} joined`); people(); overlap();
+        link.send({ t: 'may', share: settings.togetherShare }); if (P.next.length) link.send({ t: 'next', next: P.next }); if (first && P.target) link.send({ t: 'title', ...P.target }); if (P.at) link.send({ t: 'at', ...P.at, pos: partySync.where(P.at, performance.now()) });
+      } else if (!g.has) return;
+      else if (m.t === 'state' && ['ok', 'wait', 'away'].includes(m.state)) { g.state = m.state; people(); }
+      else if (m.t === 'cannot') { const s = P.list.find(s => s.id === P.target?.service)?.name || ''; quiet(m.why === 'service' ? say`${g.name} doesn’t have ${s}` : say`${P.target?.title || ''} isn’t on ${s} where ${g.name} is`); }
+      else if (m.t === 'ask' && settings.togetherShare) {
+        if (Number.isFinite(m.to) && m.to >= 0) { send('player', { command: 'seekTo', value: m.to }); everyone(say`${g.name} went to ${clock(m.to)}`); }
+        if (typeof m.playing === 'boolean' && m.playing !== P.at?.playing) { send('player', { command: m.playing ? 'play' : 'pause' }); everyone(m.playing ? say`${g.name} pressed play` : say`${g.name} paused`); }
+        setTimeout(() => tellIt('now'), 200);
+      } else if (['say', 'suggest', 'vote', 'drop'].includes(m.t)) {
+        const now = Date.now(); g.said = g.said.filter(x => now - x < 6000); if (g.said.push(now) > 12) return;
+        if (m.t === 'suggest') suggested(m.item, g.id, g.name); else if (m.t === 'vote') voted(m.key, g.id); else if (m.t === 'drop') dropped(m.key, g.id); else { const l = words(m); if (l) pass({ who: g.name, ...l }, g); }
+      }
+    };
+  }
+  const words = m => GIF.test(m.gif) ? { gif: m.gif } : CHEERS.includes(m.cheer) ? { text: m.cheer, cheer: true } : clean(m.text, 500) ? { text: clean(m.text, 500) } : null;
+  const pass = (l, from) => { all({ t: 'said', ...l }, from); line({ ...l, mine: !from }); };
+  const everyone = (text, mine) => { all({ t: 'said', quiet: true, text }); line({ quiet: true, text, mine }); }; // in the host's language
+
+  /* ---- up next: anyone suggests and votes, the host starts one ---- */
+  const POSTER = /^https:\/\/images\.justwatch\.com\/[\w./-]+$/;
+  const pickOf = i => i && /^t[ms]\d{1,12}$/.test(i.key) ? { key: i.key, title: clean(i.title, 200), year: +i.year > 1800 && +i.year < 2200 ? +i.year : undefined, poster: POSTER.test(i.poster) ? i.poster : undefined } : null;
+  const order = l => l.sort((a, b) => b.votes.length - a.votes.length); // equal ones stay in the order they came
+  const tellNext = () => { order(P.next); all({ t: 'next', next: P.next }); changed(); };
+  function suggested(i, id, who) { const p = pickOf(i), had = p && P.next.find(x => x.key === p.key); if (!p) return; if (had) { if (!had.votes.includes(id)) had.votes.push(id); } else { if (P.next.length >= 30 || P.next.filter(x => x.from === id).length >= 8) return; P.next.push({ ...p, by: who, from: id, votes: [id] }); everyone(say`${who} suggests ${p.title}`, id === 0); } tellNext(); }
+  function voted(key, id) { const x = P.next.find(x => x.key === key); if (!x) return; x.votes = x.votes.includes(id) ? x.votes.filter(v => v !== id) : [...x.votes, id]; tellNext(); }
+  function dropped(key, id) { const had = P.next.length; P.next = P.next.filter(x => !(x.key === key && (id === 0 || x.from === id))); if (P.next.length !== had) tellNext(); }
+  const suggest = i => { const p = pickOf(i); if (!inside() || !p) return; P.role === 'host' ? suggested(p, 0, P.me) : P.link?.send({ t: 'suggest', item: p }); toast(say`Suggested ${p.title}`); };
+  const vote = key => P.role === 'host' ? voted(key, 0) : P.link?.send({ t: 'vote', key }), drop = key => P.role === 'host' ? dropped(key, 0) : P.link?.send({ t: 'drop', key });
+  const begin = key => { const x = P.role === 'host' && P.next.find(x => x.key === key); if (x) tellIt('start', { item: x }); };
+
+  /* ---- guest ---- */
+  const WHY = () => ({ full: say('That party is full.'), nobody: say('No party answered. Check the code, and that the host’s party is still open.'), relays: say('The relays could not be reached. Check the internet connection, or join with an invite text instead.'),
+    blocked: say('The host was found, but your two networks do not allow a direct connection. Another network, such as a phone’s hotspot, may work.') });
+  async function join(code, again) {
+    if (on() && !again || !ready()) return; await loaded; const tidy = partyLink.tidy(code);
+    if (!tidy) { P.note = say('A code has 12 letters and numbers, such as ABCD-EFGH-JKMN.'); return changed(); }
+    const t = ++turn; P = again ? Object.assign(P, { phase: 'looking' }) : fresh({ phase: 'looking', role: 'guest', me: settings.togetherName, code: tidy }); changed();
+    try {
+      const { connection, on } = await partyLink.join(tidy, { relays: partyLink.relaysFrom(settings.togetherRelays), stopped: () => t !== turn, step: s => { if (t === turn) { P.phase = s; changed(); } } });
+      if (t !== turn) return connection.close(); enter(connection, on);
+    } catch (e) { if (t !== turn) return; if (again && again < 5) return lost(again + 1); off(again ? say('The connection to the party was lost.') : WHY()[e.why] || WHY().nobody); }
+  }
+  function lost(n = 1) { const t = turn; P.phase = 'lost'; narrow(); setTimeout(() => { if (t === turn && P.phase === 'lost') join(P.code, n); }, [1500, 4000, 10000, 20000, 40000][n - 1]); }
+  function enter(link, on) {
+    const party = P; P.link = link; P.follow = partySync.follower(); P.phase = 'connecting'; P.mood = ''; changed();
+    on.close = () => { if (P !== party || P.link !== link) return; P.link = null; P.at = null; P.code ? lost() : off(say('The connection to the party was lost.')); };
+    on.message = m => {
+      if (P !== party) return;
+      if (m.t === 'welcome') {
+        if (m.v !== V) return off(say('One of you needs a newer Foyer. Update both, then try again.'));
+        P.id = +m.you; P.me = clean(m.name, 28); P.host = clean(m.host, 24); offered(m.services);
+      } else if (m.t === 'services') offered(m.services);
+      else if (m.t === 'bye') { const who = P.host || say('The host'); off(m.why === 'version' ? say('One of you needs a newer Foyer. Update both, then try again.') : say`${who} ended the party. What you are watching carries on.`); }
+      else if (P.phase === 'connecting') return;
+      else if (m.t === 'people' && Array.isArray(m.people)) { P.people = m.people.slice(0, MOST + 1).map(p => ({ id: +p.id, name: clean(p.name, 28), host: !!p.host, state: ['ok', 'wait', 'away'].includes(p.state) ? p.state : undefined })); changed(); }
+      else if (m.t === 'both' && Array.isArray(m.ids)) { P.both = m.ids.filter(id => P.list.some(s => s.id === id)); narrow(); }
+      else if (m.t === 'next' && Array.isArray(m.next)) { P.next = m.next.slice(0, 30).map(x => ({ ...pickOf(x), by: clean(x.by, 28), from: +x.from, votes: (Array.isArray(x.votes) ? x.votes : []).slice(0, 12).map(Number) })).filter(x => x.key); changed(); }
+      else if (m.t === 'may') { P.may = !!m.share; }
+      else if (m.t === 'said') { const l = m.quiet ? { quiet: true, text: clean(m.text, 200) } : words(m.cheer ? { cheer: m.text } : m); if (l) line({ who: clean(m.who, 28), ...l }); }
+      else if (m.t === 'title' && /^t[ms]\d+$/.test(m.key)) { P.target = { key: m.key, title: clean(m.title, 200), service: String(m.service), episode: m.episode ? String(m.episode) : null, called: clean(m.called, 60) }; P.at = null; P.agree = null; if (P.phase === 'guest') openTarget(); changed(); }
+      else if (m.t === 'title' && address(m.url)) { P.target = { url: address(m.url).href, title: clean(m.title, 200), site: address(m.url).host }; P.at = null; if (P.phase === 'guest') openTarget(); changed(); }
+      else if (m.t === 'idle') { P.at = null; P.target = null; changed(); }
+      else if (m.t === 'at' && Number.isFinite(m.pos)) { const was = P.at; P.at = { playing: !!m.playing, pos: m.pos, t: performance.now(), advert: !!m.advert, waits: Array.isArray(m.waits) ? m.waits.slice(0, 8).map(x => clean(x, 28)) : [] }; if (!was || was.playing !== P.at.playing) tellIt('now'); if (was?.advert !== P.at.advert || String(was?.waits) !== String(P.at.waits)) changed(); }
+    };
+    link.send({ t: 'hello', v: V, name: settings.togetherName });
+  }
+  function offered(list) {
+    const l = (Array.isArray(list) ? list : []).slice(0, 60).map(s => ({ id: clean(s?.id, 40), name: clean(s?.name, 40), site: clean(s?.site, 80) })).filter(s => s.id && s.name);
+    const known = P.asked && l.every(s => P.asked.includes(s.id)); P.list = l;
+    P.ticks = Object.fromEntries(l.map(s => [s.id, P.has && P.asked?.includes(s.id) ? P.has.includes(s.id) : has(s) && !!byId(s.id).shown]));
+    if (known) confirm(); else { P.phase = 'confirm'; changed(); if (state.panel !== ID) tellIt('over', { who: '', text: say('Watch together needs an answer: which of these services do you have?') }); }
+  }
+  function confirm() { // answers only what the host asked about
+    if (!P.link) return; P.has = P.list.filter(s => P.ticks[s.id] && has(s)).map(s => s.id); P.asked = P.list.map(s => s.id); P.link.send({ t: 'confirm', has: P.has });
+    P.phase = 'guest'; P.mood = ''; keep(); tellIt('watch', { on: true }); narrow(); if (P.target && !P.opened) openTarget();
+  }
+  function openTarget() {
+    const t = P.target; if (!t) return; P.follow.reset(performance.now()); P.opened = t; P.until = performance.now() + 60000; P.wrong = '';
+    if (t.url) {
+      if (!(P.sites ||= []).includes(t.site)) { P.agree = t; P.until = 0; changed(); if (state.panel !== ID) tellIt('over', { who: P.host, text: say`wants to open a video on ${t.site}. Answer in Watch together.` }); return; }
+      P.agree = null; tellIt('page', { url: t.url }); mood('wait'); return changed();
+    }
+    if (!P.has.includes(t.service)) { P.wrong = say`You don’t have ${P.list.find(s => s.id === t.service)?.name || say('that service')}`; P.until = 0; P.link.send({ t: 'cannot', why: 'service' }); return changed(); }
+    // Without knowing the episode, pressing Play could start another one.
+    tellIt('open', { key: t.key, title: t.title, service: t.service, episode: t.episode, play: t.key[1] === 'm' || !!t.episode }); mood('wait'); changed();
+  }
+
+  /* ---- once a second: what plays here ---- */
+  function tick({ player: p, service: s, item, page }) {
+    const now = performance.now(), real = p && (p.note || p.advert || p.begun || p.playing && !p.muted || p.duration > 90) && (s || page) ? p : null;
+    if (P.phase === 'host') {
+      const web = real && page && address(page.url) ? { url: address(page.url).href, title: clean(page.title, 200), site: address(page.url).host } : null, offer = web && !samePage(web.url, P.target?.url) ? web : null;
+      if (P.share?.url !== offer?.url) { P.share = offer; changed(); }
+      if (web && !offer) { P.gone = 0; step(p, now, [...P.guests.values()].filter(g => g.has && g.state === 'wait').map(g => g.name)); }
+      else if (real && item) {
+        P.gone = 0; const tv = item.kind === 'tv', ep = p.episode; if (P.title !== item.key) { P.title = item.key; P.since = now; }
+        // Which episode it is takes a moment to find out. After a while the show alone is better than nothing.
+        const named = P.target?.key === item.key && P.target.service === s && (!tv || !ep || P.target.episode === ep.id);
+        if (!named && (!tv || ep || now - P.since > 15000)) {
+          P.target = { key: item.key, title: item.title, service: s, episode: ep?.id || null, called: ep ? say`Season ${ep.season}, episode ${ep.number}` : '' }; P.lead = partySync.leader(); P.at = null; all({ t: 'title', ...P.target }); dropped(item.key, 0); changed();
+        }
+        if (P.target?.key !== item.key) return;
+        step(p, now, [...P.guests.values()].filter(g => g.has?.includes(P.target.service) && g.state === 'wait').map(g => g.name));
+      } else if ((P.gone = (P.gone || 0) + 1) === 6 && P.target) { P.target = P.at = P.title = null; P.waits = []; all({ t: 'idle' }); changed(); }
+    } else if (P.phase === 'guest' && P.link) {
+      const t = P.target; if (!t) return mood('away');
+      const here = t.url ? real && p.onScreen && page && samePage(page.url, t.url) : real && p.onScreen && s === t.service && (!item || item.key === t.key) && !(t.episode && p.episode && p.episode.id !== t.episode);
+      if (here) P.until = 0; const r = P.follow.step(here ? p : null, P.at, now, P.may);
+      if (r.command) send('player', { command: r.command[0], value: r.command[1] }); if (r.asks) P.link.send({ t: 'ask', ...r.asks });
+      mood(r.state === 'away' && now < (P.until || 0) ? 'wait' : r.state);
+    }
+  }
+  function step(p, now, slow) {
+    const r = P.lead.step(p, now, slow, settings.togetherWait), waits = P.lead.holding ? slow : []; if (String(waits) !== String(P.waits || [])) { P.waits = waits; changed(); }
+    if (r.command) send('player', { command: r.command[0], value: r.command[1] });
+    if (r.say) { P.at = r.say; all({ t: 'at', playing: r.say.playing, pos: r.say.pos, advert: r.say.advert, waits }); }
+  }
+  function share() { if (P.phase !== 'host' || !P.share) return; P.target = P.share; P.share = P.title = null; P.lead = partySync.leader(); P.at = null; all({ t: 'title', ...P.target }); changed(); tellIt('now'); }
+  function agree() { if (P.phase !== 'guest' || !P.agree) return; (P.sites ||= []).push(P.agree.site); openTarget(); }
+  function mood(m) { if (P.mood === m) return; P.mood = m; P.link?.send({ t: 'state', state: m }); changed(); }
+
+  /* ---- leaving never touches what plays ---- */
+  function off(note = '') {
+    turn++; const was = P; P = { phase: 'off', note }; delete sessionStorage.party; was.room?.close(); was.link?.close(); for (const g of was.guests?.values() || []) g.link.close(); was.invite?.close?.();
+    tellIt('watch', { on: false }); if (narrowed !== 'null') { narrowed = 'null'; tellIt('only', { ids: null }); } changed(); if (note && state.panel !== ID) { toast(note); tellIt('over', { who: '', text: note }); }
+  }
+  function leave() { if (P.role === 'host') for (const g of P.guests?.values() || []) g.link.send({ t: 'bye' }); off(); }
+  function speak(m) { if (!inside()) return; const l = words(m); if (!l) return; if (P.role === 'host') pass({ who: P.me, ...l }); else { P.link?.send({ t: 'say', ...m }); line({ who: P.me, ...l, mine: true }); } }
+  const ready = () => !!settings.togetherNoted && !!settings.togetherName;
+
+  /* Without relays: a long text to one friend, and their answer back. */
+  async function inviteText() { await loaded; if (P.phase !== 'host') return; P.invite?.close?.(); P.invite = { busy: true }; changed(); const party = P, i = await partyLink.invite(arrive); if (P !== party) return i.close(); P.invite = i; changed(); }
+  async function joinText(text) {
+    if (on() || !ready()) return; await loaded; const t = ++turn; P = fresh({ phase: 'connecting', role: 'guest', me: settings.togetherName }); changed();
+    try { const r = await partyLink.answer(text); if (t !== turn) return r.close(); P.reply = r.text; P.invite = r; changed(); const { connection, on } = await r.opened; if (t !== turn) return connection.close(); P.reply = null; P.invite = null; enter(connection, on); }
+    catch (e) { if (t === turn) off(e.message === 'text' ? say('That is not an invite text from Foyer.') : say('The two PCs could not connect. Ask for a new invite text.')); }
+  }
+
+  /* ---- what the phone and the panel are told ---- */
+  let gifs = null, gifTurn = 0;
+  const seen = () => ({ phase: P.phase, role: P.role, note: P.note, code: P.role === 'host' ? P.code : null, name: settings.togetherName, noted: settings.togetherNoted, tab: settings.togetherTab, me: P.me, host: P.host, people: P.people || [],
+    list: P.phase === 'confirm' ? P.list.map(s => ({ ...s, on: !!P.ticks[s.id], can: has(s) })) : [], both: P.both || [], bothNames: (P.list || []).filter(s => P.both.includes(s.id)).map(s => s.name), narrow: !!P.narrow,
+    missing: Object.entries(P.missing || {}).map(([id, m]) => ({ name: P.guests?.get(+id)?.name, services: m })), now: P.target && { title: P.target.title, called: P.target.called, service: P.target.site || P.list.find(s => s.id === P.target.service)?.name }, share: P.share && { site: P.share.site, title: P.share.title }, agree: P.agree && { site: P.agree.site, title: P.agree.title },
+    mood: P.mood, wrong: P.wrong, advert: !!P.at?.advert, waits: (P.role === 'host' ? P.waits : P.at?.waits) || [], lines: P.lines?.slice(-80) || [], next: (P.next || []).map(x => ({ key: x.key, title: x.title, year: x.year, poster: x.poster, by: x.by, votes: x.votes.length, mine: x.votes.includes(P.role === 'host' ? 0 : P.id), own: P.role === 'host' || x.from === P.id })), pill: pill(), cheers: CHEERS, gifs: !!settings.togetherGiphy });
+  let soon, titled = false; function changed() { if (soon) return; soon = setTimeout(() => { soon = 0; if (!settings) return; tellIt('state', { party: seen() }); drawRail(); drawModulePanels(); if (inside() !== titled) { titled = inside(); drawCard(); } }, 30); }
+  const acts = { start: () => start(), join: m => join(m.code), leave, say: m => speak({ text: m.text }), cheer: m => speak({ cheer: m.cheer }), gif: m => speak({ gif: m.gif }), again: () => openTarget(), share, agree, suggest: m => suggest(m.item), vote: m => vote(m.key), drop: m => drop(m.key), begin: m => begin(m.key), narrow: m => { P.narrow = !!m.on; narrow(); },
+    tick: m => { if (P.phase === 'confirm' && m.id in P.ticks) { P.ticks[m.id] = !!m.on; changed(); } }, confirm: () => P.phase === 'confirm' && confirm(),
+    name: m => { const name = clean(m.name, 24); if (name) send('settings', { change: { togetherName: name } }); }, noted: () => send('settings', { change: { togetherNoted: true } }) };
+
+  /* The one line that says how it is going: what needs an answer first, then who is waited for, then who is here. */
+  function pill() {
+    if (!on() || P.phase === 'opening') return null; const people = (P.people || []).map(p => p.name), waits = (P.role === 'host' ? P.waits : P.at?.waits) || [], n = people.length;
+    const wait = P.phase === 'confirm' ? say('Which services do you have?') : P.phase === 'lost' ? say('Reconnecting…') : !inside() ? say('Connecting…') : P.agree ? say`${P.host} shares a video` : waits.length ? say`Waiting for ${waits.join(', ')}` : '';
+    const together = (P.people || []).filter(p => p.host || p.state === 'ok').length;
+    return { people: people.length ? people : [P.me || '?'], news: P.unread > 0, wait: !!wait, text: wait || (n < 2 ? say('Nobody else here yet') : P.at?.playing ? many(together, '{0} watching', '{0} watching') : P.target ? say`Paused, ${n} here` : many(n, '{0} person here', '{0} people here')) };
+  }
+
+  /* ---- the panel ---- */
+  const NOTE = () => h('div', { class: 'tw-note' }, h('p', {}, h('b', {}, say('Watch together')), ' ', say('Your PCs connect to each other, so the people you invite can see your internet address. Public relays run by volunteers help you find each other. They see your address too, but not your chat or what you watch.')),
+    h('p', {}, h('b', {}, 'Teleparty'), ' ', say('A separate company runs this. It logs your internet address and uses Google Analytics. It says it doesn’t store your chat. Its own privacy policy applies.')));
+  const copy = (text, said) => navigator.clipboard.writeText(text).then(() => toast(said), () => toast(say('Copying did not work. Select the text instead.')));
+  const invitation = () => say`Watch with me in Foyer. Open Watch together, choose Join and enter ${P.code}. Foyer is free: https://github.com/sebasouthwell/foyer`;
+  const moodText = p => p.host ? say('Host') : p.state === 'wait' ? say('Loading or in adverts') : p.state === 'away' ? say('Not at the film') : say('In step');
+  const field = (o, go, label) => h('form', { class: 'tw-form', onsubmit: e => { e.preventDefault(); const i = e.target.querySelector('input'), v = i.value.trim(); if (v && go(v) !== false) i.value = ''; } }, h('input', { class: 'field wide', type: 'text', autocomplete: 'off', spellcheck: false, ...o }), h('button', { class: 'btn' + (o.main === false ? '' : ' main') }, label));
+  let keys = [], parts = null, gifOpen = false, view = 'chat';
+  const TABS = () => [['chat', say('Chat')], ['next', say('Up next')], ['people', say('People')]];
+  const look = v => { view = v; changed(); };
+  /* Each part is drawn again only when what it shows is different, so that what is being typed stays. */
+  function part(n, key, make) { key = JSON.stringify(key); if (keys[n] === key) return; keys[n] = key; const k = [make()].flat(3).filter(Boolean); parts[n].replaceChildren(...k); parts[n].hidden = !k.length; }
+  function draw(box, open) {
+    if (!open) { keys = []; parts = null; box.replaceChildren(); return; }
+    if (!parts) { parts = ['tw-top', 'tw-log', 'tw-say', 'tw-tabs', 'tw-top tw-more'].map(c => h('div', { class: c })); parts[1].setAttribute('role', 'log'); parts[1].setAttribute('aria-live', 'polite');
+      box.replaceChildren(h('header', {}, h('h2', {}, say('Watch together')), h('button', { 'aria-label': say('Close'), title: say('Close'), onclick: () => send('panel', { id: ID }) }, icon('i-close'))), parts[0], parts[3], parts[4], parts[1], parts[2]); }
+    const chat = inside() && view === 'chat'; if (P.unread && chat) { P.unread = 0; changed(); }
+    const s = seen(); part(0, [{ ...s, lines: 0, next: 0, pill: 0 }, P.relays, P.reply], () => top(s));
+    part(3, [inside(), view, s.next.length, s.people.length, P.unread], () => !inside() ? null : h('div', { role: 'tablist' }, TABS().map(([k, name]) => h('button', { role: 'tab', 'aria-selected': String(view === k), onclick: () => look(k) }, name, k === 'next' && s.next.length > 0 && h('small', {}, s.next.length), k === 'people' && h('small', {}, s.people.length), k === 'chat' && P.unread > 0 && h('small', { class: 'new' }, P.unread)))));
+    part(4, [inside(), view, view === 'next' ? s.next : [{ ...s, lines: 0, next: 0, pill: 0 }, P.relays, P.invite?.text, P.invite?.busy]], () => !inside() || view === 'chat' ? null : view === 'next' ? nextList(s) : peopleList(s));
+    const log = parts[1], low = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    part(1, [chat, s.lines, [...shownGifs]], () => !chat ? null : s.lines.length ? s.lines.map((l, i) => said(l, s.lines[i - 1])) : h('p', { class: 'small' }, say('Say hello. Messages stay between your PCs and are gone when the party ends.'))); if (low) log.scrollTop = log.scrollHeight;
+    part(2, [chat, s.gifs, gifOpen, gifs], () => !chat ? null : [gifOpen && gifBox(), h('div', { class: 'tw-cheers' }, CHEERS.map(e => h('button', { 'aria-label': say`Send ${e}`, onclick: () => speak({ cheer: e }) }, e)), s.gifs && h('button', { class: 'gif', 'aria-pressed': String(gifOpen), onclick: () => { gifOpen = !gifOpen; if (gifOpen && !gifs) askGifs(''); changed(); } }, 'GIF')),
+      field({ maxLength: 500, placeholder: say('Message'), 'aria-label': say('Message') }, v => speak({ text: v }), say('Send'))]);
+  }
+  const shownGifs = new Set();
+  const said = (l, before) => h('div', { class: 'tw-line' + (l.quiet ? ' quiet' : '') + (l.mine ? ' mine' : '') + (l.cheer ? ' cheer' : '') }, !l.quiet && (before?.who !== l.who || before?.quiet) && h('b', {}, l.who),
+    l.gif ? (l.mine || settings.togetherGiphy || shownGifs.has(l.n) ? h('img', { src: l.gif, alt: 'GIF', loading: 'lazy' }) : h('button', { class: 'btn', title: say('GIPHY will see your internet address'), onclick: () => { shownGifs.add(l.n); changed(); } }, say('Show the GIF'))) : h('span', {}, l.text));
+  function askGifs(q) { gifs = { busy: true }; gifTurn++; tellIt('gifs', { q, request: gifTurn }); changed(); }
+  const gifBox = () => h('div', { class: 'tw-gifs' }, field({ placeholder: say('Search GIPHY'), 'aria-label': say('Search GIPHY'), main: false }, v => { askGifs(v); return false; }, say('Search')),
+    gifs?.error ? h('p', { class: 'small' }, gifs.error) : gifs?.busy ? h('p', { class: 'small' }, say('Looking…')) : h('div', { class: 'grid' }, (gifs?.items || []).map(g => h('button', { 'aria-label': g.title || 'GIF', onclick: () => { speak({ gif: g.url }); gifOpen = false; changed(); } }, h('img', { src: g.small, alt: '', loading: 'lazy' })))), h('p', { class: 'small' }, 'Powered by GIPHY'));
+  const leaveButton = () => h('button', { class: 'btn', onclick: leave }, say(P.role === 'host' ? 'End the party' : 'Leave'));
+  function top(s) {
+    if (!s.noted) return [h('p', {}, say('Watch the same film with friends who also have Foyer. Everyone uses their own account.')), h('h3', {}, say('Before the first time')), NOTE(), h('button', { class: 'btn main', onclick: acts.noted }, say('OK, go on'))];
+    if (!s.name) return [h('p', {}, say('What should your friends see you as?')), field({ maxLength: 24, placeholder: say('Your name'), 'aria-label': say('Your name') }, v => acts.name({ name: v }), say('Save'))];
+    const note = s.note && h('p', { class: 'tw-told', role: 'status' }, s.note);
+    if (s.phase === 'off') return [note, h('p', {}, say('Start a party and send a friend the code. What you open then opens for them too, on their own account.')), h('button', { class: 'btn main', onclick: () => start() }, say('Start a party')),
+      h('h3', {}, say('Join a friend')), field({ maxLength: 20, placeholder: 'ABCD-EFGH-JKMN', 'aria-label': say('Party code'), class: 'field wide tw-code', main: false }, v => { join(v); return false; }, say('Join')),
+      h('details', {}, h('summary', {}, say('Relays not working?')), h('p', { class: 'small' }, say('Paste the invite text your friend sent you.')), field({ 'aria-label': say('Invite text'), main: false }, v => { joinText(v); }, say('Join'))),
+      h('p', { class: 'small' }, say`Your friends see you as ${s.name}.`, ' ', h('button', { class: 'link', onclick: () => openSettings('playing') }, say('Change')))];
+    if (s.phase === 'opening') return h('p', {}, say('Getting ready…'));
+    if (P.reply) return [h('p', {}, say('Send this answer back to your friend. The party opens once they paste it.')), h('textarea', { class: 'field tw-long', readOnly: true, rows: 4, 'aria-label': say('Answer') }, P.reply), h('div', { class: 'go' }, h('button', { class: 'btn main', onclick: () => copy(P.reply, say('Copied the answer')) }, say('Copy')), leaveButton())];
+    if (['looking', 'connecting', 'lost'].includes(s.phase)) return [h('p', { role: 'status' }, s.phase === 'looking' ? say('Looking for the party…') : s.phase === 'lost' ? say('The connection dropped. Trying again. What you are watching carries on.') : say('Connecting…')), leaveButton()];
+    if (s.phase === 'confirm') return [h('p', {}, say`${s.host} shares these services. Which do you have too?`), s.list.map(x => h('label', { class: 'line' }, h('span', { class: 'what' }, x.name, !x.can && h('small', {}, say('Not in your Foyer'))), h('input', { type: 'checkbox', class: 'switch', checked: x.on, disabled: !x.can, onchange: e => acts.tick({ id: x.id, on: e.target.checked }) }))),
+      h('p', { class: 'small' }, say('The host only learns your answers to this list. Your other services are not mentioned.')), h('div', { class: 'go' }, h('button', { class: 'btn main', onclick: confirm }, say('Confirm')), leaveButton())];
+    return nowBox(s);
+  }
+  const cover = x => x.poster ? h('img', { src: x.poster, alt: '', loading: 'lazy' }) : h('span', { class: 'blank' });
+  const nextList = s => s.next.length ? [s.next.map(x => h('div', { class: 'tw-pick' }, cover(x), h('span', {}, h('strong', {}, x.title), h('small', {}, [x.year, say`from ${x.by}`].filter(Boolean).join(', ')),
+      h('span', { class: 'go' }, h('button', { class: 'btn', 'aria-pressed': String(x.mine), 'aria-label': say`Vote for ${x.title}`, onclick: () => vote(x.key) }, '👍 ' + x.votes), s.role === 'host' && h('button', { class: 'btn main', onclick: () => begin(x.key) }, say(x.key[1] === 'm' ? 'Play' : 'Episodes')),
+        x.own && h('button', { class: 'btn', 'aria-label': say`Remove ${x.title}`, title: say('Remove'), onclick: () => drop(x.key) }, icon('i-close')))))), h('p', { class: 'small' }, s.role === 'host' ? say('You start one for everyone.') : say`${s.host} starts one for everyone.`)]
+    : h('p', {}, say('Nothing suggested yet. Choose a film or show and press Suggest; everyone can vote here.'));
+  function peopleList(s) {
+    const down = P.relays && !P.relays.some(r => r.up);
+    return [s.role === 'host' && [h('div', { class: 'tw-invite' }, h('strong', {}, s.code), h('button', { class: 'btn main', onclick: () => copy(invitation(), say('Copied the invite')) }, say('Copy invite'))),
+      down && h('p', { class: 'small' }, say('No relay answers right now, so the code does not work yet. An invite text works without them.')),
+      h('details', { open: !!(down || P.invite) }, h('summary', {}, say('Invite without relays')), P.invite?.busy ? h('p', { class: 'small' }, say('Getting ready…')) : P.invite ? [h('p', { class: 'small' }, say('Send this to one friend, then paste their answer below.')), h('textarea', { class: 'field tw-long', readOnly: true, rows: 3, 'aria-label': say('Invite text') }, P.invite.text),
+        h('button', { class: 'btn', onclick: () => copy(P.invite.text, say('Copied the invite')) }, say('Copy')), field({ 'aria-label': say('Their answer'), placeholder: say('Their answer'), main: false }, v => { P.invite.accept(v).then(() => { P.invite = null; changed(); }, () => toast(say('That is not an answer to this invite.'))); }, say('Connect'))]
+        : h('button', { class: 'btn', onclick: inviteText }, say('Make an invite text')))],
+      h('ul', { class: 'tw-people' }, s.people.map(p => { const m = s.missing.find(x => x.name === p.name); return h('li', {}, h('i', { class: p.host ? 'ok' : p.state || 'away' }), h('span', {}, p.name, h('small', {}, moodText(p), m && h('br'), m && say`Doesn’t have ${m.services.join(', ')}`))); })),
+      s.people.length > 1 && (s.bothNames.length ? h('label', { class: 'line' }, h('span', { class: 'what' }, say('Show only what everyone has'), h('small', {}, s.bothNames.join(', '))), h('input', { type: 'checkbox', class: 'switch', checked: s.narrow, onchange: e => acts.narrow({ on: e.target.checked }) })) : h('p', { class: 'small' }, say('You have no service in common, so everything stays listed.'))), leaveButton()];
+  }
+  const nowBox = s => [s.role === 'host' && s.people.length < 2 && view === 'chat' && h('div', { class: 'tw-invite' }, h('strong', {}, s.code), h('button', { class: 'btn main', onclick: () => copy(invitation(), say('Copied the invite')) }, say('Copy invite'))), h('div', { class: 'tw-now' }, s.now ? [h('strong', {}, s.now.title), h('small', {}, [s.now.called, s.now.service].filter(Boolean).join(', '))] : h('span', {}, s.role === 'host' ? say('Open a film or an episode and it opens for everyone.') : say`Waiting for ${s.host} to open something.`),
+        s.waits.length > 0 && h('p', { class: 'small' }, say`Waiting for ${s.waits.join(', ')}`), s.advert && s.role === 'guest' && h('p', { class: 'small' }, say`${s.host} is in adverts`), s.wrong && h('p', { class: 'small' }, s.wrong),
+        s.agree && [h('p', { class: 'small' }, say`${s.host} wants everyone to open a video on ${s.agree.site}. That site will see your internet address.`), h('button', { class: 'btn main', onclick: agree }, say('Open it'))],
+        s.share && [h('p', { class: 'small' }, say`You have a video open on ${s.share.site}. Friends get its address only if you share it.`), h('button', { class: 'btn main', onclick: share }, say('Share with the party'))],
+        s.role === 'guest' && s.now && !s.wrong && !s.agree && s.mood === 'away' && h('button', { class: 'btn main', onclick: openTarget }, say('Go to it')))];
+
+  let shared = '';
+  addModule(ID, {
+    receive(d) {
+      if (d.tick) { if (d.now) tick(d.now); }
+      else if (d.started && d.why) toast(say('None of your shared services has that in your country.'));
+      else if (d.act) acts[d.act.act]?.(d.act);
+      else if (d.gifs) { if (d.request === gifTurn) { gifs = d.gifs; changed(); } }
+      else if (d.opened && d.why && P.phase === 'guest' && P.target?.key === d.opened) { P.until = 0; P.link?.send({ t: 'cannot', why: d.why }); const at = P.list.find(s => s.id === P.target.service)?.name; P.wrong = d.why === 'service' ? say`You don’t have ${at}` : say`It isn’t on ${at} in your country`; changed(); }
+    },
+    pill, pressed: () => { view = 'chat'; send('panel', { id: ID }); },
+    titleButtons: i => inside() && [h('button', { class: 'btn', onclick: () => suggest(i) }, icon('i-people'), say('Suggest'))],
+    state: () => P, acts, // for looking at from the console and tests
+    panel: { icon: 'i-people', label: () => say('Watch together'), on: () => settings.togetherTab || on(), live: () => P.unread > 0 || P.phase === 'confirm' || !!P.agree, draw(box, open) {
+      // The host's services changed: everyone is asked about new ones.
+      const now = JSON.stringify([shareList().map(s => s.id), settings.togetherShare, settings.togetherTab, settings.togetherName, settings.togetherNoted, !!settings.togetherGiphy]);
+      if (now !== shared) { shared = now; if (P.phase === 'host') { const l = shareList(); if (JSON.stringify(l) !== JSON.stringify(P.list)) { P.list = l; all({ t: 'services', services: l }); overlap(); } all({ t: 'may', share: settings.togetherShare }); } changed(); }
+      draw(box, open);
+    } },
+    settings: change => { const sw = (k, name, note) => h('label', { class: 'line' }, h('span', { class: 'what' }, name, note && h('small', {}, note)), h('input', { type: 'checkbox', class: 'switch', checked: settings[k], onchange: e => change({ [k]: e.target.checked }) }));
+      const text = (k, name, note, o = {}) => h('div', { class: 'line' }, h('span', { class: 'what' }, name, h('small', {}, note)), h('input', { class: 'field', type: 'text', value: settings[k], autocomplete: 'off', spellcheck: false, 'aria-label': name, ...o, onchange: e => change({ [k]: e.target.value.trim() }) }));
+      return [[42, h('h2', {}, say('Watch together')), NOTE(), sw('togetherTab', say('Show Watch together in the side menu')), text('togetherName', say('Your name'), say('What friends see in a party'), { maxLength: 24 }),
+        sw('togetherShare', say('Everyone may pause and skip'), say('In parties you start. Off: only you can.')), sw('togetherWait', say('Wait for people who are loading or in adverts'), say('In parties you start')), sw('togetherFloat', say('Show messages over the video')),
+        text('togetherGiphy', say('GIPHY key'), say('For searching GIFs. Free from developers.giphy.com. GIPHY then sees your internet address and what you search for.'), { type: 'password' }),
+        text('togetherRelays', say('Relays'), say('Empty uses nos.lol, with two spares. Otherwise addresses that start with wss://, with spaces between them.'))]]; },
+  });
+  // Foyer's screens load again when the language changes. The party goes on.
+  const before = sessionStorage.party && JSON.parse(sessionStorage.party); delete sessionStorage.party;
+  if (before) { const go = () => { if (!settings || !status(ID).services) return setTimeout(go, 200); before.role === 'host' ? start(before.code) : join(before.code); }; go(); }
+})();

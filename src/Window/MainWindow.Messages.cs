@@ -18,7 +18,7 @@ public partial class MainWindow
     {
         type = "settings", settings = _store.Settings, language = Words.Code, languages = Words.All(),
         modules = _modules.ToDictionary(m => m.Id, m => m.Status ?? new { }), offers = string.Join('|', _catalogue.More.Select(m => m.OffersMark)),
-        remoteError = _store.Settings.Remote ? _remote.Error : null,
+        only = _only, remoteError = _store.Settings.Remote ? _remote.Error : null,
         remoteAddresses = _store.Settings.Remote && RemoteServer.Addresses(_store.Settings.RemotePort) is { Count: > 0 } at ? at.Prepend(RemoteServer.ByName(_store.Settings.RemotePort)).Select(Address) : [],
         apiError = _store.Settings.Api ? _api.Error : null,
         services = Services.All.Select(s => ForScreen(s)), dataDir = Store.DataDir,
@@ -82,9 +82,9 @@ public partial class MainWindow
             case "forward": _active?.Core?.GoForward(); break;
             case "reload": _active?.Core?.Reload(); break;
             case "open": await OpenItem(ReadItem(m["item"]), S("service"), (bool?)m["play"] == true, S("episode")); break;
-            case "soon": _ = _catalogue.Seasons(S("key") ?? "", Shown, _store.Settings.Region).ContinueWith(t => t.Exception); break;
+            case "soon": _ = _catalogue.Seasons(S("key") ?? "", Searched, _store.Settings.Region).ContinueWith(t => t.Exception); break;
             case "episodes":
-                try { Post(new { type = "episodes", key = S("key"), seasons = await _catalogue.Seasons(S("key") ?? "", Shown, _store.Settings.Region) }); }
+                try { Post(new { type = "episodes", key = S("key"), seasons = await _catalogue.Seasons(S("key") ?? "", Searched, _store.Settings.Region) }); }
                 catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException) { Post(new { type = "episodes", key = S("key"), error = Say("The episode list could not be reached. Try again in a moment.") }); }
                 break;
             case "favourite":

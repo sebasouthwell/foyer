@@ -89,7 +89,7 @@ function draw() {
   $('#remote').classList.toggle('at-home', tab === 'home' && !searching()); if (!document.querySelector('.sheet:not([hidden]):not([inert])')) skin.follow(real() ? status?.item : staged);
   const p = real(), i = status?.item, on = p && service(p.source);
   for (const m of modules.values()) if (m.kind) $(`[data-tab=${m.kind}]`).hidden = !m.available();
-  mark(); drawAsk(); drawPanels();
+  mark(); drawAsk(); drawPanels(); drawCards(!!p);
   if ($('#live').hidden === !!p) { $('#live').hidden = !p; lastLists = ''; lists(); if (tab === 'home' && !searching()) move(p ? $('#live') : $('#lists'), { opacity: [0, 1], transform: ['translateY(18px)', 'none'] }, 320); }
   const mini = !p || inView && tab === 'home' && !searching();
   if ($('#mini').hidden !== mini) { $('#mini').hidden = mini; if (!mini) move($('#mini'), { opacity: [0, 1], transform: ['translateY(100%)', 'none'] }, 280); }
@@ -334,6 +334,18 @@ $('#subs').addEventListener('click', languageSheet);
 const seen = {}; let panelsDrawn = '';
 const line = t => t === 'Sent a GIF' ? say(t) : t; // what people wrote stays as it is
 const lineOf = l => [!l.quiet && l.who && el('b', {}, l.who), line(l.text)].filter(Boolean);
+let pillKey = '';
+function drawPill() {
+  const p = [...modules.values()].map(m => m.pill?.()).find(Boolean), key = JSON.stringify(p); if (key === pillKey) return; pillKey = key;
+  const b = $('#pill'), was = b.hidden; b.hidden = !p; if (!p) return; b.replaceChildren(el('span', { class: 'faces' }, ...p.people.slice(0, 3).map(n => el('i', {}, [...n][0].toUpperCase()))), el('span', { class: 'says' }, p.text), p.news && el('span', { class: 'live' }) || '');
+  b.classList.toggle('wait', !!p.wait); b.setAttribute('aria-label', p.news ? say`${p.text}. New messages` : p.text); b.onclick = () => [...modules.values()].find(m => m.pill?.()).pressed(); if (was) move(b, { opacity: [0, 1], transform: ['translateY(-8px)', 'none'] }, 260);
+}
+const extras = $('#extras'); let narrowed = '';
+function drawCards(playing) {
+  const now = String(status?.only || ''); if (now !== narrowed) { narrowed = now; if (only && !within(only)) only = ''; browsed.clear(); lastLists = ''; setTimeout(drawTab); }
+  fromModules('told'); drawPill(); const box = extras, under = $('#lists .services'); if (playing) { if ($('#panels').previousElementSibling !== box) $('#panels').before(box); } else if (under && under.nextElementSibling !== box) under.after(box); // drawing the lists again leaves it out
+  const cards = playing || tab === 'home' && !searching() ? fromModules('card') : []; if (cards.length !== box.children.length || cards.some((c, i) => box.children[i] !== c)) box.replaceChildren(...cards);
+}
 function drawPanels() {
   const all = status?.panels || [], now = JSON.stringify([all, seen]); if (now === panelsDrawn) return; panelsDrawn = now;
   $('#panels').replaceChildren(...all.map(p => { const mark = JSON.stringify([p.last, p.count]); seen[p.id] ??= mark;
@@ -382,7 +394,8 @@ const verb = i => ownKind(i.kind) ? ownKind(i.kind).verb(i) : i.position && i.du
 const verbOn = (i, at) => ({ Resume: say`Resume on ${at}`, Play: say`Play on ${at}` })[verb(i)] || say`${verb(i)} on ${at}`;
 function start(i, s, play = true) { toast(play ? say`Starting ${i.title} on the PC` : say`Opening ${i.title} on the PC`); act('open', { key: i.key, service: s, play }); }
 // With a service chosen above the list, a title opens there; otherwise where it was last watched.
-const offers = i => { const o = (i.offers || []).filter(o => service(o.service)), want = (tab !== 'home' || searching()) && only && o.some(x => x.service === only) ? only : i.lastService; return [...o.filter(x => x.service === want), ...o.filter(x => x.service !== want)]; };
+const within = id => !status?.only || status.only.includes(id) || !!service(id)?.module; // fewer than all while people watch together
+const offers = i => { const o = (i.offers || []).filter(o => service(o.service) && within(o.service)), want = (tab !== 'home' || searching()) && only && o.some(x => x.service === only) ? only : i.lastService; return [...o.filter(x => x.service === want), ...o.filter(x => x.service !== want)]; };
 // A title found by browsing does not know how far it was watched; the recent list does.
 const own = i => { const r = mine.recent.find(r => r.key === i.key); return r && !ownKind(i.kind) ? { ...i, position: r.position, duration: r.duration, lastService: r.lastService, resumeUrl: r.resumeUrl } : i; };
 const onNow = i => !!real() && status.item?.key === i.key && !ownKind(i.kind);
@@ -394,7 +407,7 @@ function details(i) { skin.follow(i);
     onNow(i) && el('button', { class: 'play main', onclick: () => { close(); if (searching() || tab !== 'home') go('home'); $('#scroll').scrollTop = 0; } }, say(status.player.playing ? 'Playing on the PC now' : 'Paused on the PC now'), svg(status.player.playing ? 'pause' : 'play')),
     ...o.filter(f => !onNow(i) || f.service !== status.player.source).map((f, n) => el('button', { class: 'play' + (n || onNow(i) ? '' : ' main'), onclick: () => { close(); start(i, f.service); } }, icon(service(f.service)), verbOn(i, f.via ? say`${service(f.service).name} with ${f.via}` : service(f.service).name), svg('play'))),
     !o.length && el('p', {}, i.kind === 'page' ? say('A saved page.') : say('Not on your services in the country the PC appears to be in.')),
-    el('div', { class: 'also' }, saveButton(i), !ownKind(i.kind) && mine.recent.some(r => r.key === i.key) && el('button', { onclick: async () => { close(); try { await call('/v1/forget', { key: i.key }); toast(say`Removed ${i.title} from the list`); await fetchMine(); redraw(); } catch (e) { toast(e.message); } } }, svg('close'), say('Remove from recent'))),
+    el('div', { class: 'also' }, saveButton(i), ...(['film', 'tv'].includes(i.kind) ? fromModules('titleButtons', i) : []), !ownKind(i.kind) && mine.recent.some(r => r.key === i.key) && el('button', { onclick: async () => { close(); try { await call('/v1/forget', { key: i.key }); toast(say`Removed ${i.title} from the list`); await fetchMine(); redraw(); } catch (e) { toast(e.message); } } }, svg('close'), say('Remove from recent'))),
     i.text && el('p', { class: 'text' }, i.text),
     i.kind === 'tv' && /^ts\d+$/.test(i.key) && el('div', { id: 'eps' }, el('p', {}, say('Finding the episodes…'))),
     el('div', { id: 'kin' }),
@@ -506,7 +519,7 @@ async function fetchMine() {
 async function refresh() { if (moving()) return setTimeout(refresh, 400); try { await fetchMine(); if (!searching() && tab !== 'options') drawTab(); } catch { } }
 /* Popular titles: a first screenful at once, then as many as the catalogue gives. */
 // Kept lists belong to one set of services and one country.
-const seenMark = () => services.map(s => s.id) + '|' + mine.region;
+const seenMark = () => services.map(s => s.id) + '|' + mine.region + (status?.only ? '|' + status.only : '');
 const shelfKey = (kind, s) => kind + '|' + (s || '');
 async function popular(kind, s) {
   const key = shelfKey(kind, s), had = browsed.get(key);
@@ -553,6 +566,7 @@ function home() {
   put(!real() && first && stage(first), el('div', { class: 'row services' }, ...services.map(s => el('button', { 'aria-label': say`Open ${s.name} on the PC`, onclick: () => act('open', { service: s.id }) }, icon(s)))),
     inOrder([[10, row(say('Pick up where you left off'), mine.recent.filter(i => now(i) && (real() || i !== first)))], [20, row(say('Saved'), mine.saved)], [60, more(say('Popular films'), 'film', f)], [61, more(say('Popular TV shows'), 'tv', t)],
       ...fromModules('home', i => now(i) && (real() || i !== first))]));
+  drawCards(!!real());
 }
 function ownPage(m) {
   const key = tab + JSON.stringify(mine.of[m.id], (k, v) => k === 'position' || k === 'duration' ? Math.round(v / 60) : v); // not for every second
@@ -562,10 +576,10 @@ function ownPage(m) {
 /* the row of choices above a list */
 function chips() {
   const find = searching(), box = $('#chips'), show = find || tab === 'film' || tab === 'tv'; box.hidden = !show; if (!show) return;
-  const key = JSON.stringify([find, find && sort, only, services.map(s => s.id)]); if (box.dataset.key === key) return; box.dataset.key = key;
+  const key = JSON.stringify([find, find && sort, only, services.map(s => s.id), status?.only]); if (box.dataset.key === key) return; box.dataset.key = key;
   const at = box.scrollLeft, chip = (on, act, name, ...k) => el('button', { 'aria-pressed': String(on), 'aria-label': name, onclick: () => { act(); lastLists = ''; $('#scroll').scrollTop = 0; find ? search(true) : drawTab(); chips(); } }, ...k);
   box.replaceChildren(...(find ? [['all', say('All')], ['film', say('Films')], ['tv', say('TV')], ...[...modules.values()].filter(m => m.kind && m.available()).map(m => [m.kind, m.label])].map(([k, t]) => chip(sort === k, () => { sort = k; if (ownKind(k)) only = ''; }, null, t)) : []),
-    ...(find && ownKind(sort) ? [] : [!find && chip(!only, () => only = '', null, say('All services')), ...services.filter(s => !s.module).map(s => chip(only === s.id, () => only = only === s.id ? '' : s.id, say`Only ${s.name}`, icon(s)))].filter(Boolean)));
+    ...(find && ownKind(sort) ? [] : [!find && chip(!only, () => only = '', null, say('All services')), ...services.filter(s => !s.module && within(s.id)).map(s => chip(only === s.id, () => only = only === s.id ? '' : s.id, say`Only ${s.name}`, icon(s)))].filter(Boolean)));
   box.scrollLeft = at;
 }
 function go(to) {
@@ -614,7 +628,7 @@ async function drawOptions() {
 /* search */
 function results(r, q) {
   const { groups, rest } = r.group ? bySeries(r.items) : { groups: [], rest: r.items }, name = service(only)?.name;
-  const look = ownKind(sort) ? [] : services.filter(s => s.search);
+  const look = ownKind(sort) ? [] : services.filter(s => s.search && within(s.id));
   put(groups.map(g => row(g.name, g.items.map(own))), row(groups.length ? say('Other titles') : '', rest.map(own), true),
     !r.items.length && note(ownKind(sort) ? ownKind(sort).none(q) : name ? say`Nothing called “${q}” is on ${name}.` : say`Nothing called “${q}” is on your services.`),
     look.length > 0 && el('div', { class: 'look' }, el('h3', {}, say('Look on a service, on the PC')), el('div', {}, ...look.map(s => el('button', { 'aria-label': say`Search ${s.name} on the PC`, onclick: () => { toast(say`Searching ${s.name} on the PC`); act('open', { service: s.id, q }); } }, icon(s))))));

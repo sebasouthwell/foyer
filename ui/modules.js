@@ -13,6 +13,13 @@
      start(change)     lines under the services at the first start, for something people should be asked about
      ask(change)       [{ title, text, yes: [label, done], no: [label, done] }] for a question to someone who has been past the first
                        start: asked once Foyer opens, and again the next time until it is answered
+     panel             { icon, label(), on(), live(), draw(box, open) } for a panel of its own beside the page, with a button in the side menu:
+                       on() is whether to offer it, live() whether the button should have a dot, and draw is called whenever something
+                       may have changed. Its C# has to say OwnPanel (PC only)
+     pill()            { text, people: [names], news, wait } for a live status in the bar at the top, or null; pressed() when it is pressed
+     titleButtons(i)   buttons to put beside Save for a film or show
+     card()            for the phone: something to show under what plays, and on the home screen
+     told()            for the phone: called after each look at the PC
      fetch(), options(sw)               for the phone: get its data, and lines for the Options tab; sw(setting, name, note)
                        makes a switch
    Every script can use what app.js or remote.js defines, such as h, icon, shelf and toast. */
