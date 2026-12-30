@@ -58,6 +58,10 @@ public class Service
     /// <summary>Whether the two are the same service, or want the same site.</summary>
     public bool Clashes(Service o) => Id == o.Id || Hosts.Concat(CookieDomains).Any(h => o.Hosts.Concat(o.CookieDomains).Any(x => Services.HostIs(h, x) || Services.HostIs(x, h)));
 
+    /// <summary>Whether an address is on a site that is not this service's, such as an advertiser's.</summary>
+    public bool LeadsAway(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var to) && to.Scheme is "http" or "https"
+        && !Hosts.Concat(CookieDomains).Any(h => Services.HostIs(to.Host, h));
+
     public static List<Service> FromFolders()
     {
         var all = new List<Service>();

@@ -44,15 +44,10 @@ public partial class MainWindow
         try
         {
             if (ByKey(key) is not { Imdb: { } imdb }) return new { groups = Array.Empty<object>() };
-            var groups = await _series.Together(imdb); var seen = new HashSet<string>(); var all = new List<object>();
+            var groups = await _series.Together(imdb); var found = new List<(string, List<Item>)>();
             foreach (var g in groups)
-            {
-                var items = await _catalogue.Known([.. g.Members.Select(m => (m.Imdb, m.Title))], Shown, _store.Settings.Region);
-                // A trilogy inside a franchise is there already.
-                items = [.. items.Where(i => seen.Add(i.Key) || i.Key == key).OrderBy(i => i.Year ?? 9999)];
-                if (items.Any(i => i.Key != key)) all.Add(new { name = g.Name, items });
-            }
-            return new { groups = all };
+                found.Add((g.Name, await _catalogue.Known([.. g.Members.Select(m => (m.Imdb, m.Title))], Shown, _store.Settings.Region)));
+            return new { groups = SeriesFinder.Arrange(found, key).Select(g => new { name = g.Name, items = g.Items }) };
         }
         catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { Store.Log("together: " + e.Message); return new { groups = Array.Empty<object>(), failed = true }; }
     }

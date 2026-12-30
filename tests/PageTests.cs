@@ -37,7 +37,7 @@ public sealed class PageTests : IClassFixture<PageTests.Edge>
     {
         var html = File.ReadAllText(Path.Combine(Folder, file));
         var want = JsonNode.Parse(Regex.Match(html, "<script type=\"application/json\" id=\"expect\">(.*?)</script>", RegexOptions.Singleline).Groups[1].Value)!.AsObject();
-        var known = new[] { "url", "start", "skip", "auto", "title", "subtitles", "audio", "ask", "episode", "note", "length", "position", "rows", "fills", "advert" };
+        var known = new[] { "url", "start", "skip", "auto", "title", "subtitles", "audio", "ask", "episode", "note", "length", "position", "rows", "fills", "advert", "break" };
         Assert.Empty(want.Select(w => w.Key).Except(known));
         await using var context = await _edge.Browser.NewContextAsync(new() { ViewportSize = new() { Width = 1280, Height = 800 }, ServiceWorkers = ServiceWorkerPolicy.Block });
         var page = await context.NewPageAsync(); var url = (string)want["url"]!;
@@ -61,6 +61,8 @@ public sealed class PageTests : IClassFixture<PageTests.Edge>
         if (want.ContainsKey("position")) Is("position", await Js("Math.round(f.status().position)"));
         if (want.ContainsKey("fills")) { await Js("f.full()"); Is("fills", await Js("f.fill()")); }
         if (want.ContainsKey("advert")) Is("advert", await Js("f.status().advert"));
+        // What plays there gives way to a video of 30 seconds.
+        if (want.ContainsKey("break")) Is("break", await Js("(document.querySelector('video').dataset.length = 30, f.status().advert)"));
         if (want.ContainsKey("note")) Is("note", await Js("f.status()?.note"));
         if (want.ContainsKey("skip")) { await Js("f.command('skip')"); var hit = await Pressed(); Is("skip", hit == "" ? null : hit); }
         if (want.ContainsKey("ask")) Is("ask", await Js("(({ kind, choices, digits, wrong }) => kind === 'pin' ? { kind, digits, wrong } : { kind, choices })(f.asks() || {})"));

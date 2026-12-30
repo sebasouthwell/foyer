@@ -11,6 +11,8 @@
                        search 80, watching 90, speed 100, remote 110, local control 120
      serviceNote(s), serviceButton(s)   extras on a service's line in Settings
      start(change)     lines under the services at the first start, for something people should be asked about
+     ask(change)       [{ title, text, yes: [label, done], no: [label, done] }] for a question to someone who has been past the first
+                       start: asked once Foyer opens, and again the next time until it is answered
      fetch(), options(sw)               for the phone: get its data, and lines for the Options tab; sw(setting, name, note)
                        makes a switch
    Every script can use what app.js or remote.js defines, such as h, icon, shelf and toast. */

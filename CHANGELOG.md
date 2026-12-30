@@ -2,6 +2,13 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.0.9
+
+- **Changed**: if you have had Foyer since 1.0.5 or earlier, it asks when it first opens whether it may go on reading the lists on your services’ own pages. It reads nothing until you answer, and Settings has a switch for it.
+- **Fixed**: a short clip is no longer called an advert. Foyer now says “In adverts” only when the page says so, or when a longer programme or another advert played there.
+- **Fixed**: Play from Foyer or the phone also finds the button on pages in French, German, Spanish, Italian, Portuguese and Dutch.
+- **Fixed**: the French for one other title in a series.
+
 ## 1.0.8
 
 - Pressing an advert, on ITVX for example, no longer replaces what you are watching with the advertiser’s page. That page waits in a browser tab instead.

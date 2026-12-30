@@ -64,8 +64,7 @@ public partial class MainWindow
         c.NavigationStarting += (_, e) =>
         {
             // An advert may also lead away from the page that plays, by way of an address of the service's own.
-            if (Watched(v) && Uri.TryCreate(e.Uri, UriKind.Absolute, out var to) && to.Scheme is "http" or "https"
-                && !v.Service!.Hosts.Concat(v.Service.CookieDomains).Any(h => Services.HostIs(to.Host, h)))
+            if (Watched(v) && v.Service!.LeadsAway(e.Uri))
             { e.Cancel = true; v.Loading = false; Aside(e.Uri); StateSoon(); return; }
             v.Loading = true; StateSoon();
         };
@@ -130,7 +129,7 @@ public partial class MainWindow
     { _store.Settings.SkipAds, _store.Settings.SkipIntros, _store.Settings.NextEpisode }, Store.Json);
 
     /// <summary>Whether this is a service on screen, still at the address where it was playing something aloud.</summary>
-    bool Watched(View v) => v.Service is { Module: null } && v == _active && v.Watching != null && v.Watching == v.Core?.Source;
+    bool Watched(View v) => v == _active && View.Keeps(v.Service, v.Watching, v.Core?.Source);
     View? _aside; // the tab for pages opened from something that plays; one is enough
     async void Aside(string url)
     {

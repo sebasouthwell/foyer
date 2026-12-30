@@ -13,7 +13,8 @@ public class ListsModule : Module
     bool _busy, _started;
 
     public override string[] PhoneSwitches => ["lists"];
-    bool On => Host.Settings.IsOn("lists");
+    // Up to version 1.0.5 this was on without asking. Whoever has it from then is asked when Foyer opens (ask in ui/pc.js), and nothing is read until they answer.
+    bool On => Host.Settings.IsOn("lists") && Host.Settings.IsOn("listsAsked");
     string Region => Host.Settings.Region;
 
     public override async void Settled()
@@ -28,10 +29,10 @@ public class ListsModule : Module
     public override void Watched(Service s) => _due.Add(s.Id); // updated at the next look, once nothing is playing
     public override void SignedOut(Service s) { _lists.Remove(s.Id); Push(); }
     public override void CountryChanged() { Push(); if (_started) _ = Refresh(); }
-    public override Task Message(string act, JsonObject m) => act == "read" ? Refresh(true) : Task.CompletedTask;
+    public override Task Message(string act, JsonObject m) => act == "read" && Host.Settings.IsOn("listsAsked") ? Refresh(true) : Task.CompletedTask;
     public override Task SettingsChanged(IReadOnlySet<string> asked)
     {
-        if (asked.Contains("lists")) { if (On) _ = Refresh(true); else _lists.Clear(); }
+        if (asked.Contains("lists")) { if (!Host.Settings.IsOn("listsAsked")) { Host.Settings.Put("listsAsked", true); Host.SettingsSaved(); } if (On) _ = Refresh(true); else _lists.Clear(); }
         Push(); // which services are shown may have changed
         return Task.CompletedTask;
     }

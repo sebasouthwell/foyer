@@ -416,7 +416,7 @@ function drawNear(i) {
     // The three that come next, or the last three.
     const three = [...g.items.slice(at + 1), ...rest.slice(-3)].filter((x, n, l) => x.poster && l.indexOf(x) === n).slice(0, 3);
     others.querySelector('.fan').replaceChildren(...three.map(x => el('img', { src: x.poster, alt: '' })));
-    others.querySelector('strong').textContent = g.name; others.querySelector('small').textContent = many(rest.length, '{0} more to watch', '{0} more to watch');
+    others.querySelector('strong').textContent = g.name; others.querySelector('small').textContent = many(rest.length, '{0} more title', '{0} more titles');
     others.onclick = () => family(groups, key);
     others.hidden = $('#near').hidden = false; move(others, { opacity: [0, 1], transform: ['translateY(10px)', 'none'] }, 300);
   });

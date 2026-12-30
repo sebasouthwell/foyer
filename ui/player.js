@@ -57,17 +57,20 @@
   };
   // What the player says about a break, such as "Programme starts in 0:45" or "Ad 2 of 4", for showing on the phone.
   const SAYS = /\b(starts?|begins?|resumes?|continues?|returns?|back|ends?) in\b|^(ad|advert|advertisement)\b.{0,12}\d/i;
-  function countdown(v) {
+  const countdown = v => over(v, SAYS, /\d/);
+  // What an advert is called, on its own or before a little more, such as "Ad · 0:20".
+  const NAMED = /^\W*(ad|ads|advert|adverts|advertisement|publicité|annonce|werbung|anzeige|anuncio|publicidad|pubblicità|anúncio|publicidade|reclame|advertentie)(?![\p{L}]).{0,20}$/iu;
+  function over(v, words, also) {
     const box = v.getBoundingClientRect();
     for (const r of roots()) {
       const w = document.createTreeWalker(r, NodeFilter.SHOW_TEXT);
       for (let n; (n = w.nextNode());) {
-        if (n.data.length > 90 || !SAYS.test(n.data)) continue;
+        if (n.data.length > 90 || !words.test(n.data.trim())) continue;
         // The number is often in an element of its own beside the words.
         for (let e = n.parentElement, up = 0; e && up < 3; e = e.parentElement, up++) {
           const t = (e.innerText || '').replace(/\s+/g, ' ').trim();
           if (t.length > 80 || /^(script|style)$/i.test(e.tagName)) break;
-          if (!/\d/.test(t)) continue;
+          if (also && !also.test(t)) continue;
           const b = e.getBoundingClientRect(), x = b.x + b.width / 2, y = b.y + b.height / 2;
           if (x >= box.left && x <= box.right && y >= box.top - 40 && y <= box.bottom + 40 && visible(e)) return t;
           break;
@@ -75,6 +78,18 @@
       }
     }
     return null;
+  }
+  /* A short video is an advert only when something says so: words over it, a button to skip it, a longer programme that
+     played on this page, or another short one before it. By itself it may as well be a clip. */
+  let here = {};
+  function advert(v, longer) {
+    if (here.page !== location.pathname) here = { page: location.pathname };
+    if (longer || v.duration > 90) { here.long = true; return false; }
+    if (v.muted || !(v.duration > 0) || !onTitle()) return false;
+    here.first ??= { src: v.currentSrc, length: v.duration };
+    if (here.first.src !== v.currentSrc || Math.abs(here.first.length - v.duration) > 1.5) here.more = true;
+    const clips = /\b(clips?|trailers?|teasers?)\b/i.test(location.pathname + ' ' + document.title);
+    return !!(here.long || here.more && !clips || findSkip(['ad']) || over(v, NAMED));
   }
   // A known button can also say something else (Prime reuses one class), so its text decides when it matches.
   function findSkip(kinds) {
@@ -255,7 +270,7 @@
         playing: !v.paused && !v.ended, position: n && says('getCurrentTime') || v.currentTime,
         duration: n && says('getDuration') || (isFinite(v.duration) ? v.duration : null),
         volume: v.volume, muted: v.muted, rate: v.playbackRate, canSkip: !!findSkip(['ad', 'intro']), skipped, note: countdown(v),
-        advert: !v.muted && v.duration > 0 && v.duration <= 90 && !(n && says('getDuration') > 90) && onTitle(), // nothing else there is that short
+        advert: advert(v, n && says('getDuration') > 90),
       };
     },
     // Used when the view is put behind another screen.
@@ -310,11 +325,23 @@
       // Nor a button that leads to such a page, whatever it says.
       const SELLS = /(premium|subscri(be|ption)s?|upgrade|checkout|plans|offers)\/?$/i, sells = el => { const h = el.closest('a')?.href; try { return !!h && SELLS.test(new URL(h).pathname); } catch { return false; } };
       const YES = /^(play|resume|continue|continue watching|watch now|watch again|start watching|begin watching|watch|watch with prime)\b/i;
+      // The same in other languages. These have to be all that the button says, apart from an episode and "now": "Ver" plays, "Ver detalles" does not.
+      const EP = '(?:[a-z.]{1,10} ?\\d+[\\s:,.-]*){1,2}', NOW = '(?:maintenant|jetzt|ahora|ora|adesso|agora|nu)';
+      const ELSEWHERE = new RegExp(`^(?:${EP})?(?:${NOW} )?(?:` + [
+        'lire|lecture|regarder|reprendre(?: la lecture)?|continuer(?: la lecture| a regarder)?|commencer(?: a regarder)?', // French
+        'abspielen|wiedergeben|ansehen|anschauen|fortsetzen|weiterschauen|weiter ansehen', // German
+        'reproducir|ver|reanudar|continuar(?: viendo)?|seguir viendo|empezar a ver', // Spanish
+        'riproduci|guarda|riprendi|continua(?: a guardare)?|inizia a guardare', // Italian
+        'reproduzir|assistir|retomar|continuar (?:assistindo|a ver)|comecar a (?:assistir|ver)', // Portuguese
+        'afspelen|bekijken|kijken|hervatten|verder kijken|verderkijken', // Dutch
+      ].join('|') + `)(?: ${NOW})?(?:[\\s:,.-]+${EP})?$`);
+      const NOT_THERE = /bande[- ]annonce|abonn|louer|location|acheter|essai|sans pub|connexion|kaufen|leihen|mieten|probe|werbefrei|anmelden|comprar|alquil|suscri|prueba|sin anuncios|iniciar sesion|acquist|noleggi|abbon|prova|senza pubblicita|accedi|alug|assin(e|ar|atura)|sem anuncios|entrar|huren|kopen|zonder reclame|inloggen/;
+      const bare = s => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim();
       const OWN = either(RULES.play);
       for (const strict of [true, false]) for (const root of roots()) for (const el of root.querySelectorAll(strict ? OWN : 'a,button,[role="button"]')) {
         const t = label(el) || (el.getAttribute('aria-label') || '');
         const all = t + ' ' + (el.getAttribute('aria-label') || '');
-        if (t.length > 60 || NO.test(all) || !(YES.test(t) || strict && !t) || sells(el) || !visible(el)) continue;
+        if (t.length > 60 || NO.test(all) || NOT_THERE.test(bare(all)) || !(YES.test(t) || ELSEWHERE.test(bare(t)) || strict && !t) || sells(el) || !visible(el)) continue;
         if (follow && el.href && new URL(el.href).origin === location.origin) location.href = el.href; else el.click();
         return 'pressed';
       }

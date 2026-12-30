@@ -25,21 +25,23 @@ let tour = null; // { stops, at, timer }
 async function firstVisit() {
   for (let i = 0; i < 60 && !settings; i++) await new Promise(r => setTimeout(r, 100));
   const again = sessionStorage.tour; delete sessionStorage.tour; // the language was changed in a tour that was asked for
-  if (!settings || settings.welcomed && !again) return;
+  if (!settings) return;
+  if (settings.welcomed && !again) { const q = fromModules('ask', c => send('settings', { change: c }))[0]; if (q && state.active === 'home') startTour(q); return; }
   // Some artwork behind it is nicer, but not worth a long wait.
   for (let i = 0; i < 25 && !document.querySelector('#shelves .poster'); i++) await new Promise(r => setTimeout(r, 100));
   if (state.active === 'home') startTour();
 }
-function startTour() {
+/* With a question, only that is asked, in the same place. */
+function startTour(question) {
   if (tour) return;
   const seen = s => [...document.querySelectorAll(s)].some(e => e.getClientRects().length);
-  tour = { stops: null, at: -1, seen };
+  tour = { stops: question ? [[0, null, question.title, question.text, () => []]] : null, at: -1, seen, question };
   document.body.append(h('div', { id: 'tour', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tourTitle' }, h('div', { class: 'spot hello' }), h('div', { class: 'say hello' })));
   for (const s of ['#main', '#rail', '#phone', '#skins', '#search', '#nav']) $(s).inert = true;
   document.activeElement?.blur(); document.addEventListener('keydown', tourPress, true);
   // Rows and pictures still arriving move things about, so the light keeps to its place.
   tour.timer = setInterval(() => ['home'].includes(state.active) ? tourPlace() : tour.at >= 0 && endTour(), 200);
-  tourStep(-1);
+  tourStep(question ? 0 : -1);
 }
 function endTour(then) {
   if (!tour) return;
@@ -61,10 +63,11 @@ function tourStep(to) {
     h('p', {}, hello ? say('Everything you watch, in one place. Shall we turn the lights on and look around?') : stop[3]),
     hello && meta.languages.length > 1 && h('div', { class: 'tongues', role: 'group', 'aria-label': say('Language') }, meta.languages.map(l => h('button', { lang: l.code, 'aria-pressed': String(l.code === words.code), onclick: () => send('settings', { change: { language: l.code } }) }, l.name))),
     look && h('div', { class: 'choose' }, stop[4]()),
+    tour.question ? h('div', { class: 'go' }, ...['yes', 'no'].map(a => h('button', { class: a === 'yes' ? 'btn main' : 'btn', onclick: () => { const [, done] = tour.question[a]; endTour(done); } }, tour.question[a][0]))) :
     h('div', { class: 'go' }, next, last && h('button', { class: 'btn', onclick: () => endTour(() => openSettings('services')) }, say('Sign in to my services')),
       !hello && !last && h('button', { class: 'btn', onclick: () => tourStep(tour.at - 1) }, say('Back')), !last && h('button', { class: 'link', onclick: () => endTour() }, say('Skip'))),
-    !hello && h('small', {}, say`${tour.at + 1} of ${tour.stops.length}`)].filter(Boolean));
-  box.classList.remove('in'); tourPlace(); void box.offsetWidth; box.classList.add('in'); next.focus({ preventScroll: true });
+    !hello && !tour.question && h('small', {}, say`${tour.at + 1} of ${tour.stops.length}`)].filter(Boolean));
+  box.classList.remove('in'); tourPlace(); void box.offsetWidth; box.classList.add('in'); (tour.question ? box.querySelector('.go .btn') : next).focus({ preventScroll: true });
 }
 /* Something was chosen: the cards say so, and the one that was pressed keeps the focus. */
 function tourLook() {

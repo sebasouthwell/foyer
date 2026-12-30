@@ -76,17 +76,30 @@ public class SeriesFinder
             $"?i wdt:P345 \"{imdb}\". ?i wdt:P179|wdt:P8345 ?g. ?m wdt:P179|wdt:P8345 ?g. ?m wdt:P345 ?x. ?m wikibase:sitelinks ?s. OPTIONAL{{?m wdt:P577|wdt:P580 ?z.}} FILTER(STRSTARTS(?x,\"tt\"))}}" +
             " GROUP BY ?g ?m ORDER BY DESC(?n) LIMIT 150} SERVICE wikibase:label{bd:serviceParam wikibase:language \"en,mul\".}}";
         using var doc = JsonDocument.Parse(await Http.GetStringAsync("https://query.wikidata.org/sparql?format=json&query=" + Uri.EscapeDataString(sparql)));
-        string? Of(JsonElement b, string k) => b.TryGetProperty(k, out var v) ? v.GetProperty("value").GetString() : null;
-        var groups = doc.RootElement.GetProperty("results").GetProperty("bindings").EnumerateArray()
+        var groups = Groups(doc.RootElement, imdb);
+        if (_groups.Count > 200) _groups.Clear();
+        _groups[imdb] = (DateTime.UtcNow, groups);
+        return groups;
+    }
+
+    /// <summary>The groups in Wikidata's answer, the largest first. The title itself is always kept, however little is written about it.</summary>
+    internal static List<Group> Groups(JsonElement answer, string imdb)
+    {
+        static string? Of(JsonElement b, string k) => b.TryGetProperty(k, out var v) ? v.GetProperty("value").GetString() : null;
+        return answer.GetProperty("results").GetProperty("bindings").EnumerateArray()
             .Select(b => (Name: Clean(Of(b, "gLabel") ?? ""), Known: int.TryParse(Of(b, "n"), out var n) ? n : 0, It: new Member(Of(b, "imdb")!, Of(b, "mLabel") ?? "", int.TryParse(Of(b, "y"), out var y) ? y : null)))
-            // The title itself always stays, however little is written about it.
             .Where(b => b.Name != null && !Regex.IsMatch(b.It.Title, @"^(Q\d+)?$"))
             .GroupBy(b => b.Name!, StringComparer.OrdinalIgnoreCase)
             .Select(g => new Group(g.Key, [.. g.OrderByDescending(b => b.It.Imdb == imdb).ThenByDescending(b => b.Known).Select(b => b.It).DistinctBy(m => m.Imdb).Take(48)]))
             .OrderByDescending(g => g.Members.Count).Take(3).ToList();
-        if (_groups.Count > 200) _groups.Clear();
-        _groups[imdb] = (DateTime.UtcNow, groups);
-        return groups;
+    }
+
+    /// <summary>Puts each group in the order its titles came out, and leaves out a trilogy that is inside a franchise already.</summary>
+    internal static List<(string Name, List<Item> Items)> Arrange(IEnumerable<(string Name, List<Item> Items)> groups, string key)
+    {
+        var seen = new HashSet<string>();
+        return [.. groups.Select(g => (g.Name, Items: g.Items.Where(i => seen.Add(i.Key) || i.Key == key).OrderBy(i => i.Year ?? 9999).ToList()))
+            .Where(g => g.Items.Any(i => i.Key != key))];
     }
 
     /// <summary>Drops studio line-ups and unnamed entries, and tidies "Spider-Man in film" to "Spider-Man".</summary>

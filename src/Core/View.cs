@@ -12,7 +12,9 @@ public class View
     public WebView2 Ctl = new() { DefaultBackgroundColor = System.Drawing.Color.FromArgb(12, 34, 38) };
     public readonly List<CoreWebView2Frame> Frames = [];
     public bool Loading;
-    public string? Watching; // the address at which something was last playing aloud
+    public string? Watching;
+    /// <summary>Whether a page is to stay where it is because something on it has started playing. Moving on to another page of the service ends that.</summary>
+    internal static bool Keeps(Service? s, string? watching, string? now) => s is { Module: null } && watching != null && watching == now; // the address at which something was last playing aloud
     public bool Held; // silenced because something else is on screen
     public bool Refused;    // a panel whose page Edge would not open, hidden until it does
     public Item? Opened;

@@ -4,6 +4,8 @@
 | File | Checks |
 |---|---|
 | `TitleTests.cs` | Which film or show a name on a page means, and that a doubtful one matches nothing |
+| `TogetherTests.cs` | The other titles in a series or franchise: which are kept, and in what order |
+| `WatchedTests.cs` | Which addresses may not replace a page that is playing something |
 | `PairingTests.cs` | The phone remote: codes, wrong codes, refusals, and that nothing answers before pairing |
 | `ImportTests.cs` | Apps added from GitHub or a file: how they may be packed, and what is refused |
 | `WordTests.cs` | That every text is in `languages/en.json`, French is complete, and `{0}` is where it should be. `tools/words.ps1` brings the files up to date |
@@ -26,6 +28,7 @@ To add one, open the real page in Edge's developer tools and copy the elements t
 | `auto` | What Foyer presses by itself with all skipping switched on |
 | `title` | What the page is about |
 | `length`, `position`, `note` | What the player says |
+| `advert`, `break` | Whether what plays counts as an advert, and whether a video of 30 seconds that comes after it does |
 | `subtitles`, `audio` | What there is to choose. The last one is then chosen |
 | `episode` | `season` and `title` to look for, and what it should `press` in the end |
 | `ask` | The question about a profile or PIN |
