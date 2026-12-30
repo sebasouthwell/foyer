@@ -127,6 +127,8 @@ public partial class MainWindow
             case "settings": await ChangeSettings(m["change"]!.AsObject()); break;
             case "stop": await Stop(); break;
             case "full": await GoFull(!_isFull); break;
+            case "news": ShowNews((string?)m["title"] ?? "", (string?)m["text"] ?? "", (string?)m["tab"] ?? "about", (double)m["right"]!, (double)m["top"]!); break;
+            case "newsAway": HideNews(); break;
             case "updateLook": await LookForUpdate(true); break;
             case "update": await Update(); break;
             case "updatePage": OpenReleases(); break;

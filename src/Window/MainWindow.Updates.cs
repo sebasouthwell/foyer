@@ -10,8 +10,19 @@ public partial class MainWindow
     void PushAbout() => Post(new
     {
         type = "about", version = Updates.Version, own = Updates.Own, installed = Updates.Installed, repository = Updates.Repository, state = _updating, percent = _updatePercent, error = _updateError,
-        looked = _store.Settings.LookedForUpdate, found = _found == null ? null : new { _found.Version, _found.Notes, _found.Page, ready = _found.Setup != "" },
+        looked = _store.Settings.LookedForUpdate, found = _found == null ? null : new { _found.Version, _found.Notes, _found.Page, _found.Released, ready = _found.Setup != "" },
     });
+
+    NewsPopup? _news;
+    /// <summary>The bell was pressed: shows what it is about, or puts that away again. Pressing the message itself leads to where it is dealt with.</summary>
+    void ShowNews(string title, string text, string tab, double right, double top)
+    {
+        if (_news is { IsOpen: true }) { _news.IsOpen = false; return; }
+        _news = new(ShellHost, right, top, title, text, () => Post(new { type = "news", tab }));
+        _news.IsOpen = true;
+    }
+    // A pop-up is a window of its own, so it has to be told when Foyer is moved, left or used elsewhere.
+    void HideNews() { if (_news != null) _news.IsOpen = false; }
 
     async Task WatchForUpdates()
     {

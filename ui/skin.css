@@ -65,3 +65,7 @@
 .words { font-size: 19px; } .art .words { font-size: 16px; } [data-old] .words { overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) { :root, .letters, .glitching *, .sigil, [data-held] * { transition: none !important; animation: none !important; } }
+
+/* ---- changing skins (see change in skin.js) ---- */
+:root.changing { transition: none; } ::view-transition { pointer-events: none; background: #000; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }

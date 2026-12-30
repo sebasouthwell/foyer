@@ -3,11 +3,22 @@
 let about = null;
 const newer = () => about?.found && !about.own ? about.found : null;
 const extraNews = () => (meta.importNews || []).length > 0; // something added from GitHub has a newer version
-/* The bell beside the window's buttons: only there when something has a newer version. It leads to where that is updated. */
+/* The bell beside the window's buttons: only there when something has a newer version. Pressing it says what,
+   and pressing that leads to where it is updated. */
+function since(date) {
+  const day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()), d = new Date(date), ago = Math.round((day(new Date()) - day(d)) / 864e5);
+  return ago <= 0 ? 'today' : ago === 1 ? 'yesterday' : ago < 7 ? `${ago} days ago` : 'on ' + d.toLocaleDateString([], { day: 'numeric', month: 'long' });
+}
 function drawBell() {
-  const b = $('#bell'), f = newer(), extra = extraNews(), says = f ? `Foyer ${f.version} is out. See what is new` : 'Something you added has a newer version';
+  const b = $('#bell'), f = newer(), extra = extraNews(), says = f ? `Foyer ${f.version} is out` : 'Something you added has a newer version';
   b.hidden = !f && !extra; if (b.hidden) return;
-  b.title = says; b.setAttribute('aria-label', says); b.onclick = () => openSettings(f ? 'about' : 'added');
+  b.title = says; b.setAttribute('aria-label', says); 
+  b.onclick = e => {
+    const tab = f ? 'about' : 'added';
+    if (e.detail === 0) return openSettings(tab); // from the keyboard or a controller, which could not reach the message
+    const at = b.getBoundingClientRect(), title = f ? `Foyer ${f.version} was released ${f.released ? since(f.released) : 'recently'}` : 'Something you added has a newer version';
+    send('news', { title, text: f ? 'See what is new and update' : 'See which, and update it', tab, right: at.right, top: at.bottom + 4 });
+  };
 }
 function aboutLines(toggle) {
   if (!about) return [];
@@ -31,3 +42,5 @@ function notes(text) {
   const plain = t => t.replace(/\*\*(.+?)\*\*/g, '$1').replace(/`(.+?)`/g, '$1').replace(/\[(.+?)\]\(.+?\)/g, '$1');
   return text.split(/\r?\n/).filter(l => l.trim()).map(l => /^\s*[-*] /.test(l) ? h('li', {}, plain(l.replace(/^\s*[-*] /, ''))) : /^#+ /.test(l) ? h('h3', {}, plain(l.replace(/^#+ /, ''))) : h('p', {}, plain(l)));
 }
+// Anywhere else in Foyer puts the bell's message away.
+document.addEventListener('pointerdown', e => { if (!e.target.closest?.('#bell')) send('newsAway'); }, true);

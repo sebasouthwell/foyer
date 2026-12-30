@@ -2,6 +2,12 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.0.3
+- **Added**: changing skins has a transition, on the PC and the phone: the new one spreads from where you pressed.
+- **Changed**: the bell shows a message saying what is new and when it was released, over whatever is on screen. Click the message to go to the update.
+- **Fixed**: Disney+ had no timeline, so nothing could be moved to a place in it, and its position, history and episode were wrong or missing.
+- **Fixed**: the phone lost its controls when something whose length is not known was paused.
+
 ## 1.0.2
 - **Added**: when a service asks who is watching or for a profile’s PIN, the phone can answer. The PIN is typed into the page and kept nowhere.
 - **Fixed**: an episode chosen in Foyer or on the phone did not start if the service lists its episodes below the edge of the window.

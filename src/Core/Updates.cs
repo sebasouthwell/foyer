@@ -12,7 +12,7 @@ namespace Foyer;
 /// </summary>
 public static class Updates
 {
-    public sealed record Found(string Version, string Notes, string Page, string Setup, long Size, string Sha256);
+    public sealed record Found(string Version, string Notes, string Page, string Setup, long Size, string Sha256, DateTime? Released);
 
     static string? About(string key) => typeof(Updates).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == key)?.Value;
     public static readonly string Version = typeof(Updates).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
@@ -48,15 +48,16 @@ public static class Updates
         var version = tag.Groups[1].Value;
         if (System.Version.Parse(version) <= System.Version.Parse(Version)) return null;
         var page = $"https://github.com/{Repository}/releases/tag/v{version}"; var notes = S(j, "body"); if (notes.Length > 6000) notes = notes[..6000] + "…";
+        DateTime? released = j.TryGetProperty("published_at", out var on) && on.ValueKind == JsonValueKind.String && on.TryGetDateTime(out var date) ? date : null;
         foreach (var a in j.GetProperty("assets").EnumerateArray())
         {
             // Only the installer of this very release, from this very repository, with a fingerprint to check it by.
             if (S(a, "name") != $"Foyer-Setup-{version}.exe") continue;
             var url = S(a, "browser_download_url"); var size = a.GetProperty("size").GetInt64(); var sha = S(a, "digest");
             if (!url.StartsWith($"{Test ?? "https://github.com"}/{Repository}/releases/download/v{version}/", StringComparison.OrdinalIgnoreCase) || size is < 1 or > 500_000_000 || !Regex.IsMatch(sha, "^sha256:[0-9a-f]{64}$")) break;
-            return new(version, notes, page, url, size, sha[7..]);
+            return new(version, notes, page, url, size, sha[7..], released);
         }
-        return new(version, notes, page, "", 0, ""); // still worth telling, though it cannot be installed from here
+        return new(version, notes, page, "", 0, "", released); // still worth telling, though it cannot be installed from here
     }
 
     /// <summary>Fetches the installer and checks it. Returns where it is.</summary>

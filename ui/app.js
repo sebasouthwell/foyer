@@ -544,12 +544,15 @@ window.chrome.webview.addEventListener('message', ({ data: m }) => {
     if (was !== m.active) { if (m.active === 'settings') settingsOpened(); drawSettings(true); if (['home', 'search'].includes(m.active)) { drawFilters(); if (m.active === 'home') loadPopular(); drawShelves(); } }
   } else if (m.type === 'settings') {
     const sig = s => [s.region, s.hidden, meta.offers].join('|'), before = settings && sig(settings);
-    settings = m.settings; services = m.services; meta = m; if (skin.wear(m.skin)) skin.follow(lit);
+    settings = m.settings; services = m.services; meta = m;
+    skin.change(m.skin, changed => {
+    if (changed) skin.follow(lit);
     if (settings.hidden.includes(only)) only = '';
     if (ownKind(kind)?.available() === false) kind = 'all';
     if (before !== sig(settings)) { popular = {}; pool.clear(); learn(fromModules('items')); }
     drawAll(); drawBell(); drawFilters(); drawSettings(); if (state.active === 'home') loadPopular(); drawShelves();
     if (before && before !== sig(settings) && state.active === 'search') runSearch();
+    });
   } else if (m.type === 'library') { library = m; learn(m.favourites); learn(m.recent); drawShelves(); drawCard(); }
   else if (m.type === 'module') modules.get(m.id)?.receive?.(m.data);
   else if (m.type === 'import') imported(m);
@@ -567,6 +570,7 @@ window.chrome.webview.addEventListener('message', ({ data: m }) => {
     if (+m.request === lastSearch && results) { results = m; if (state.active === 'search') drawShelves(); }
   }
   else if (m.type === 'found') { waiting.get(m.request)?.(m); waiting.delete(m.request); }
+  else if (m.type === 'news') openSettings(m.tab);
   else if (m.type === 'toast') toast(m.text);
   else if (m.type === 'focusSearch') $('#q').focus();
 });

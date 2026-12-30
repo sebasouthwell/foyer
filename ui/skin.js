@@ -101,5 +101,27 @@ const skin = (() => {
     effects.use(d.effects, d.colours.bulb);
     return true;
   }
-  return { wear, follow, bind, genre, get now() { return now; } };
+
+  /* Changing from one skin to another: the new one spreads from where it was chosen. redraw is told whether anything changed, and
+     is part of the change, since covers are drawn to suit the skin. */
+  let from = null, passing = null;
+  addEventListener('pointerdown', e => { from = { x: e.clientX, y: e.clientY, at: Date.now() }; }, true);
+  function change(d, redraw) {
+    const go = () => redraw(wear(d)), seen = now && d && d.id !== now.id;
+    if (!seen || !document.startViewTransition || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return go();
+    passing?.skipTransition();
+    const near = from && Date.now() - from.at < 3000 ? from : { x: innerWidth / 2, y: innerHeight / 2 };
+    const far = Math.hypot(Math.max(near.x, innerWidth - near.x), Math.max(near.y, innerHeight - near.y)), at = `at ${near.x}px ${near.y}px`;
+    root.classList.add('changing');
+    const t = passing = document.startViewTransition(async () => { go(); await Promise.race([font?.loaded.catch(() => {}), new Promise(r => setTimeout(r, 250))]); });
+    let moves = [];
+    t.ready.then(() => {
+      const how = { duration: 750, easing: 'cubic-bezier(.45,0,.2,1)', fill: 'both' };
+      moves = [root.animate({ clipPath: [`circle(0px ${at})`, `circle(${far}px ${at})`] }, { ...how, pseudoElement: '::view-transition-new(root)' }),
+        root.animate({ filter: ['none', 'brightness(.35) saturate(.6)'], transform: ['none', 'scale(1.03)'] }, { ...how, pseudoElement: '::view-transition-old(root)' })];
+    }).catch(() => {}); // skipped, such as by another change; the skin is on all the same
+    t.finished.catch(() => {}).then(() => { for (const m of moves) m.cancel(); if (passing === t) { passing = null; root.classList.remove('changing'); } });
+    return t.updateCallbackDone;
+  }
+  return { wear, change, follow, bind, genre, get now() { return now; } };
 })();

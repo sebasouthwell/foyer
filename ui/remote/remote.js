@@ -69,14 +69,18 @@ function picture(e, i, spare) {
 }
 const left = i => { const m = Math.max(1, Math.round((i.duration - i.position) / 60)); return m < 90 ? `${m} min left` : `${Math.round(m / 60)} hours left`; };
 const under = i => i.finished ? 'Finished' : i.position && i.duration ? (i.position / i.duration > .93 && !ownKind(i.kind) ? 'Watched' : (i.episodeName ? i.episodeName + ', ' : '') + left(i)) : i.author || [i.kind === 'film' ? 'Film' : i.kind === 'tv' ? 'TV' : '', i.year].filter(Boolean).join(', ');
-const real = () => { const p = status?.player; return p && (p.audioOnly || p.playing && !p.muted || p.duration > 90) ? p : null; };
+// Not the silent previews on a service's menus. Something paused whose length nobody knows still counts.
+const real = () => { const p = status?.player; return p && (p.audioOnly || p.playing && !p.muted || p.duration > 90 || p.duration == null && !p.muted && p.position > 0) ? p : null; };
 
 let inView = true;
 let worn, wearing = false, staged = null; // staged: the title in the large picture
 /* The PC says when its skin has changed. */
 async function dress(mark) {
   if (wearing || mark != null && mark === worn) return; wearing = true;
-  try { skin.wear(await (await fetch('/skin.json', { cache: 'no-store' })).json()); if (mark != null) worn = mark; lastLists = ''; if (status) { $('#lists').replaceChildren(); drawTab(); } } catch { /* the next look tries again */ }
+  try {
+    const d = await (await fetch('/skin.json', { cache: 'no-store' })).json();
+    await skin.change(d, () => { if (mark != null) worn = mark; lastLists = ''; if (status) { $('#lists').replaceChildren(); drawTab(); } });
+  } catch { /* the next look tries again */ }
   wearing = false;
 }
 function draw() {

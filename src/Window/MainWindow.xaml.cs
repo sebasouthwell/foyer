@@ -64,6 +64,7 @@ public partial class MainWindow : Window
         if (_store.Settings.Maximised) WindowState = WindowState.Maximized;
         PreviewKeyDown += OnKey;
         StateChanged += (_, _) => { Layout(); StateSoon(); };
+        Deactivated += (_, _) => HideNews(); LocationChanged += (_, _) => HideNews(); SizeChanged += (_, _) => HideNews();
         Loaded += async (_, _) => await Init();
         Closing += (_, e) =>
         {
