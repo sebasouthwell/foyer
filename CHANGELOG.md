@@ -2,6 +2,10 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.0.11
+
+- **Fixed**: scrolling up and down on the phone while something plays. The small player at the bottom kept the phone busy all the time, and moved the list when it appeared.
+
 ## 1.0.10
 
 - **Fixed**: the phone is smoother while something plays. Its lists are no longer drawn again every minute, and a skin’s effects take about half the work and hold still while you scroll.

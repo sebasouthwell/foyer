@@ -466,12 +466,14 @@ async function episodes(i) {
   box.replaceChildren(el('h3', {}, say('Episodes')), seasons.length > 1 && pick, list); draw(seasons[at]); const b = pick.children[at]; pick.scrollLeft = b.offsetLeft - pick.offsetLeft - 20;
 }
 const icon = (s, c = '') => { const letter = () => el('span', { class: `${c} letter`, role: 'img', 'aria-label': s.name }, s.name[0]); if (!s.icon) return letter(); const i = el('img', { src: s.icon, alt: s.name, class: c }); if (s.iconBack) i.style.background = s.iconBack; i.addEventListener('error', () => i.replaceWith(letter()), { once: true }); return i; };
+let moved = -1e9; const moving = () => performance.now() - moved < 250; // nothing is faded in or fetched while a list moves
+addEventListener('scroll', () => { moved = performance.now(); }, { capture: true, passive: true });
 const arrived = new Set(); // posters seen before do not fade in again when a list is redrawn
 const longWord = t => { const n = Math.max(...t.split(/[\s-]+/).map(w => w.length)); return n > 11 ? ' longest' : n > 8 ? ' long' : ''; };
 const tile = i => {
   const o = offers(i), art = el('span', { class: 'art' }, i.title);
-  if (i.poster) { const p = el('img', { src: i.poster, alt: '', loading: 'lazy' }); p.addEventListener('error', () => p.remove());
-    if (!arrived.has(i.poster)) p.addEventListener('load', () => { arrived.add(i.poster); move(p, [{ opacity: 0 }, {}], 300); }, { once: true }); art.append(p); if (ownKind(i.kind)?.lettering) art.append(el('span', { class: 'words' + longWord(i.title) }, el('strong', {}, i.title), i.author && el('small', {}, i.author))); }
+  if (i.poster) { const p = el('img', { src: i.poster, alt: '', loading: 'lazy', decoding: 'async' }); p.addEventListener('error', () => p.remove());
+    if (!arrived.has(i.poster)) p.addEventListener('load', () => { arrived.add(i.poster); if (!moving()) move(p, [{ opacity: 0 }, {}], 300); }, { once: true }); art.append(p); if (ownKind(i.kind)?.lettering) art.append(el('span', { class: 'words' + longWord(i.title) }, el('strong', {}, i.title), i.author && el('small', {}, i.author))); }
   if (o[0] && !ownKind(i.kind)) art.append(icon(service(o[0].service), 'badge'));
   if (i.position && i.duration) { const b = el('i'); b.style.setProperty('--at', Math.min(1, i.position / i.duration)); art.append(b); }
   const lettered = ownKind(i.kind)?.lettering && i.poster; // its cover says title and author already
@@ -501,7 +503,7 @@ async function fetchMine() {
   if (!mine.region) mine.region = (await call('/v1/options')).region;
   keep.set('mine', 1, mine);
 }
-async function refresh() { try { await fetchMine(); if (!searching() && tab !== 'options') drawTab(); } catch { } }
+async function refresh() { if (moving()) return setTimeout(refresh, 400); try { await fetchMine(); if (!searching() && tab !== 'options') drawTab(); } catch { } }
 /* Popular titles: a first screenful at once, then as many as the catalogue gives. */
 // Kept lists belong to one set of services and one country.
 const seenMark = () => services.map(s => s.id) + '|' + mine.region;
@@ -634,8 +636,8 @@ $('#q').addEventListener('input', () => {
 });
 $('#clear').addEventListener('click', () => { $('#q').value = ''; $('#q').dispatchEvent(new Event('input')); $('#q').focus(); });
 $('#find').addEventListener('submit', e => { e.preventDefault(); $('#q').blur(); });
-let n = 0;
-setInterval(() => { if (paired && (!document.hidden || silence && !silence.paused)) { poll(); if (++n % 6 === 0) refresh(); } }, 1200);
+let n = 0, lastPoll = 0;
+setInterval(() => { if (paired && (!document.hidden || silence && !silence.paused) && !(moving() && performance.now() - lastPoll < 5000)) { lastPoll = performance.now(); poll(); if (++n % 6 === 0) refresh(); } }, 1200);
 document.addEventListener('visibilitychange', () => { if (paired && !document.hidden) { poll(); refresh(); } });
 (async () => {
   await dress(null);
