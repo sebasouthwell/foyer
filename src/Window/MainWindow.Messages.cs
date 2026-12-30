@@ -63,7 +63,7 @@ public partial class MainWindow
         string? S(string k) => (string?)m[k];
         switch (S("type"))
         {
-            case "ready": PushSettings(); Each(m => m.ScreensReady()); PushLibrary(); PushState(); PushControllers(); PushAbout(); break;
+            case "ready": PushSettings(); Each(m => m.ScreensReady()); PushLibrary(); PushState(); PushControllers(); PushAbout(); _screensReady.TrySetResult(); Link.Register(_store.Settings.Links); break;
             case "module": if (_modules.Find(x => x.Id == S("id")) is { } to) await to.Message(S("act") ?? "", m); break;
             case "service": await OpenService(Services.Get(S("id"))!); break;
             case "serviceHome": await OpenService(Services.Get(S("id"))!, Services.Get(S("id"))!.Home); break;
@@ -82,9 +82,9 @@ public partial class MainWindow
             case "forward": _active?.Core?.GoForward(); break;
             case "reload": _active?.Core?.Reload(); break;
             case "open": await OpenItem(ReadItem(m["item"]), S("service"), (bool?)m["play"] == true, S("episode")); break;
-            case "soon": _ = _catalogue.Seasons(S("key") ?? "", Searched, _store.Settings.Region).ContinueWith(t => t.Exception); break;
+            case "soon": _ = PartsOf(S("key") ?? "").ContinueWith(t => t.Exception); break;
             case "episodes":
-                try { Post(new { type = "episodes", key = S("key"), seasons = await _catalogue.Seasons(S("key") ?? "", Searched, _store.Settings.Region) }); }
+                try { var (seasons, at) = await PartsOf(S("key") ?? ""); Post(new { type = "episodes", key = S("key"), seasons, at }); }
                 catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException) { Post(new { type = "episodes", key = S("key"), error = Say("The episode list could not be reached. Try again in a moment.") }); }
                 break;
             case "favourite":
@@ -124,7 +124,7 @@ public partial class MainWindow
             case "clearRecent": _store.Recent.Clear(); _store.Save(); PushLibrary(); break;
             case "player": await Control(S("command")!, (double?)m["value"]); await PushPlayer(); break;
             case "find": await Find(m); break;
-            case "settings": await ChangeSettings(m["change"]!.AsObject()); break;
+            case "settings": await ChangeSettings(m["change"]!.AsObject()); Link.Register(_store.Settings.Links); break;
             case "stop": await Stop(); break;
             case "full": await GoFull(!_isFull); break;
             case "news": ShowNews((string?)m["title"] ?? "", (string?)m["text"] ?? "", (string?)m["tab"] ?? "about", (double)m["right"]!, (double)m["top"]!); break;

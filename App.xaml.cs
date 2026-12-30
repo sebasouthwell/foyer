@@ -18,19 +18,23 @@ public partial class App : Application
             return;
         }
         // For the uninstaller, since a skin may have given them other names.
-        if (e.Args is ["--remove-shortcuts"]) { Shortcuts.Remove(); Shutdown(); return; }
+        if (e.Args is ["--remove-shortcuts"]) { Shortcuts.Remove(); Link.Register(false); Shutdown(); return; }
+        // Windows opens a foyer:// link this way. Whatever else came with it is not looked at.
+        var link = e.Args is ["--link", var asked, ..] ? asked : null;
         // One window per data folder: a second launch brings the first one forward.
         var id = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(Store.DataDir.ToLowerInvariant())))[..16];
         _wake = new EventWaitHandle(false, EventResetMode.AutoReset, "Foyer-wake-" + id);
         _mutex = new Mutex(true, "Foyer-" + id, out var first);
-        if (!first) { _wake.Set(); Shutdown(); return; }
+        if (!first) { if (link != null) Link.Leave(link); _wake.Set(); Shutdown(); return; }
 
         DispatcherUnhandledException += (_, x) => { Store.Log(x.Exception.ToString()); x.Handled = true; };
         var w = new MainWindow();
         MainWindow = w;
         w.Show();
-        new Thread(() => { while (true) { _wake.WaitOne(); Dispatcher.BeginInvoke(w.BringForward); } })
+        Link.Take(); // one left by a Foyer that closed just then
+        if (link != null) _ = w.OpenLink(link);
+        new Thread(() => { while (true) { _wake.WaitOne(); Dispatcher.BeginInvoke(() => { w.BringForward(); if (Link.Take() is { } l) _ = w.OpenLink(l); }); } })
         { IsBackground = true }.Start();
     }
 }

@@ -26,7 +26,7 @@ try {
         @"
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0-windows</TargetFramework><UseWPF>true</UseWPF><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
 <AssemblyName>foyer-$id</AssemblyName><EnableDefaultCompileItems>false</EnableDefaultCompileItems><DebugType>none</DebugType><Deterministic>true</Deterministic><PathMap>$root=/foyer,$try=/build</PathMap></PropertyGroup>
-<ItemGroup><Compile Include="$root\modules\$id\**\*.cs" /><Reference Include="$try\built\Foyer.dll" Private="false" /><FrameworkReference Include="Microsoft.AspNetCore.App" />
+<ItemGroup><Using Include="Foyer.Words" Static="true" /><Compile Include="$root\modules\$id\**\*.cs" /><Reference Include="$try\built\Foyer.dll" Private="false" /><FrameworkReference Include="Microsoft.AspNetCore.App" />
 <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" /></ItemGroup></Project>
 "@ | Set-Content "$try\$id\$id.csproj" -Encoding utf8
         dotnet build "$try\$id\$id.csproj" -c Release -nologo -v q -o "$try\$id\out" | Where-Object { $_ -match 'error' }

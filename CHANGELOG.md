@@ -2,6 +2,12 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.2.0
+
+- **New**: links that start with `foyer://` show a film, a show or an episode in Foyer, ready to press Play. On a JustWatch page, put `foyer` in place of `https` in the address.
+- For module makers: a module’s own titles can have parts, listed as episodes are.
+- Checking for updates no longer runs into GitHub’s hourly limit so easily, and if it does, Foyer says when to try again.
+
 ## 1.1.0
 
 - **New**: Watch together, in the side menu and on the phone. Start a party, send a friend the code, and what you open opens for them too, each on their own account. Playing, pausing and skipping are shared, and it waits for people who are loading or in adverts. There is chat on the PC and the phone, and emoji that rise over the picture.

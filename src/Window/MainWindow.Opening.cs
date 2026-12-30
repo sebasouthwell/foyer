@@ -98,7 +98,9 @@ public partial class MainWindow
         if (offer != null && Services.Get(offer.Service) is { Module: not null } own)
         {
             // A module's own titles are not part of what is watched; it keeps track of them itself.
-            await OpenService(own, offer.Url);
+            var at = episode == null || ModuleFor(i) is not { } module ? null : (await module.Parts(i))?.SelectMany(x => x.Episodes).FirstOrDefault(e => e.Id == episode)?.Offers.FirstOrDefault()?.Url;
+            if (episode != null && at == null) { Toast(Say("That part could not be found. Try again in a moment.")); return; }
+            await OpenService(own, at ?? offer.Url);
             _services[own.Id].Opened = i;
             if (play) _ = StartPlaying(_services[own.Id]);
         }

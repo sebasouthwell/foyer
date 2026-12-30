@@ -47,7 +47,7 @@ public partial class MainWindow
         (_updating, _updateError) = ("looking", ""); PushAbout();
         try { _found = await Updates.Look(); _store.Settings.LookedForUpdate = DateTime.UtcNow; _store.Save(); }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or JsonException or KeyNotFoundException or InvalidOperationException)
-        { Store.Log("update check: " + e.Message); if (asked) _updateError = Say("GitHub could not be reached. Try again in a moment."); }
+        { Store.Log("update check: " + e.Message); if (asked) _updateError = e is Updates.Limited { Clock: var clock } ? Say($"GitHub answers only so many checks an hour from one home. Try again after {clock}.") : Say("GitHub could not be reached. Try again in a moment."); }
         await Imports.Watch();
         _updating = ""; PushAbout(); PushSettings();
     }

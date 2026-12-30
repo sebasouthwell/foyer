@@ -14,6 +14,7 @@ public partial class MainWindow
     /// <summary>Called about once a second for a service that is playing. What it finds is in v.Episode; null when it cannot be told.</summary>
     async Task FollowEpisode(View v, JsonObject status)
     {
+        if (v.Service is { Module: not null } own) { await FollowPart(v, own, status); return; }
         if (v.Service is not { Module: null } s || v.Core == null || v.FindingEpisode) return;
         if (((double?)status["duration"] ?? 0) < 240) return; // an advert says nothing about the episode
         var url = v.Core.Source.Split('?', '#')[0];
@@ -63,6 +64,34 @@ public partial class MainWindow
             v.Episode = new(at.Id, season, e.Number, e.Title, n > 0 ? line[n - 1].E.Id : null, n >= 0 && n < line.Count - 1 ? line[n + 1].E.Id : null);
             StateSoon();
         }
+    }
+
+    /// <summary>A module's own title says itself which of its parts plays.</summary>
+    async Task FollowPart(View v, Service s, JsonObject status)
+    {
+        if (v.FindingEpisode || _modules.Find(m => m.Id == s.Module) is not { } module) return;
+        string? part = (string?)status["part"], title = (string?)status["partTitle"];
+        if (((string?)status["name"] is { } name ? module.Named(name) : null) is not { } item || part == null && title == null) { v.Episode = null; return; }
+        v.FindingEpisode = true;
+        try
+        {
+            var line = (await module.Parts(item) ?? []).SelectMany(x => x.Episodes.Select(e => (x.Number, E: e))).ToList();
+            var n = part != null ? line.FindIndex(x => x.E.Id == part) : line.Count(x => x.E.Title == title) == 1 ? line.FindIndex(x => x.E.Title == title) : -1;
+            var was = v.Episode;
+            v.EpisodeUrl = v.Core?.Source.Split('?', '#')[0]; v.EpisodeShow = item;
+            v.Episode = n < 0 ? null : new(line[n].E.Id, line[n].Number, line[n].E.Number, line[n].E.Title, n > 0 ? line[n - 1].E.Id : null, n < line.Count - 1 ? line[n + 1].E.Id : null);
+            if (v.Episode is { } on) module.PartPlays(item, on.Id);
+            if (was != v.Episode) StateSoon();
+        }
+        finally { v.FindingEpisode = false; }
+    }
+
+    /// <summary>The episodes of a show, or the parts of a module's own title, and which of them is next.</summary>
+    async Task<(List<Catalogue.Season> Seasons, string? At)> PartsOf(string key)
+    {
+        foreach (var m in _modules.Where(m => m.Kind != null))
+            if (m.ByKey(key) is { } own) { var parts = await m.Parts(own); return (parts ?? [], own.Episode); }
+        return (await _catalogue.Seasons(key, Searched, _store.Settings.Region), null);
     }
 
     Task<List<Catalogue.Season>> Seasons(Item show) => _catalogue.Seasons(show.Key, Shown, _store.Settings.Region);

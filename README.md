@@ -86,6 +86,18 @@ If Steam is set to turn the controller into a mouse on the desktop, each press c
 
 Modules can add calls of their own; see their README files.
 
+### Links
+A link that starts with `foyer://` opens Foyer at a film or show, from a browser, a shortcut or a script (`start foyer://title/tm166964`). Titles go by their [JustWatch](https://www.justwatch.com) id or page.
+
+| Link | Opens |
+|---|---|
+| `foyer://www.justwatch.com/uk/movie/dune` | The title of that JustWatch page: its address with `foyer` in place of `https`. A series shows its episodes, and a season's page that season |
+| `foyer://title/tm166964` | A film, by its id |
+| `foyer://title/ts55668/s1e2` | A series, at that episode |
+| `foyer://search/blade%20runner` | A search |
+
+The title is shown in Foyer, ready to press Play. Add `?play=yes` to start it, and `&service=netflix` to choose where. Any website can carry a link, so they can do nothing else, and your browser asks before it opens Foyer. Settings > Playing switches them off.
+
 ## Screen and sound
 `src/Control/Outputs.cs` lists the PC's screens and sound outputs (`GET /v1/outputs`, `POST /v1/output` with `screen` or `sound`). Sound uses the setting behind Windows' Volume mixer, which has no public interface; Windows keeps it by program, so it is cleared when Foyer closes.
 

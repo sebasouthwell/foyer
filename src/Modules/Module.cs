@@ -58,6 +58,13 @@ public abstract class Module
     public virtual Item? ByKey(string key) => null;
     /// <summary>The title a page on the module's own service is about, by one of the names the page gives.</summary>
     public virtual Item? Named(string name) => null;
+    /// <summary>
+    /// The parts of one of its titles, in groups, listed as a show's episodes are; null when it has none. An offer's address opens that part.
+    /// Sets the title's Episode to the part that is next. For previous and next, its page.js says { name, part, partTitle } in status().
+    /// </summary>
+    public virtual Task<List<Catalogue.Season>?> Parts(Item i) => Task.FromResult<List<Catalogue.Season>?>(null);
+    /// <summary>This part of a title plays now; called about once a second.</summary>
+    public virtual void PartPlays(Item i, string part) { }
     /// <summary>What this module's part of the screens needs with the settings: for example whether it is connected.</summary>
     public virtual object? Status => null;
     /// <summary>A short text that changes when there is something new to fetch, for the phone.</summary>

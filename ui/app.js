@@ -143,11 +143,14 @@ function drawPlayer() {
   $('#rate').textContent = +player.rate.toFixed(2) + '×';
   $('#skip').hidden = !player.canSkip; $('#rate').hidden = !!player.audioOnly && !player.canRate;
   const ep = player.episode; $('#previous').hidden = !ep; $('#next').hidden = !ep; $('#previous').disabled = !ep?.previous; $('#next').disabled = !ep?.next; $('#episode').hidden = !ep;
-  if (ep) { $('#episode').textContent = `S${ep.season} E${ep.number}` + (ep.title ? ` ${ep.title}` : ''); $('#episode').title = ep.title ? say`${ep.show}, season ${ep.season}, episode ${ep.number}: ${ep.title}` : say`${ep.show}, season ${ep.season}, episode ${ep.number}`; }
+  const parts = ep && partsOf({ kind: ep.kind }); $('#previous').title = parts ? parts.previous() : say('Previous episode'); $('#next').title = parts ? parts.next() : say('Next episode'); for (const b of [$('#previous'), $('#next')]) b.setAttribute('aria-label', b.title);
+  if (parts) $('#episode').textContent = $('#episode').title = ep.title || parts.title(ep);
+  else if (ep) { $('#episode').textContent = `S${ep.season} E${ep.number}` + (ep.title ? ` ${ep.title}` : ''); $('#episode').title = ep.title ? say`${ep.show}, season ${ep.season}, episode ${ep.number}: ${ep.title}` : say`${ep.show}, season ${ep.season}, episode ${ep.number}`; }
   $('#time').textContent = player.duration ? say`${clock(player.position)} of ${clock(player.duration)}` : clock(player.position);
 }
 
 /* ---- stage ---- */
+let chosen = ''; // a title that a link asked for, which stays on stage though it may be in no row
 let artTurn = 0, picked = false; // picked: the person chose what is on stage, so results arriving must not move it
 function light(item, el) {
   if (!item) return;
@@ -207,7 +210,7 @@ function drawCard() {
       offersOf(i).length
         ? offersOf(i).map((o, n) => h('button', { class: 'btn' + (n || was ? '' : ' main'), onclick: () => open(i, o.service) }, logo(service(o.service)), o.via ? say`${service(o.service).name} with ${o.via}` : service(o.service).name))
         : i.kind === 'page' ? h('button', { class: 'btn main', onclick: () => open(i) }, say('Open page')) : h('span', { class: 'away' }, say`Not on your services in ${country(settings.region)}`),
-      hasEpisodes(i) && h('button', { class: 'btn', 'aria-pressed': String(epi?.item.key === i.key), onclick: () => epi?.item.key === i.key ? closeEpisodes() : showEpisodes(i) }, icon('i-list'), epi?.item.key === i.key ? say('Hide episodes') : say('Episodes')),
+      hasEpisodes(i) && h('button', { class: 'btn', 'aria-pressed': String(epi?.item.key === i.key), onclick: () => epi?.item.key === i.key ? closeEpisodes() : showEpisodes(i) }, icon('i-list'), epi?.item.key === i.key ? partsOf(i)?.hide() ?? say('Hide episodes') : partsOf(i)?.name() ?? say('Episodes')),
       h('button', { class: 'btn' + (saved(i) ? ' on' : ''), onclick: () => send('favourite', { item: i }) }, icon('i-heart'), saved(i) ? say('Saved') : say('Save')), ['film', 'tv'].includes(i.kind) && fromModules('titleButtons', i)));
   $('#card').dataset.key = i.key; fitText(); if (before) $('#card p').scrollTop = before;
 }
@@ -217,26 +220,26 @@ let padPress = false; // pressed from the phone's pad, which has no second butto
 const open = (item, s) => send('open', { item, service: s || best(item), play: padPress || item.kind === 'film' });
 
 /* ---- episodes ---- */
-const hasEpisodes = i => i.kind === 'tv' && /^ts\d+$/.test(i.key);
+const hasEpisodes = i => i.kind === 'tv' && /^ts\d+$/.test(i.key) || !!partsOf(i);
 let epi = null; // the show whose episodes are listed in place of the shelves
 function showEpisodes(item) { epi = { item, seasons: null }; send('episodes', { key: item.key }); drawCard(); drawShelves(); $('#shelves').scrollTop = 0; }
 function closeEpisodes() { epi = null; picked = true; drawShelves(); }
 function episodeList() {
-  const { item, seasons, error } = epi, back = h('button', { class: 'btn', onclick: closeEpisodes }, icon('i-back'), say('Back to titles'));
-  if (!seasons) return h('section', { class: 'shelf' }, h('header', {}, h('h2', {}, item.title), back), h('p', { class: 'note' }, error || say('Finding the episodes…')));
-  if (!seasons.length) return h('section', { class: 'shelf' }, h('header', {}, h('h2', {}, item.title), back), h('p', { class: 'note' }, say('The catalogue has no episode list for this show. Use the buttons above to open it.')));
-  const now = seasons[epi.at] || seasons[0], label = s => s.number ? say`Season ${s.number}` : s.title || say('Specials');
+  const { item, seasons, error } = epi, p = partsOf(item), back = h('button', { class: 'btn', onclick: closeEpisodes }, icon('i-back'), say('Back to titles'));
+  if (!seasons) return h('section', { class: 'shelf' }, h('header', {}, h('h2', {}, item.title), back), h('p', { class: 'note' }, error || (p ? p.finding() : say('Finding the episodes…'))));
+  if (!seasons.length) return h('section', { class: 'shelf' }, h('header', {}, h('h2', {}, item.title), back), h('p', { class: 'note' }, p ? p.none() : say('The catalogue has no episode list for this show. Use the buttons above to open it.')));
+  const now = seasons[epi.at] || seasons[0], label = s => s.number ? say`Season ${s.number}` : s.title || (p ? p.name() : say('Specials'));
   const whole = o => service(o.service)?.wholeShow;
   const go = (e, o) => send('open', { item, service: o.service, episode: e.id, play: true });
   const here = e => item.episode ? item.episode === e.id : item.resumeUrl && e.offers.some(o => !whole(o) && item.resumeUrl.startsWith(o.url.split('?')[0]) && !o.url.includes('gti='));
   const first = e => e.offers.find(o => o.service === item.lastService && !whole(o)) || e.offers.find(o => !whole(o)) || e.offers[0];
   return h('section', { class: 'shelf episodes' }, h('header', {}, h('h2', {}, item.title), back,
-      seasons.length > 1 && h('select', { class: 'field', 'aria-label': say('Season'), onchange: e => { epi.at = +e.target.value; drawShelves(); $('#shelves').scrollTop = 0; } },
-        seasons.map((s, n) => h('option', { value: n, selected: s === now }, `${label(s)}, ${many(s.episodes.length, '{0} episode', '{0} episodes')}`)))),
+      seasons.length > 1 && h('select', { class: 'field', 'aria-label': p ? p.group() : say('Season'), onchange: e => { epi.at = +e.target.value; drawShelves(); $('#shelves').scrollTop = 0; } },
+        seasons.map((s, n) => h('option', { value: n, selected: s === now }, `${label(s)}, ${p ? p.count(s.episodes.length) : many(s.episodes.length, '{0} episode', '{0} episodes')}`)))),
     h('ol', {}, now.episodes.map(e => { const f = first(e); return h('li', { class: here(e) ? 'here' : '' },
       h('button', { class: 'ep', disabled: !f, onclick: () => go(e, f) }, h('span', { class: 'num' }, String(e.number)),
-        h('span', { class: 'about' }, h('strong', {}, e.title || say`Episode ${e.number}`), h('small', {}, [e.runtime && say`${e.runtime} min`, here(e) && say('You were watching this'), !f && say('Not on your services')].filter(Boolean).join(', ')), e.text && h('span', { class: 'text' }, e.text))),
-      h('span', { class: 'on' }, e.offers.map(o => h('button', { title: say`Play on ${service(o.service).name}`, 'aria-label': say`Play episode ${e.number} on ${service(o.service).name}`, onclick: () => go(e, o) }, logo(service(o.service)))))); })));
+        h('span', { class: 'about' }, h('strong', {}, e.title || (p ? p.title(e) : say`Episode ${e.number}`)), h('small', {}, [partDone(e), here(e) && (p ? p.here() : say('You were watching this')), !f && say('Not on your services')].filter(Boolean).join(', ')), e.text && h('span', { class: 'text' }, e.text))),
+      !p && h('span', { class: 'on' }, e.offers.map(o => h('button', { title: say`Play on ${service(o.service).name}`, 'aria-label': say`Play episode ${e.number} on ${service(o.service).name}`, onclick: () => go(e, o) }, logo(service(o.service)))))); })));
 }
 /* ---- shelves ---- */
 let dwell;
@@ -244,7 +247,7 @@ const longWord = t => { const n = Math.max(...t.split(/[\s-]+/).map(w => w.lengt
 function tile(item, recent) {
   const el = h('div', { class: 'title' }); skin.bind(el, item);
   const first = offersOf(item).length ? service(best(item)) : null;
-  const poster = h('button', { class: 'poster', 'aria-label': hasEpisodes(item) ? say`Episodes of ${item.title}` : first ? say`Open ${item.title} on ${first.name}` : say`Open ${item.title}`,
+  const poster = h('button', { class: 'poster', 'aria-label': hasEpisodes(item) ? partsOf(item)?.of(item) ?? say`Episodes of ${item.title}` : first ? say`Open ${item.title} on ${first.name}` : say`Open ${item.title}`,
     // A show opens its episodes; the service buttons go straight to the service.
     onclick: () => { if (!hasEpisodes(item)) return open(item); clearTimeout(dwell); picked = true; light(item, el); showEpisodes(item); }, onfocus: () => { clearTimeout(dwell); picked = true; light(item, el); } }, h('span', { class: 'fallback' }, item.title));
   if (item.poster) {
@@ -343,7 +346,7 @@ function drawShelves() {
   // On the home screen a module's own title takes the stage only when pointed at, never just for being there.
   const watch = state.active === 'home' && !ownKind(kind) && !epi, may = t => !watch || !ownKind(t.item.kind);
   const keep = (picked || state.active === 'home') && tiles.find(t => t.item.key === lit?.key && (picked || may(t))), first = tiles.find(may);
-  if (keep) light(keep.item, keep); else if (first) light(first.item, first); else { if (watch && ownKind(lit?.kind)) lit = null; drawCard(); }
+  if (keep) light(keep.item, keep); else if (picked && lit && lit.key === chosen) drawCard(); else if (first) light(first.item, first); else { if (watch && ownKind(lit?.kind)) lit = null; drawCard(); }
 }
 let seq = 0; const waiting = new Map();
 function find(o, done) { const request = String(++seq); waiting.set(request, done); send('find', { request, ...o }); }
@@ -518,7 +521,8 @@ function drawSettings(top) {
     outputs && outputs.screens.length > 1 && h('label', { class: 'line' }, h('span', { class: 'what' }, say('Show Foyer on'), h('small', {}, say('A television with speakers brings its own sound with it'))), outputSelect('screen', true)),
     outputs && h('label', { class: 'line' }, h('span', { class: 'what' }, say('Play sound through'), h('small', {}, say('Some protected shows, on Channel 4 for example, may still play through the output chosen in Windows. If you hear nothing, choose the same output in Windows too.'))), outputSelect('sound', true))],
     [40, h('h2', {}, say('Playing')),
-    toggle(say('Fill the screen when something starts'), say('For titles started from Foyer or the phone. Press Esc or F11 to leave.'), 'fullOnPlay')],
+    toggle(say('Fill the screen when something starts'), say('For titles started from Foyer or the phone. Press Esc or F11 to leave.'), 'fullOnPlay'),
+    toggle(say('Open foyer:// links'), say('On a JustWatch page, put foyer in place of https in the address to open that film or show here.'), 'links')],
     [45, controllerLines(s, toggle)],
     [50, h('h2', {}, say('Skipping')),
     h('p', {}, say('Foyer presses the service’s own button when one appears on screen.')),
@@ -585,7 +589,7 @@ window.chrome.webview.addEventListener('message', ({ data: m }) => {
     });
   } else if (m.type === 'library') { library = m; learn(m.favourites); learn(m.recent); drawShelves(); drawCard(); }
   else if (m.type === 'module') modules.get(m.id)?.receive?.(m.data);
-  else if (m.type === 'choose') { clearSearch(); picked = true; learn([m.item]); light(m.item); showEpisodes(m.item); }
+  else if (m.type === 'choose') { clearSearch(); picked = true; learn([m.item]); light(m.item); if (hasEpisodes(m.item)) { showEpisodes(m.item); epi.want = m.season; epi.wantEpisode = m.episode; } else { chosen = m.item.key; drawShelves(); $('#shelves').scrollTop = 0; } }
   else if (m.type === 'import') imported(m);
   else if (m.type === 'pointing') { document.body.classList.toggle('pointing', m.on); if ($('#hints')) hints(true); }
   else if (m.type === 'pad') { if (m.here) controllerKey(m.key); else if (!tourKey(m.key)) pad(m.key); }
@@ -594,7 +598,7 @@ window.chrome.webview.addEventListener('message', ({ data: m }) => {
   else if (m.type === 'controllers') { controllers = m.list; if (!controllers.length) { hints(false); if (keys.open) keys.hide(); } drawSettings(); }
   else if (m.type === 'typed') typed(m.text, m.enter);
   else if (m.type === 'outputs') { outputs = m.outputs; stripKey = ''; drawAll(); drawSettings(); }
-  else if (m.type === 'episodes') { if (epi?.item.key === m.key) { epi.seasons = m.seasons || null; epi.error = m.error; epi.at = 0; const mine = epi.item, at = (mine.episode || mine.resumeUrl) && (m.seasons || []).findIndex(s => s.episodes.some(e => mine.episode ? mine.episode === e.id : e.offers.some(o => !o.url.includes('gti=') && !service(o.service)?.wholeShow && epi.item.resumeUrl.startsWith(o.url.split('?')[0])))); if (at > 0) epi.at = at; drawShelves(); if (Date.now() - padAt < 8000) aim(aimStart()); } }
+  else if (m.type === 'episodes') { if (epi?.item.key === m.key) { epi.seasons = m.seasons || null; epi.error = m.error; epi.at = 0; if (m.at) epi.item.episode = m.at; const mine = epi.item, at = (mine.episode || mine.resumeUrl) && (m.seasons || []).findIndex(s => s.episodes.some(e => mine.episode ? mine.episode === e.id : e.offers.some(o => !o.url.includes('gti=') && !service(o.service)?.wholeShow && epi.item.resumeUrl.startsWith(o.url.split('?')[0])))); if (at > 0) epi.at = at; const want = (m.seasons || []).findIndex(s => s.number === epi.want); if (epi.want != null && want >= 0) epi.at = want; drawShelves(); if (epi.wantEpisode != null) { const n = (m.seasons?.[epi.at]?.episodes || []).findIndex(e => e.number === epi.wantEpisode), e = document.querySelectorAll('.episodes .ep')[n]; epi.wantEpisode = null; e?.scrollIntoView({ block: 'center' }); e?.focus(); } if (Date.now() - padAt < 8000) aim(aimStart()); } }
   else if (m.type === 'player') { player = m.player; drawPlayer(); }
   else if (m.type === 'series') {
     learn(m.items);

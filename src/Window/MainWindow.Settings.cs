@@ -8,7 +8,7 @@ namespace Foyer;
 public partial class MainWindow
 {
     // Foyer's own settings that its screens may change. Tokens, paired devices and the like have ways of their own.
-    static readonly string[] FromScreens = ["autoRegion", "region", "hidden", "fullOnPlay", "skipAds", "skipIntros", "nextEpisode", "preload", "groupSeries", "track", "options", "api", "apiPort", "remote", "controller", "updates", "welcomed", "look", "language"];
+    static readonly string[] FromScreens = ["autoRegion", "region", "hidden", "fullOnPlay", "links", "skipAds", "skipIntros", "nextEpisode", "preload", "groupSeries", "track", "options", "api", "apiPort", "remote", "controller", "updates", "welcomed", "look", "language"];
 
     async Task ChangeSettings(JsonObject change)
     {

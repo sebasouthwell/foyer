@@ -114,7 +114,8 @@ public class Catalogue
         }
     }
 
-    public record Episode(string Id, int Number, string? Title, string? Text, int? Runtime, List<Offer> Offers);
+    /// <param name="Progress">How much of it is done, from 0 to 1, where that is known.</param>
+    public record Episode(string Id, int Number, string? Title, string? Text, int? Runtime, List<Offer> Offers, double? Progress = null);
     public record Season(int Number, string? Title, List<Episode> Episodes);
     readonly ConcurrentDictionary<string, (DateTime At, List<Season> Seasons)> _seasons = new();
 
@@ -156,6 +157,24 @@ public class Catalogue
         KeepSoon();
         return seasons;
         }
+    }
+
+    /// <summary>One title by its JustWatch id, with where it is on these services, which may be nowhere. Null when there is none by that id.</summary>
+    public async Task<Item?> Title(string key, IEnumerable<Service> services, string region)
+    {
+        var list = services.Where(s => s.Packages.Length > 0).ToList();
+        var data = await Ask("query I($i:ID!,$c:Country!){node(id:$i){... on MovieOrShow{" + Fields + "}}}", new { i = key, c = region });
+        if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty("node", out var n) || n.ValueKind != JsonValueKind.Object || Str(n, "id") != key) return null;
+        var item = Parse(n, list, true)!; item.Region = region;
+        return item;
+    }
+
+    /// <summary>Which title a page of JustWatch's site is about, from its path, and which season if it is about one.</summary>
+    public static async Task<(string? Key, int? Season)> AtPage(string path)
+    {
+        var data = await Ask("query U($p:String!){urlV2(fullPath:$p){node{__typename id ... on Season{show{id} content(country:GB,language:\"en\"){seasonNumber}}}}}", new { p = path });
+        if (data.ValueKind != JsonValueKind.Object || !data.TryGetProperty("urlV2", out var u) || u.ValueKind != JsonValueKind.Object || !u.TryGetProperty("node", out var n) || n.ValueKind != JsonValueKind.Object) return (null, null);
+        return Str(n, "__typename") switch { "Movie" or "Show" => (Str(n, "id"), null), "Season" => (Str(n.GetProperty("show"), "id"), Int(n.GetProperty("content"), "seasonNumber")), _ => (null, null) };
     }
 
     /// <summary>A title from any recent search or list, so a remote can open one by key.</summary>
@@ -255,11 +274,11 @@ public class Catalogue
         return [.. offers.OrderBy(o => services.FindIndex(s => s.Id == o.Service))];
     }
 
-    Item? Parse(JsonElement n, List<Service> services)
+    Item? Parse(JsonElement n, List<Service> services, bool anywhere = false)
     {
         var c = n.GetProperty("content");
         var offers = OffersIn(n, services);
-        if (offers.Count == 0) return null;
+        if (offers.Count == 0 && !anywhere) return null;
         return new Item
         {
             Key = Str(n, "id")!, Kind = Str(n, "objectType") == "MOVIE" ? "film" : "tv", Title = Str(c, "title") ?? Say("Untitled"),

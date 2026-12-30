@@ -33,12 +33,20 @@ public static class Updates
     static readonly HttpClient Http = Client();
     static HttpClient Client() { var c = new HttpClient { Timeout = TimeSpan.FromMinutes(20) }; c.DefaultRequestHeaders.UserAgent.ParseAdd("Foyer"); return c; }
 
+    /// <summary>GitHub answers only so many questions an hour from one internet address, shared by everyone in a home.</summary>
+    public sealed class Limited(DateTime until) : HttpRequestException("GitHub's hourly limit is used up until " + until.ToString("HH:mm")) { public string Clock => until.ToString("HH:mm"); }
+
     /// <summary>The latest release if it is newer than this one, or null. Throws if GitHub cannot be reached.</summary>
     public static async Task<Found?> Look()
     {
         using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        // The releases page leads to the latest one and has no such limit, so the limited service is asked only when there is something newer.
+        using (var page = await Http.GetAsync($"{Test ?? "https://github.com"}/{Repository}/releases/latest", HttpCompletionOption.ResponseHeadersRead, wait.Token))
+            if (Regex.Match(page.RequestMessage?.RequestUri?.AbsolutePath ?? "", @"/releases/tag/v(\d{1,4}\.\d{1,4}\.\d{1,4})$") is { Success: true } at && System.Version.Parse(at.Groups[1].Value) <= System.Version.Parse(Version)) return null;
         using var r = await Http.GetAsync($"{Test ?? "https://api.github.com"}/repos/{Repository}/releases/latest", wait.Token);
         if (r.StatusCode == System.Net.HttpStatusCode.NotFound) return null; // no release yet
+        if ((int)r.StatusCode is 403 or 429 && r.Headers.TryGetValues("X-RateLimit-Remaining", out var left) && left.First() == "0" && r.Headers.TryGetValues("X-RateLimit-Reset", out var reset) && long.TryParse(reset.First(), out var second) && second is > 0 and < 99999999999)
+            throw new Limited(DateTimeOffset.FromUnixTimeSeconds(second).LocalDateTime.AddMinutes(1));
         r.EnsureSuccessStatusCode();
         return Read(await r.Content.ReadAsStringAsync(wait.Token));
     }

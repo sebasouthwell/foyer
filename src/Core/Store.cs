@@ -50,6 +50,7 @@ public class Settings
     public string Region { get; set; } = "GB";
     public List<string> Hidden { get; set; } = [];
     public bool FullOnPlay { get; set; } = true;
+    public bool Links { get; set; } = true; // foyer:// links open here
     public bool SkipAds { get; set; } = true;
     public bool SkipIntros { get; set; } = true;
     public bool NextEpisode { get; set; }

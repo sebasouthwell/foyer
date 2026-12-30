@@ -6,6 +6,8 @@
      page()            the rows to show for that kind
      items()           titles it holds, so that a search answers at once
      facts(item), caption(item), searchNote(q, items)   the words around its titles
+     parts             the words for the parts of its titles, listed as a show's episodes are: has() whether there are any now, then name, hide, of(item),
+                       finding, none, failed, group, count(n), title(part), starting(item, part), here, previous, next, choose. Its C# answers Parts
      home()            [[position, row], ...] for the home screen: Saved 10, recent 20, popular 60 and 61
      settings(change)  [[position, ...lines], ...] for Settings: services 10, screen 20, playing 40, skipping 50,
                        search 80, watching 90, speed 100, remote 110, local control 120
@@ -28,6 +30,9 @@ const addModule = (id, def) => modules.set(id, Object.assign(def, { id }));
 /* Asks every module that answers to this name, and puts the answers together. One that fails is left out. */
 const fromModules = (what, ...a) => [...modules].flatMap(([id, m]) => { try { return (typeof m[what] === 'function' ? m[what](...a) : m[what]) ?? []; } catch (e) { console.error(id, what, e); return []; } }).filter(Boolean);
 const ownKind = kind => [...modules.values()].find(m => m.kind && m.kind === kind);
+const partsOf = i => { const p = ownKind(i?.kind)?.parts; return p?.has() ? p : null; };
+/* How far one is, for an episode or another part. */
+const partDone = e => e.progress >= .995 ? say('Finished') : e.progress > .005 && e.runtime ? say`${Math.max(1, Math.round(e.runtime * (1 - e.progress)))} min left` : e.runtime && say`${e.runtime} min`;
 /* Parts that belong at a certain place on a screen, in order. */
 const inOrder = parts => parts.filter(p => p && p[1]).sort((a, b) => a[0] - b[0]).flatMap(p => p.slice(1));
 /* window.foyerModules names the modules that have this script. */

@@ -166,7 +166,7 @@ public partial class MainWindow
         if (p.Status["title"] == null) p.Status["title"] = v.Opened?.Title ?? v.Core?.DocumentTitle;
         p.Status["onScreen"] = v == _active;
         if (v.Episode is { } e && v.Core?.Source.Split('?', '#')[0] == v.EpisodeUrl)
-            p.Status["episode"] = JsonSerializer.SerializeToNode(new { e.Id, e.Season, e.Number, e.Title, show = v.EpisodeShow?.Title, previous = e.Previous != null, next = e.Next != null }, Store.Json);
+            p.Status["episode"] = JsonSerializer.SerializeToNode(new { e.Id, e.Season, e.Number, e.Title, kind = v.EpisodeShow?.Kind, show = v.EpisodeShow?.Title, previous = e.Previous != null, next = e.Next != null }, Store.Json);
         return p.Status;
     }
 
@@ -182,6 +182,8 @@ public partial class MainWindow
             Show(v);
         }
         if (name == "previous") return await Hop(v, v.Episode?.Previous);
+        // In a module's own title, next is the next part, whatever else its page can step by.
+        if (name == "next" && v.Service?.Module != null && v.Episode?.Next != null) return await Hop(v, v.Episode.Next);
         return await v.Command(name, x) || name == "next" && await Hop(v, v.Episode?.Next);
     }
 }

@@ -98,8 +98,8 @@ function draw() {
   $('#mini strong').textContent = name; $('#mini small').textContent = sub;
   $('#mini .bar').style.setProperty('--at', p.duration ? Math.min(1, p.position / p.duration) : 0);
   paint($('#mini .thumb'), i?.poster || on?.icon);
-  const ep = p.episode; $('#episode').hidden = !ep; $('#prevEp').disabled = !ep?.previous; if (ep) $('#episode').textContent = ep.title ? say`Season ${ep.season}, episode ${ep.number}: ${ep.title}` : say`Season ${ep.season}, episode ${ep.number}`;
-  if (ep) $('#mini small').textContent = `S${ep.season} E${ep.number}, ${sub}`;
+  const ep = p.episode; $('#episode').hidden = !ep; $('#prevEp').disabled = !ep?.previous; const parts = ep && partsOf({ kind: ep.kind }); if (ep) $('#episode').textContent = parts ? ep.title || parts.title(ep) : ep.title ? say`Season ${ep.season}, episode ${ep.number}: ${ep.title}` : say`Season ${ep.season}, episode ${ep.number}`;
+  if (ep) $('#mini small').textContent = `${parts ? ep.title || parts.title(ep) : `S${ep.season} E${ep.number}`}, ${sub}`;
   if ($('#title').textContent !== name) { $('#title').textContent = name; move($('#title'), { opacity: [0, 1], transform: ['translateY(8px)', 'none'] }, 300); }
   $('#sub').textContent = p.note || (on ? (p.playing ? say`Playing on ${on.name}` : say`Paused on ${on.name}`) : say(p.playing ? 'Playing in the browser' : 'Paused in the browser'));
   picture($('#live .pic'), i, on?.icon);
@@ -174,7 +174,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-c]'); if (!b) return;
   navigator.vibrate?.(8); act(b.dataset.c);
 });
-$('#episode').addEventListener('click', () => { if (status?.item?.kind === 'tv') details(status.item); }); // its other episodes
+$('#episode').addEventListener('click', () => { if (hasEpisodes(status?.item)) details(status.item); }); // its other episodes
 $('#rew').addEventListener('click', () => act('seek', { by: -step() }));
 $('#ff').addEventListener('click', () => act('seek', { by: step() }));
 $('#rate').addEventListener('click', () => { const r = [1, 1.25, 1.5, 0.75, 0.9]; act('rate', { rate: r[(r.indexOf(+(status.player?.rate || 1).toFixed(2)) + 1) % r.length] }); });
@@ -409,7 +409,7 @@ function details(i) { skin.follow(i);
     !o.length && el('p', {}, i.kind === 'page' ? say('A saved page.') : say('Not on your services in the country the PC appears to be in.')),
     el('div', { class: 'also' }, saveButton(i), ...(['film', 'tv'].includes(i.kind) ? fromModules('titleButtons', i) : []), !ownKind(i.kind) && mine.recent.some(r => r.key === i.key) && el('button', { onclick: async () => { close(); try { await call('/v1/forget', { key: i.key }); toast(say`Removed ${i.title} from the list`); await fetchMine(); redraw(); } catch (e) { toast(e.message); } } }, svg('close'), say('Remove from recent'))),
     i.text && el('p', { class: 'text' }, i.text),
-    i.kind === 'tv' && /^ts\d+$/.test(i.key) && el('div', { id: 'eps' }, el('p', {}, say('Finding the episodes…'))),
+    hasEpisodes(i) && el('div', { id: 'eps' }, el('p', {}, finding(i))),
     el('div', { id: 'kin' }),
     here(o).length > 0 && el('div', { class: 'here' }, el('h3', {}, say('Watch on this phone instead')), el('div', {}, ...here(o).map(f => el('a', { href: f.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': say`Open on this phone in ${service(f.service).name}` }, icon(service(f.service)))))),
     (o.length || i.kind === 'page') && el('button', { class: 'page', onclick: () => { close(); start(i, o[0]?.service, false); } }, say('Open its page without playing'))));
@@ -425,7 +425,7 @@ function saveButton(i) {
   draw(); return b;
 }
 /* what else there is around a title: its episodes, and the others in its series or franchise */
-const hasEpisodes = i => i?.kind === 'tv' && /^ts\d+$/.test(i.key), kin = new Map();
+const hasEpisodes = i => i?.kind === 'tv' && /^ts\d+$/.test(i.key) || !!partsOf(i), finding = i => partsOf(i)?.finding() ?? say('Finding the episodes…'), kin = new Map();
 async function together(i) {
   if (!i || ownKind(i.kind) || !/^t[ms]\d+$/.test(i.key)) return [];
   if (kin.has(i.key)) return kin.get(i.key);
@@ -435,10 +435,12 @@ async function together(i) {
 let near = '';
 function drawNear(i) {
   const key = i?.key || '', eps = $('#showEps'), others = $('#showKin'), ep = status.player?.episode;
-  if (hasEpisodes(i)) eps.querySelector('small').textContent = ep ? say`You are on season ${ep.season}, episode ${ep.number}` : i.seasons ? many(i.seasons, '{0} season', '{0} seasons') : say('Choose another');
+  const parts = partsOf(i); if (hasEpisodes(i)) eps.querySelector('strong').textContent = parts ? parts.name() : say('Episodes');
+  if (parts) eps.querySelector('small').textContent = ep ? ep.title || parts.title(ep) : parts.choose();
+  else if (hasEpisodes(i)) eps.querySelector('small').textContent = ep ? say`You are on season ${ep.season}, episode ${ep.number}` : i.seasons ? many(i.seasons, '{0} season', '{0} seasons') : say('Choose another');
   if (key === near) return; near = key;
   eps.hidden = !hasEpisodes(i); others.hidden = true; $('#near').hidden = eps.hidden;
-  eps.onclick = () => { sheetOf(i.title, el('div', { id: 'eps' }, el('p', {}, say('Finding the episodes…')))); episodes(i).then(() => $('#eps [aria-current]')?.scrollIntoView({ block: 'center' })); };
+  eps.onclick = () => { sheetOf(i.title, el('div', { id: 'eps' }, el('p', {}, finding(i)))); episodes(i).then(() => $('#eps [aria-current]')?.scrollIntoView({ block: 'center' })); };
   together(i).then(groups => {
     if (near !== key || !groups.length) return;
     const g = groups[0], rest = g.items.filter(x => x.key !== key), at = g.items.findIndex(x => x.key === key);
@@ -465,18 +467,18 @@ function sheetOf(name, ...what) {
   openSheet($('#sheet')); $('#sheet').scrollTop = 0;
 }
 async function episodes(i) {
-  let seasons; const box = $('#eps');
-  try { seasons = (await call('/v1/episodes?q=' + encodeURIComponent(i.key))).seasons; } catch (e) { box.replaceChildren(el('p', {}, say('The episode list could not be reached.'))); return; }
+  let seasons; const box = $('#eps'), p = partsOf(i);
+  try { const r = await call('/v1/episodes?q=' + encodeURIComponent(i.key)); seasons = r.seasons; if (r.at) i = { ...i, episode: r.at }; } catch (e) { box.replaceChildren(el('p', {}, p ? p.failed() : say('The episode list could not be reached.'))); return; }
   if (!seasons.length) { box.remove(); return; }
   const whole = o => service(o.service)?.wholeShow, can = e => { const o = e.offers.filter(o => service(o.service)); return o.find(x => x.service === i.lastService && !whole(x)) || o.find(x => !whole(x)) || o[0]; };
   const list = el('ol'), draw = s => list.replaceChildren(...s.episodes.map(e => { const o = can(e);
-    const b = el('button', { onclick: () => { close(); toast(say`Starting ${i.title}, episode ${e.number}`); act('open', { key: i.key, service: o.service, episode: e.id, play: true }); } },
-      el('b', {}, String(e.number)), el('span', {}, el('strong', {}, e.title || say`Episode ${e.number}`), el('small', {}, [e.runtime && say`${e.runtime} min`, !o && say('not on your services')].filter(Boolean).join(', '))), o && icon(service(o.service)));
+    const b = el('button', { onclick: () => { close(); toast(p ? p.starting(i, e) : say`Starting ${i.title}, episode ${e.number}`); act('open', { key: i.key, service: o.service, episode: e.id, play: true }); } },
+      el('b', {}, String(e.number)), el('span', {}, el('strong', {}, e.title || (p ? p.title(e) : say`Episode ${e.number}`)), el('small', {}, [partDone(e), p && e.id === i.episode && p.here(), !o && say('not on your services')].filter(Boolean).join(', '))), o && !p && icon(service(o.service)));
     b.disabled = !o; if (e.id === (status?.item?.key === i.key && status.player?.episode?.id || i.episode)) b.setAttribute('aria-current', 'true'); return el('li', {}, b); }));
   const mine = status?.item?.key === i.key && status.player?.episode?.id || i.episode, at = Math.max(0, seasons.findIndex(s => s.episodes.some(e => e.id === mine)));
-  const pick = el('div', { class: 'pills', role: 'group', 'aria-label': say('Season') }, ...seasons.map((s, n) => el('button', { type: 'button', 'aria-pressed': String(n === at), onclick: e => {
-    for (const b of pick.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); draw(s); move(list, { opacity: [0, 1], transform: ['translateY(10px)', 'none'] }); } }, s.number ? say`Season ${s.number}` : s.title || say('Specials'))));
-  box.replaceChildren(el('h3', {}, say('Episodes')), seasons.length > 1 && pick, list); draw(seasons[at]); const b = pick.children[at]; pick.scrollLeft = b.offsetLeft - pick.offsetLeft - 20;
+  const pick = el('div', { class: 'pills', role: 'group', 'aria-label': p ? p.group() : say('Season') }, ...seasons.map((s, n) => el('button', { type: 'button', 'aria-pressed': String(n === at), onclick: e => {
+    for (const b of pick.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); draw(s); move(list, { opacity: [0, 1], transform: ['translateY(10px)', 'none'] }); } }, s.number ? say`Season ${s.number}` : s.title || (p ? p.name() : say('Specials')))));
+  box.replaceChildren(el('h3', {}, p ? p.name() : say('Episodes')), seasons.length > 1 && pick, list); draw(seasons[at]); const b = pick.children[at]; pick.scrollLeft = b.offsetLeft - pick.offsetLeft - 20;
 }
 const icon = (s, c = '') => { const letter = () => el('span', { class: `${c} letter`, role: 'img', 'aria-label': s.name }, s.name[0]); if (!s.icon) return letter(); const i = el('img', { src: s.icon, alt: s.name, class: c }); if (s.iconBack) i.style.background = s.iconBack; i.addEventListener('error', () => i.replaceWith(letter()), { once: true }); return i; };
 let moved = -1e9; const moving = () => performance.now() - moved < 250; // nothing is faded in or fetched while a list moves
