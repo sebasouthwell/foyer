@@ -2,6 +2,11 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.0.10
+
+- **Fixed**: the phone is smoother while something plays. Its lists are no longer drawn again every minute, and a skin’s effects take about half the work and hold still while you scroll.
+- **Changed**: play, pause and skipping back or forward show on the phone as soon as you press, without waiting for the PC.
+
 ## 1.0.9
 
 - **Changed**: if you have had Foyer since 1.0.5 or earlier, it asks when it first opens whether it may go on reading the lists on your services’ own pages. It reads nothing until you answer, and Settings has a switch for it.

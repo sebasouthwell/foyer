@@ -145,15 +145,31 @@ function gone(yes) {
   if (yes) { status = null; $('#live').hidden = $('#mini').hidden = true; for (const s of document.querySelectorAll('.sheet')) if (!s.hidden) { close(); break; } lockOff(); $('#scroll').scrollTop = 0; }
   else { lastLists = ''; drawTab(); }
 }
+/* A press shows at once. What the PC said before it, or while it was on its way, is out of date and is not drawn. */
+let presses = 0, acting = 0, wish = null; // wish: playing or paused, until the PC says the same or has had time to
+function granted(p) { if (!p || !wish) return; if (p.playing === wish.playing || Date.now() > wish.until) wish = null; else p.playing = wish.playing; }
+function foresee(c, b) {
+  const p = real(); if (!p) return;
+  if (c === 'toggle' || c === 'play' || c === 'pause') { p.playing = c === 'toggle' ? !p.playing : c === 'play'; wish = { playing: p.playing, until: Date.now() + 1500 }; }
+  else if (c === 'seek' && p.duration) p.position = Math.min(p.duration, Math.max(0, b?.to ?? p.position + b.by));
+  else return;
+  draw();
+}
 async function poll() {
-  try { status = await call('/v1/status'); services = status.services; failed = 0; gone(false); draw(); return true; }
+  const at = presses;
+  try { const s = await call('/v1/status'); failed = 0; if (at !== presses || acting) return true; granted(s.player); status = s; services = status.services; gone(false); draw(); return true; }
   catch (e) {
     // One quick second try tells a dropped packet from Foyer having closed.
     if (e.message !== 'unpaired') { if (++failed === 1) setTimeout(poll, 250); else if (failed === 2) gone(true); }
     return false;
   }
 }
-async function act(c, b) { try { await call('/v1/' + c, b || {}); await poll(); } catch (e) { if (e.message !== 'unpaired') toast(e.message); } }
+async function act(c, b) {
+  presses++; acting++; foresee(c, b); let wrong;
+  try { await call('/v1/' + c, b || {}); } catch (e) { wrong = e; wish = null; }
+  acting--; if (wrong?.message === 'unpaired') return; if (wrong) toast(wrong.message);
+  await poll();
+}
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-c]'); if (!b) return;
   navigator.vibrate?.(8); act(b.dataset.c);
@@ -455,7 +471,7 @@ const longWord = t => { const n = Math.max(...t.split(/[\s-]+/).map(w => w.lengt
 const tile = i => {
   const o = offers(i), art = el('span', { class: 'art' }, i.title);
   if (i.poster) { const p = el('img', { src: i.poster, alt: '', loading: 'lazy' }); p.addEventListener('error', () => p.remove());
-    if (!arrived.has(i.poster)) p.addEventListener('load', () => { arrived.add(i.poster); move(p, { opacity: [0, 1] }, 300); }, { once: true }); art.append(p); if (ownKind(i.kind)?.lettering) art.append(el('span', { class: 'words' + longWord(i.title) }, el('strong', {}, i.title), i.author && el('small', {}, i.author))); }
+    if (!arrived.has(i.poster)) p.addEventListener('load', () => { arrived.add(i.poster); move(p, [{ opacity: 0 }, {}], 300); }, { once: true }); art.append(p); if (ownKind(i.kind)?.lettering) art.append(el('span', { class: 'words' + longWord(i.title) }, el('strong', {}, i.title), i.author && el('small', {}, i.author))); }
   if (o[0] && !ownKind(i.kind)) art.append(icon(service(o[0].service), 'badge'));
   if (i.position && i.duration) { const b = el('i'); b.style.setProperty('--at', Math.min(1, i.position / i.duration)); art.append(b); }
   const lettered = ownKind(i.kind)?.lettering && i.poster; // its cover says title and author already
@@ -520,14 +536,16 @@ function drawTab() {
   const at = only && service(only)?.name, name = at ? (tab === 'film' ? say`Popular films on ${at}` : say`Popular TV shows on ${at}`) : say(tab === 'film' ? 'Popular films' : 'Popular TV shows');
   put(p?.items ? row(name, p.items.map(own), true) || note(at ? say`Nothing is listed for ${at} in this country just now.` : say('Nothing is listed on your services in this country just now.')) : note(p?.error || say('Loading…')));
 }
-const marks = () => mine.recent.map(r => r.key + Math.round((r.position || 0) / 60)).join();
+// How far each title is, in minutes. The one that plays moves on all the time, and the lists are not drawn again for that.
+const minute = i => real() && i.key === status?.item?.key ? 'now' : Math.round((i.position || 0) / 60);
+const marks = () => mine.recent.map(r => r.key + minute(r)).join();
 function home() {
   popular('film'); popular('tv');
   const f = browsed.get('film|'), t = browsed.get('tv|');
   const going = i => i.position && i.duration && i.position / i.duration < .93, now = i => i.key !== status?.item?.key || !real();
   // The stage takes what was watched last. A module's own title takes it only when there is nothing to watch.
   const first = [...mine.recent].filter(i => offers(i).length).sort((x, y) => (going(y) ? 1 : 0) - (going(x) ? 1 : 0) || new Date(y.at || 0) - new Date(x.at || 0))[0] || [...mine.saved, ...(f?.items || []), ...fromModules('spare')].find(i => offers(i).length);
-  const key = 'home' + JSON.stringify([mine.recent, mine.saved, fromModules('items')].map(l => l.map(i => [i.key, i.poster, Math.round((i.position || 0) / 60), i.offers?.length]))) + services.map(s => s.id) + !!real() + status?.item?.key + JSON.stringify(mine.marks) + [f, t].map(p => p?.items?.slice(0, 40).map(i => i.key));
+  const key = 'home' + JSON.stringify([mine.recent, mine.saved, fromModules('items')].map(l => l.map(i => [i.key, i.poster, minute(i), i.offers?.length]))) + services.map(s => s.id) + !!real() + status?.item?.key + JSON.stringify(mine.marks) + [f, t].map(p => p?.items?.slice(0, 40).map(i => i.key));
   if (key === lastLists) return; lastLists = key;
   const more = (name, kind, p) => { const r = p?.items && row(name, p.items.slice(0, 40).map(own)); r?.querySelector('h2').append(el('button', { class: 'all', onclick: () => go(kind) }, say('See all'))); return r; };
   put(!real() && first && stage(first), el('div', { class: 'row services' }, ...services.map(s => el('button', { 'aria-label': say`Open ${s.name} on the PC`, onclick: () => act('open', { service: s.id }) }, icon(s)))),

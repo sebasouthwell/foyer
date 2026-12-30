@@ -2,8 +2,8 @@
 /* A skin's effects, on one see-through canvas above the screen. Nothing here can be pressed or read by anything else.
    They stop while something covers Foyer's own screens or the page is hidden, and stand still for people who ask for less motion. */
 const effects = (() => {
-  const still = matchMedia('(prefers-reduced-motion: reduce)'), SCALE = .6, FPS = 30;
-  let canvas, c, W = 0, H = 0, list = [], running = false, paused = false, last = 0, accent = '#ffffff', sparks = [], glitchAt = 0;
+  const still = matchMedia('(prefers-reduced-motion: reduce)'), phone = location.protocol !== 'https:', SCALE = phone ? .45 : .6, FPS = phone ? 20 : 30; // a phone has less to spare, and a battery
+  let canvas, c, W = 0, H = 0, list = [], running = false, paused = false, last = 0, accent = '#ffffff', sparks = [], glitchAt = 0, moved = -1e9;
   const rand = (a, b) => a + Math.random() * (b - a), rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(',');
   const puffs = new Map();
   function puff(col) { // one soft cloud, drawn once for each colour
@@ -99,7 +99,7 @@ const effects = (() => {
 
   function size() { if (!canvas) return; W = canvas.width = Math.ceil(innerWidth * SCALE); H = canvas.height = Math.ceil((canvas.clientHeight || innerHeight) * SCALE); if (still.matches) frame(0, true); }
   function frame(ms, once) {
-    if (!once) { if (!running) return; requestAnimationFrame(frame); if (ms - last < 1000 / FPS - 3) return; }
+    if (!once) { if (!running) return; requestAnimationFrame(frame); if (ms - last < 1000 / FPS - 3 || ms - moved < 160) return; }
     last = ms; const t = ms / 1000 + 40;
     c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, W, H); c.globalCompositeOperation = 'lighter';
     for (const e of list) if (!once || ['mist', 'dust', 'shatter'].includes(e.kind)) KINDS[e.kind].draw(e, t, .4 + e.speed * 1.2, once);
@@ -114,6 +114,8 @@ const effects = (() => {
     if (!running) { running = true; requestAnimationFrame(frame); }
   }
   addEventListener('resize', size); addEventListener('tall', size); document.addEventListener('visibilitychange', go); still.addEventListener('change', go);
+  // On a phone they hold still while a list moves, so that all it has goes to the scrolling.
+  if (phone) addEventListener('scroll', () => { moved = performance.now(); }, { capture: true, passive: true });
   // Magic answers a press.
   addEventListener('pointerdown', e => { if (running && list.some(x => x.kind === 'sigils' || x.kind === 'embers')) sparks.push(...many(14, () => ({ x: e.clientX * SCALE, y: e.clientY * SCALE, vx: rand(-2.2, 2.2), vy: rand(-2.6, 1), a: rand(.6, 1), col: accent }))); }, { passive: true });
 

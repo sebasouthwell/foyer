@@ -139,3 +139,7 @@ button{transition:background-color .15s,transform .15s}.keys button,.quad button
 .tile[aria-current] .art{outline:3px solid var(--bulb);outline-offset:3px}.tile[aria-current] small{color:var(--bulb)}
 #kin .eh{display:flex;align-items:center;justify-content:space-between;gap:12px}#kin h3{font:650 21px/1.2 var(--head),sans-serif;font-stretch:88%}#kin .eh button{min-height:44px;padding:0;background:none;color:var(--mist);flex:none}#kin .row{margin:0 -20px;padding-left:20px;padding-right:20px;scroll-padding:20px}
 #eps li button{border-radius:14px}#eps li [aria-current]{background:color-mix(in srgb, var(--bulb) 12%, transparent);margin:0 -12px;width:calc(100% + 24px);padding-left:12px;padding-right:12px}
+/* The skin's layers, for a phone: blending over the whole page, or a filter on every poster, would have it all drawn again for each frame. */
+body #effects{mix-blend-mode:normal}
+.tile:not([data-old],[data-held]) .art{isolation:isolate}.tile:not([data-old],[data-held]) .art>img:not(.badge){filter:none;transition:none}.tile:not([data-old],[data-held]) .art>:is(.badge,i,.words){z-index:1}
+.tile:not([data-old],[data-held]) .art::after{content:"";position:absolute;inset:0;background:#000;opacity:calc(1 - var(--dim,1));pointer-events:none}.tile:not([data-old],[data-held]):active .art::after{opacity:0}
