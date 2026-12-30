@@ -196,7 +196,7 @@
       if (n != null && way[kind]) { const w = way[kind], now = await w.list(); if (now?.[n]?.name === name) { await w.set(n); await new Promise(r => setTimeout(r, 250)); } list = await w.list(); }
       else for (const w of waysTo(kind)) { list = await w.list().catch(() => null); if (list?.length) { way[kind] = w; break; } }
     } catch { }
-    choices = { busy: false, list: list?.length ? list.slice(0, 60) : null };
+    choices = { busy: false, list: list?.length ? list.slice(0, 150) : null };
   }
   /* Panels for the phone. What a module says is cut down to plain text here, so that a page can put nothing else on the phone. */
   const cut = (t, n) => String(t ?? '').slice(0, n);

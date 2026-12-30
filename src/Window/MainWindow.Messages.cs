@@ -132,6 +132,7 @@ public partial class MainWindow
             case "updateLook": await LookForUpdate(true); break;
             case "update": await Update(); break;
             case "updatePage": OpenReleases(); break;
+            case "support": OpenSupport(); break;
             case "outputs": PushOutputs(); break;
             case "output": if (ChooseOutput(S("screen"), S("sound")) is { } wrong) { Toast(wrong); PushOutputs(); } break;
             case "minimise": SystemCommands.MinimizeWindow(this); break;

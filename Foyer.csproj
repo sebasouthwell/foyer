@@ -2,13 +2,15 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <!-- The one place the version is written. tools/release.ps1 makes a release of it. -->
-    <Version>1.0.4</Version>
+    <Version>1.0.5</Version>
     <!-- What built modules are tied to. It stays the same from one release to the next, so that they keep working after an
          update. Raise it only together with Manifest.Standard, when old modules really would break. -->
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- Where updates come from. Change it in a fork. -->
     <RepositoryUrl>https://github.com/sebasouthwell/foyer</RepositoryUrl>
+    <!-- Where Settings > About leads people who want to say thanks. Change it in a fork, or leave it empty for no button. -->
+    <SupportUrl>https://buymeacoffee.com/sebasouthwell</SupportUrl>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
@@ -25,6 +27,7 @@
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="Repository" Value="$(RepositoryUrl)" />
+    <AssemblyMetadata Include="Support" Value="$(SupportUrl)" />
     <!-- A copy with someone's own parts in it must not be replaced by the public one. -->
     <AssemblyMetadata Include="Own" Value="yes" Condition="Exists('private.json')" />
   </ItemGroup>

@@ -269,17 +269,45 @@ async function where() {
 $('#where').addEventListener('click', where);
 
 /* subtitles and spoken language, as far as the player on the PC lets them be reached */
+/* The languages this phone is set to, by the names a service may use for them. */
+const spoken = (() => { try { return [...new Set(navigator.languages.flatMap(l => { const code = l.split('-')[0]; return ['en', l].map(x => plain(new Intl.DisplayNames([x], { type: 'language' }).of(code))); }))]; } catch { return []; } })();
+const chosen = kind => { try { return JSON.parse(localStorage['chose-' + kind]) || []; } catch { return []; } };
 async function languageSheet() {
   const b = $('#subs'); if (b.disabled) return; b.disabled = true; toast('Looking for the languages');
-  const parts = [['subtitles', 'Subtitles'], ['audio', 'Spoken language']], got = {};
-  const draw = () => $('#sheet').replaceChildren(el('button', { class: 'x', 'data-close': '', 'aria-label': 'Close' }, svg('close')), el('div', { class: 'where' }, ...parts.filter(([k]) => got[k]).flatMap(([k, name]) => [el('h2', { id: 'w-' + k }, name),
-    el('div', { role: 'radiogroup', 'aria-labelledby': 'w-' + k }, ...got[k].map((c, i) => el('button', { role: 'radio', 'aria-checked': String(c.on), onclick: async () => {
-      const all = [...$('#sheet').querySelectorAll('[role=radio]')]; for (const x of all) x.disabled = true;
-      try { got[k] = (await call('/v1/' + k, { choice: i, name: c.name })).choices; draw(); } catch (e) { if (e.message !== 'unpaired') toast(e.message); for (const x of all) x.disabled = false; } } }, el('span', {}, c.name))))])));
-  // One after the other, since some players keep both in one menu.
-  let why; for (const [k] of parts) try { got[k] = (await call('/v1/' + k)).choices; } catch (e) { why ??= e.message; }
-  if (Object.keys(got).length) { draw(); openSheet($('#sheet')); } else if (why !== 'unpaired') toast(why);
-  b.disabled = false;
+  const kinds = { subtitles: 'Subtitles', audio: 'Spoken language' }, got = {}, why = {}, picks = {}; let tab = 'subtitles', busy = Promise.resolve();
+  // One thing at a time, since some players keep both in one menu.
+  const ask = (k, body) => busy = busy.catch(() => { }).then(() => call('/v1/' + k, body)).then(r => { got[k] = r.choices; });
+  const load = k => ask(k).then(() => {
+    // The likely ones: off, what is on, what was chosen before, the original and the phone's own languages. The order stays as it is while the sheet is open.
+    const all = got[k].map((c, i) => i), n = i => plain(got[k][i].name), before = chosen(k), top = new Set(all.filter(i => n(i) === 'off'));
+    for (const i of all) if (got[k][i].on) top.add(i);
+    for (const x of before) for (const i of all) if (got[k][i].name === x) top.add(i);
+    for (const i of all) if (top.size < 8 && (/\boriginal\b/.test(n(i)) || spoken.some(s => n(i).startsWith(s)))) top.add(i);
+    picks[k] = all.length > 8 ? [...top] : null;
+  }).catch(e => { why[k] = e.message; });
+
+  const find = el('input', { type: 'search', placeholder: 'Find a language', 'aria-label': 'Find a language', autocomplete: 'off', enterkeyhint: 'search', oninput: () => fill() });
+  const list = el('div', { class: 'tongues', role: 'radiogroup' }), tabs = el('div', { class: 'tabs', role: 'tablist' }, ...Object.entries(kinds).map(([k, name]) => el('button', { role: 'tab', 'data-k': k, onclick: () => { tab = k; find.value = ''; fill(); list.scrollTop = 0; } }, name, el('small', {}))));
+  const choose = async i => {
+    const k = tab, name = got[k][i].name, was = got[k]; if (was[i].on) return; navigator.vibrate?.(8);
+    got[k] = was.map((c, j) => ({ ...c, on: i === j })); fill(); // at once; the PC's own answer follows
+    try { await ask(k, { choice: i, name }); if (plain(name) !== 'off') localStorage['chose-' + k] = JSON.stringify([name, ...chosen(k).filter(x => x !== name)].slice(0, 4)); } catch (e) { got[k] = was; if (e.message !== 'unpaired') toast(e.message); }
+    fill();
+  };
+  const row = i => el('button', { role: 'radio', 'aria-checked': String(got[tab][i].on), onclick: () => choose(i) }, el('span', {}, got[tab][i].name));
+  const fill = () => {
+    for (const x of tabs.children) { const k = x.dataset.k; x.setAttribute('aria-selected', String(k === tab)); x.lastChild.textContent = got[k] ? got[k].find(c => c.on)?.name || '' : why[k] ? 'Not available' : 'Looking'; }
+    list.setAttribute('aria-label', kinds[tab]); const c = got[tab], likely = picks[tab], q = plain(find.value.trim()); find.hidden = !likely;
+    if (!c) { list.replaceChildren(el('p', {}, why[tab] || 'Looking on the PC')); return; }
+    const all = c.map((_, i) => i), at = list.scrollTop, hits = q && all.filter(i => plain(c[i].name).includes(q));
+    list.replaceChildren(...(!likely ? all.map(row) : q ? (hits.length ? hits.map(row) : [el('p', {}, `Nothing here is called “${find.value.trim()}”.`)]) : [...likely.map(row), el('h3', {}, 'All languages'), ...all.filter(i => !likely.includes(i)).sort((x, y) => c[x].name.localeCompare(c[y].name)).map(row)]));
+    list.scrollTop = at;
+  };
+  await load('subtitles');
+  if (why.subtitles) { await load('audio'); if (why.audio) { b.disabled = false; if (why.subtitles !== 'unpaired') toast(why.subtitles); return; } tab = 'audio'; }
+  $('#sheet').replaceChildren(el('button', { class: 'x', 'data-close': '', 'aria-label': 'Close' }, svg('close')), el('div', { class: 'where languages' }, el('h2', {}, 'Language'), tabs, find, list));
+  fill(); openSheet($('#sheet')); b.disabled = false;
+  if (!got.audio && !why.audio) load('audio').then(fill);
 }
 $('#subs').addEventListener('click', languageSheet);
 

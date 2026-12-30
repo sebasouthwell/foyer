@@ -8,7 +8,7 @@ const tabFor = n => TABS.findLast(t => n >= t[2])[0];
 // Other words people may look for, by the heading of the section.
 const ALSO = { 'Your services': 'login account password icon logo country vpn', Look: 'theme colour color dark skin logo font', 'Screen and sound': 'tv television monitor display speaker audio volume',
   Playing: 'full screen fullscreen', Controller: 'gamepad joystick xbox playstation', 'Browser extensions': 'chrome edge brave addon add-on plugin crx menu popup', Skipping: 'advert intro recap credits', Speed: 'slow fast memory startup', 'What you watch': 'history privacy recent',
-  'Phone remote': 'iphone ipad android mobile wifi qr pair', 'Local control': 'api token port script stream deck', 'Add apps and skins': 'github import module extension plugin zip', 'About Foyer': 'update upgrade version release', 'Getting started': 'help tour welcome' };
+  'Phone remote': 'iphone ipad android mobile wifi qr pair', 'Local control': 'api token port script stream deck', 'Add apps and skins': 'github import module extension plugin zip', 'About Foyer': 'update upgrade version release support donate thanks', 'Getting started': 'help tour welcome' };
 
 /** Goes to Settings, on the tab named. */
 function openSettings(tab) { setView.find = ''; if (tab) setView.tab = tab; send('screen', { id: 'settings' }); if (state.active === 'settings') drawSettings(); }

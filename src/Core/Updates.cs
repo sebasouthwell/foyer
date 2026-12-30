@@ -17,6 +17,8 @@ public static class Updates
     static string? About(string key) => typeof(Updates).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == key)?.Value;
     public static readonly string Version = typeof(Updates).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
     /// <summary>The repository as owner/name, from Foyer.csproj, so that a fork looks at its own releases.</summary>
+    /// <summary>Where to say thanks to whoever made this Foyer, or null.</summary>
+    public static readonly string? Support = About("Support") is { } s && s.StartsWith("https://") ? s : null;
     public static readonly string Repository = About("Repository") is { } r && Uri.TryCreate(r, UriKind.Absolute, out var u) ? u.AbsolutePath.Trim('/') : "";
     /// <summary>Built with things of someone's own in it (there was a private.json). The public version would take those away.</summary>
     public static readonly bool Own = About("Own") == "yes";

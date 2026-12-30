@@ -35,6 +35,7 @@ function aboutLines(toggle) {
     f && !about.own && !about.installed && h('p', {}, 'This copy was built by hand, so it cannot update itself. The installer on GitHub makes one that can.'),
     f?.notes && h('details', { open: can }, h('summary', {}, `What is new in ${f.version}`), h('div', { class: 'notes' }, notes(f.notes))),
     toggle('Look for updates once a day', 'Asks GitHub for the latest version of Foyer and of what you added from there. Nothing is installed until you say so.', 'updates'),
+    about.support && h('div', { class: 'line' }, h('span', { class: 'what' }, 'Enjoying Foyer?', h('small', {}, 'It is free. A coffee helps keep it going. Opens in your usual browser.')), h('button', { class: 'btn', id: 'coffee', onclick: () => send('support') }, icon('i-cup'), 'Buy me a coffee')),
     h('p', { class: 'fine' }, 'Foyer is an independent, unofficial project. It is not affiliated with, endorsed by or connected to any of the services, extensions or companies it names. Names and trademarks belong to their owners, and each service’s own terms apply.')];
 }
 // Release notes are written in Markdown. Only lists, headings and paragraphs matter here, and all of it stays plain text.

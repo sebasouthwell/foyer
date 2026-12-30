@@ -9,7 +9,7 @@ public partial class MainWindow
     Updates.Found? _found; string _updating = "", _updateError = ""; int _updatePercent; // updating: "", looking, downloading or installing
     void PushAbout() => Post(new
     {
-        type = "about", version = Updates.Version, own = Updates.Own, installed = Updates.Installed, repository = Updates.Repository, state = _updating, percent = _updatePercent, error = _updateError,
+        type = "about", version = Updates.Version, own = Updates.Own, installed = Updates.Installed, repository = Updates.Repository, support = Updates.Support != null, state = _updating, percent = _updatePercent, error = _updateError,
         looked = _store.Settings.LookedForUpdate, found = _found == null ? null : new { _found.Version, _found.Notes, _found.Page, _found.Released, ready = _found.Setup != "" },
     });
 
@@ -70,5 +70,7 @@ public partial class MainWindow
             PushAbout();
         }
     }
+    // In the usual browser, where people are signed in to pay, and not inside Foyer.
+    void OpenSupport() { if (Updates.Support is { } at) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(at) { UseShellExecute = true }); }
     void OpenReleases() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_found?.Page ?? $"https://github.com/{Updates.Repository}/releases") { UseShellExecute = true });
 }

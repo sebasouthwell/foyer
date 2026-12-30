@@ -2,6 +2,10 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.0.5
+- **Changed**: on the phone, subtitles and spoken language have a tab each. The ones you are likely to want come first, and the rest can be searched.
+- **Added**: a “Buy me a coffee” button in Settings > About Foyer.
+
 ## 1.0.4
 - **Added**: the phone can turn subtitles on and off, and choose their language and the spoken one, where the service’s player allows it.
 - **Added**: Teleparty’s chat on the phone, with its reactions.
