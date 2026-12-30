@@ -71,11 +71,11 @@ public class Service
                     if (imported)
                     {
                         s.From = Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(dir)));
-                        if (all.Find(s.Clashes) is { } o) throw new InvalidDataException($"{o.Name} is already there");
+                        if (all.Find(s.Clashes) is { } o) throw new InvalidDataException(Say($"{o.Name} is already there"));
                     }
                     all.Add(s);
                 }
-                catch (Exception e) { Imports.Trouble[Path.GetFileName(dir)] = e is InvalidDataException ? e.Message : "It may be made for another version of Foyer."; Store.Log($"service {Path.GetFileName(dir)} left out: {e.Message}"); }
+                catch (Exception e) { Imports.Trouble[Path.GetFileName(dir)] = e is InvalidDataException ? e.Message : Say("It may be made for another version of Foyer."); Store.Log($"service {Path.GetFileName(dir)} left out: {e.Message}"); }
         }
         Take(Directory.Exists(own) ? Directory.GetDirectories(own) : [], false);
         Take(Imports.Folders("services"), true);

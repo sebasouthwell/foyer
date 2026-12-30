@@ -6,20 +6,12 @@ namespace Foyer;
 // Recognising what a page is about, saving it, and remembering what is watched.
 public partial class MainWindow
 {
-    static string CleanTitle(string t)
-    {
-        t = Regex.Replace(t, $@"\s*[|–—-]\s*({string.Join('|', Services.All.Where(s => s.Module == null).SelectMany(s => s.PageNames.Prepend(Regex.Escape(s.Name))))}|Watch on .*)(\s.*)?$", "", RegexOptions.IgnoreCase);
-        t = Regex.Replace(t, @"^(Watch|Prime Video:|Amazon\.co\.uk:)\s+", "", RegexOptions.IgnoreCase);
-        t = Regex.Replace(t, @"\s+(online|Season \d+.*|- Season \d+.*|- Watch .*)$", "", RegexOptions.IgnoreCase);
-        return t.Trim();
-    }
-
     /// <summary>Works out which film or show a service's page is about. Null when it cannot be told for certain.</summary>
     async Task<(Item? Item, List<string> Names, JsonObject? Page)> Identify(View v)
     {
         var page = (await v.Ask("f.page()"))[0].Value as JsonObject;
         var names = new[] { "player", "media", "heading", "og", "doc" }.Select(k => (string?)page?[k]).OfType<string>()
-            .Select(s => CleanTitle(s.Split('\n')[0])).Where(s => s.Length > 1 && !Services.All.Any(x => Catalogue.SameTitle(x.Name, s))).Distinct().ToList();
+            .Select(s => TitleNames.Clean(s.Split('\n')[0])).Where(s => s.Length > 1 && !Services.All.Any(x => Catalogue.SameTitle(x.Name, s))).Distinct().ToList();
         if (v.Service is { } s)
             foreach (var n in names.Take(4))
             {
@@ -37,7 +29,7 @@ public partial class MainWindow
 
     async Task SavePage()
     {
-        if (_active is not { } v || v.Core == null) { Toast("Open something first, then save it"); return; }
+        if (_active is not { } v || v.Core == null) { Toast(Say("Open something first, then save it")); return; }
         var url = v.Core.Source;
         if (!Services.IsWeb(url)) return;
         // Prefer the real film or show, with its artwork and links, over a bare bookmark.

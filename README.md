@@ -30,7 +30,7 @@ The installer is not signed, so Windows may say it does not know it: choose More
 
 Foyer looks for a newer version once a day and shows a small bell beside the window buttons when there is one. **Update** there downloads it, checks it against GitHub's fingerprint, and opens Foyer again. Nothing is installed until you press it. What has changed is in [CHANGELOG.md](CHANGELOG.md).
 
-A short tour runs the first time it opens. Then sign in to each service from Settings.
+A short tour runs the first time it opens. It asks for your language, which skin you like, which services you use, and whether Foyer may bring in lists from them. Then sign in to each service from Settings.
 
 ## Keys
 | Key | Does |
@@ -107,6 +107,7 @@ Codes last 60 seconds and allow five tries. Set `FOYER_REMOTE_LOOPBACK=1` when t
 | `src/Titles` | The film and TV catalogue, grouping by series, which country the PC appears to be in |
 | `src/Control` | Local API, phone remote, screens and sound |
 | `src/Window` | The main window, one file for each job: `Views`, `Opening`, `Playback`, `Layout`, `Search`, `Watching`, `Panels`, `Settings`, `Messages`, `Api`, `Country`, `Outputs`, and `Host`, the only one that deals with modules |
+| `languages/` | Every text Foyer shows, one file for each language |
 | `ui/` | Foyer's own screens. `app.js` the main one, `welcome.js` the tour, `phone-panel.js`, `modules.js` the hooks for modules, `player.js` runs in every page that is opened, `remote/` the phone page |
 
 ### Every app declares itself
@@ -127,6 +128,17 @@ rail button, the switches and the phone's options come with it. `modules/telepar
 ### Add a skin
 
 The paintbrush on the left rail (and on the phone's home screen) changes the skin. A new one is a folder in `skins/` with a `foyer.json`; "Skins" in `docs/app-standard.md` lists what it can change. Settings > Add apps and skins takes one from GitHub, a `.zip`, or a folder's `foyer.json`, and it can be worn at once.
+
+### Add a language
+Foyer comes in English and French. Another language is one file, `languages/<code>.json`, with the English text on the left and yours on the right:
+```json
+{ "language": "Deutsch", "words": { "Close": "Schließen", "Version {0} is out": "Version {0} ist da" } }
+```
+- Make the file with its own name in `language` and an empty `words`, then run `tools\words.ps1`: it fills in every text there is, with `""` for what is still to be written. `{0}` and `{1}` stand for names and numbers, and may go anywhere in the sentence.
+- A text you leave out or empty stays in English, so an unfinished language works too.
+- To try one without building, put the file in `%LOCALAPPDATA%\Foyer\languages` and open Foyer again. It appears in Settings > Look. A file there with the code of a language that Foyer has changes only the texts in it.
+
+In the code, `say('Close')` and ``say`Version ${v} is out` `` look a text up on the screens, `Say("Close")` and `Say($"Version {v} is out")` in C#. Run `tools\words.ps1` after changing one; the tests fail if the lists are behind or the French is incomplete. The descriptions of films and shows are asked for in Foyer's language. Titles stay as they are in the English catalogue, because what plays on a service is matched by them.
 
 ### Add from GitHub, and sharing what you make
 Settings > Extras adds Chromium extensions: ones already in Chrome, Edge or Brave, or a `.crx`, a `.zip` or an unpacked folder. Foyer shows what one can do before adding it, keeps its own copy in the data folder, and opens its menu beside the page. Foyer's own screens run in a separate browser profile, out of reach of extensions. Extensions that need a full browser (native programs, tab groups, permission prompts) may not work, and Manifest V2 ones do not.
@@ -166,6 +178,9 @@ What goes out: searches and title names to JustWatch, IMDb ids to Wikidata, a co
 - The WebView2 control closes its parent window when a page calls `window.close()`. The `Closing` handler vetoes that; do not remove it.
 - Module settings are kept in `library.json` beside Foyer's own (`Settings.More`), so removing a module loses nothing if it comes back.
 - Data: `%LOCALAPPDATA%\Foyer` (`library.json` holds favourites, settings and the API token; `browser\` holds sign-ins; `foyer.log`).
+
+## Tests
+`dotnet test tests` checks title matching, phone pairing, what may be added from GitHub, Foyer's texts, and the buttons on saved pages of each service. GitHub runs it for every push and pull request. [tests/README.md](tests/README.md) says how to add a page.
 
 ## Build
 You need Windows 10 or 11, the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) and the WebView2 Runtime, which Windows 11 already has.

@@ -1,5 +1,7 @@
 // The party's chat, for the phone. It is a page of Teleparty's own inside the film's page, or, in its older form, part of
 // the film's page itself. This runs in both, and answers from the one that has the box to type in.
+// What it says on the phone is in English here, and the phone looks up its words: later('Teleparty chat'), later('Nobody has said anything yet.'), later('Message the party'), later('Send'),
+// later('React with heart'), later('React with laugh'), later('React with surprise'), later('React with cry'), later('React with angry'), later('React with fire'), later('Sent a GIF')
 ({
   phone(page) {
     const own = /(^|\.)teleparty\.com$/.test(location.hostname) && /\/sidebar/.test(location.pathname);

@@ -157,7 +157,7 @@ span.mark { background: #c98be0; }
 
 /* ---- settings ---- */
 #settings:not([hidden]) { height: 100%; display: grid; grid-template: auto minmax(0, 1fr) / 210px minmax(0, 1fr); column-gap: 36px; padding: 30px 40px 0; user-select: text; }
-#settings > header { grid-column: 1 / -1; display: flex; align-items: center; gap: 28px; padding-bottom: 20px; } #setFind { width: min(340px, 40vw); }
+#settings > header { grid-column: 1 / -1; display: flex; align-items: center; gap: 28px; padding-bottom: 20px; } #setFind { width: min(340px, 40vw); } #setTour { margin-left: auto; }
 #settings nav { display: flex; flex-direction: column; gap: 3px; overflow-y: auto; scrollbar-width: none; padding: 4px 4px 30px; user-select: none; }
 #settings [role=tab] { flex: none; position: relative; text-align: left; padding: 10px 14px; border-radius: 10px; background: none; color: var(--mist); font-size: 16px; white-space: nowrap; }
 #settings [role=tab]:hover { background: var(--wall); color: var(--paper); } #settings [role=tab][aria-selected=true] { background: var(--velvet); color: var(--paper); font-weight: 600; }
@@ -221,6 +221,9 @@ pre { font: 13.500px/1.6 Consolas, monospace; background: var(--wall); border-ra
 .own-panel .address { color: var(--paper); font-weight: 600; user-select: text; overflow-wrap: anywhere; } .own-panel summary { cursor: pointer; } .own-panel details p { margin-top: 6px; } .own-panel .line { width: 100%; }
 
 /* ---- the welcome tour: one circle of light that travels ---- */
+#tour .tongues { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 18px 0 20px; }
+#tour .tongues button { padding: 8px 16px; border-radius: 99px; border: 2px solid transparent; background: var(--velvet); color: var(--paper); font: inherit; }
+#tour .tongues [aria-pressed=true] { border-color: var(--bulb); }
 #tour { position: fixed; inset: 0; z-index: 50; overflow: hidden; clip-path: polygon(0 0, calc(100% - 144px) 0, calc(100% - 144px) var(--bar), 100% var(--bar), 100% 100%, 0 100%); /* the window's own buttons stay usable */ }
 .spot { position: absolute; box-shadow: 0 0 0 3px var(--bulb), 0 0 60px 6px color-mix(in srgb, var(--bulb) 33%, transparent), 0 0 0 200vmax color-mix(in srgb, color-mix(in srgb, var(--night) 55%, #000) 85%, transparent); transition: left .42s cubic-bezier(.3,.9,.3,1), top .42s cubic-bezier(.3,.9,.3,1), width .42s cubic-bezier(.3,.9,.3,1), height .42s cubic-bezier(.3,.9,.3,1), border-radius .42s, background .3s; }
 .spot.hello { background: var(--night); animation: lights .7s cubic-bezier(.2,.9,.3,1); }
@@ -242,6 +245,10 @@ pre { font: 13.500px/1.6 Consolas, monospace; background: var(--wall); border-ra
 /* ---- look ---- */
 #bar .skin-logo { padding: 0 4px 0 14px; } #bar .skin-logo ~ #toast { left: calc(var(--rail) + 14px); }
 @media (max-width: 1080px) { #bar .skin-logo { display: none; } } body:not(.own) #bar .skin-logo { display: none; }
+.pick-services .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 12px; margin: 22px 0 14px; }
+.pick-services .cards button { display: grid; justify-items: center; gap: 10px; padding: 16px 8px 12px; border-radius: 12px; background: var(--velvet); font-size: 15px; } .pick-services .cards .logo { width: 44px; height: 44px; font-size: 22px; }
+.pick-services .cards [aria-pressed=true] { box-shadow: inset 0 0 0 3px var(--bulb); } .pick-services .cards [aria-pressed=false] { opacity: .55; } .pick-services .cards button:hover { opacity: 1; }
+.pick-services .line { text-align: left; }
 .skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 14px; margin: 14px 0 8px; }
 .skins button { display: grid; gap: 10px; padding: 0; text-align: left; align-content: start; border-radius: 12px; } .skins small { color: var(--mist); font-size: 13px; line-height: 1.35; display: block; }
 .skins .swatch { display: flex; align-items: flex-end; height: 84px; border-radius: 12px; overflow: hidden; } .skins .swatch i { flex: 1; height: 26px; } .skins .swatch i:nth-child(1) { flex: 3; height: 0; }

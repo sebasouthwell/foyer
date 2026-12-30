@@ -30,8 +30,9 @@ function bySeries(items) {
 }
 /* A small store in the browser itself: shown at once on opening, then replaced when the real answer comes. */
 const keep = {
-  get(k, mark) { try { const v = JSON.parse(localStorage['kept:' + k]); return v.mark === mark ? v.is : null; } catch { return null; } },
-  set(k, mark, is) { try { localStorage['kept:' + k] = JSON.stringify({ mark, is }); } catch { keep.clear(); } }, // full: start again
+  // Descriptions differ from one language to another, so what was kept in one is not shown in the next.
+  get(k, mark) { try { const v = JSON.parse(localStorage['kept:' + k]); return v.mark === mark + words.code ? v.is : null; } catch { return null; } },
+  set(k, mark, is) { try { localStorage['kept:' + k] = JSON.stringify({ mark: mark + words.code, is }); } catch { keep.clear(); } }, // full: start again
   clear() { for (const k of Object.keys(localStorage)) if (k.startsWith('kept:')) delete localStorage[k]; },
 };
 /* One list out of what each service shows, taking a title from each service in turn. */
@@ -41,5 +42,5 @@ function gather(lists, what, only, skip = []) {
   return out;
 }
 /* A chart kept from days ago is not today's. */
-const hotName = (lists, only, region) => `Hot in ${placeName(region)} ${Object.entries(lists).some(([id, l]) => (!only || id === only) && Date.now() - new Date(l.hotAt || l.at) < 1728e5) ? 'today' : 'lately'}`;
-const placeName = c => { if (c === 'GB') return 'the UK'; if (c === 'US') return 'the US'; try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(c); } catch { return c; } };
+const hotName = (lists, only, region) => Object.entries(lists).some(([id, l]) => (!only || id === only) && Date.now() - new Date(l.hotAt || l.at) < 1728e5) ? say`Hot in ${placeName(region)} today` : say`Hot in ${placeName(region)} lately`;
+const placeName = c => c === 'GB' ? say('the UK') : c === 'US' ? say('the US') : countryName(c);

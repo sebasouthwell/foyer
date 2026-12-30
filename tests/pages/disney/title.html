@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Low Tide | Disney+</title>
+<style>body { margin: 0; background: #111; color: #fff; font: 16px sans-serif; } video { width: 900px; height: 500px; } a, button { display: inline-block; padding: 12px; color: #fff; background: #345; } img { width: 60px; height: 60px; } [hidden] { display: none !important; }</style>
+<script type="application/json" id="expect">{
+  "url": "https://www.disneyplus.com/en-gb/browse/entity-1",
+  "title": "Low Tide",
+  "start": "play",
+  "episode": {
+    "season": 1,
+    "title": "The Kite",
+    "press": "s1e2"
+  }
+}</script></head>
+<body>
+<h1>Low Tide</h1>
+<a data-testid="trailer-action-button" href="/en-gb/play/t" data-is="trailer">TRAILER</a> <a data-testid="playback-action-button" href="/en-gb/play/1" data-is="play">CONTINUE</a>
+<div style="height: 1100px"></div>
+<button id="season" data-is="season">Season 2</button><div id="menu" hidden><div role="option" data-is="to1">Season 1</div><div role="option" data-is="to2">Season 2</div></div><div id="list"></div>
+<script>
+  // The season has to be changed first, and another episode's description holds the wanted name.
+  const all = { 1: ['Landfall', 'The Kite'], 2: ['Low Water', 'Return'] }, $ = s => document.querySelector(s);
+  const draw = n => { $('#season').textContent = 'Season ' + n; $('#list').innerHTML = all[n].map((x, i) => `<a data-testid="set-item" data-is="s${n}e${i + 1}" style="display: block; height: 200px" href="/en-gb/play/s${n}e${i + 1}">Season ${n} Episode ${i + 1} ${x} Somebody finds The Kite again. Rated 12+</a>`).join(''); };
+  draw(2); $('#season').onclick = () => { $('#menu').hidden = !$('#menu').hidden; }; $('#menu').onclick = e => { $('#menu').hidden = true; draw(e.target.textContent.slice(-1)); };
+</script>
+</body></html>

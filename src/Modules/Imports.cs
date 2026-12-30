@@ -87,20 +87,20 @@ public static class Imports
     public static async Task<Import> Look(string address)
     {
         var at = Regex.Match(address.Trim(), @"^(?:https://)?(?:www\.)?github\.com/([A-Za-z0-9-]{1,39})/([A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:/tree/([A-Za-z0-9._/-]{1,100}))?/?$");
-        if (!at.Success || at.Groups[2].Value.Trim('.') == "" || at.Groups[3].Value.Contains("..")) throw new InvalidDataException("That is not the address of a GitHub repository. It looks like https://github.com/name/repository");
+        if (!at.Success || at.Groups[2].Value.Trim('.') == "" || at.Groups[3].Value.Contains("..")) throw new InvalidDataException(Say("That is not the address of a GitHub repository. It looks like https://github.com/name/repository"));
         var (owner, repo) = (at.Groups[1].Value, at.Groups[2].Value);
         var id = $"{owner}.{repo}".ToLowerInvariant();
         var from = Environment.GetEnvironmentVariable("FOYER_GITHUB") is { } t && Uri.TryCreate(t, UriKind.Absolute, out var u) && u.IsLoopback ? t.TrimEnd('/') : "https://codeload.github.com";
         using var zip = new MemoryStream();
         using (var r = await Http.GetAsync($"{from}/{owner}/{repo}/zip/{(at.Groups[3].Success ? at.Groups[3].Value : "HEAD")}", HttpCompletionOption.ResponseHeadersRead))
         {
-            if (r.StatusCode == System.Net.HttpStatusCode.NotFound) throw new InvalidDataException("GitHub has no such repository, or it is private.");
+            if (r.StatusCode == System.Net.HttpStatusCode.NotFound) throw new InvalidDataException(Say("GitHub has no such repository, or it is private."));
             r.EnsureSuccessStatusCode();
             await using var s = await r.Content.ReadAsStreamAsync();
             var part = new byte[81920];
             for (int n; (n = await s.ReadAsync(part)) > 0;)
             {
-                if (zip.Length + n > MaxZip) throw new InvalidDataException("That repository is too big to be made for Foyer.");
+                if (zip.Length + n > MaxZip) throw new InvalidDataException(Say("That repository is too big to be made for Foyer."));
                 zip.Write(part, 0, n);
             }
         }
@@ -120,14 +120,14 @@ public static class Imports
                 .Select(f => (Path.GetRelativePath(dir, f.FullName).Replace('\\', '/'), f.Length, (Action<string>)(to => f.CopyTo(to, true)))).ToList();
             return Unpack(all, Id(Path.GetFileName(dir)), "", Path.GetFileName(dir), null);
         }
-        if (new FileInfo(file).Length > MaxZip) throw new InvalidDataException("That file is too big to be made for Foyer.");
+        if (new FileInfo(file).Length > MaxZip) throw new InvalidDataException(Say("That file is too big to be made for Foyer."));
         return Unzip(new MemoryStream(File.ReadAllBytes(file)), Id(Path.GetFileNameWithoutExtension(file)), "", Path.GetFileName(file), false);
     });
 
     static Import Unzip(MemoryStream file, string id, string url, string from, bool github)
     {
         ZipArchive zip;
-        try { zip = new(file); } catch (InvalidDataException) { throw new InvalidDataException("That is not a zip file."); }
+        try { zip = new(file); } catch (InvalidDataException) { throw new InvalidDataException(Say("That is not a zip file.")); }
         using (zip) return Unpack([.. zip.Entries.Where(e => e.Name != "").Select(e => (e.FullName.Replace('\\', '/'), e.Length, (Action<string>)(to => e.ExtractToFile(to, true))))], id, url, from,
             github && Regex.IsMatch(zip.Comment, "^[0-9a-f]{40}$") ? zip.Comment : null);
     }
@@ -144,12 +144,12 @@ public static class Imports
         string[]? single = null;
         if (!paths.Any(p => p.Length > skip + 2 && Kinds.Contains(p[skip])) && files.Find(f => f.Path.Split('/') is var p && p.Length == skip + 1 && p[skip] == "foyer.json") is { Path: { } } lone)
         {
-            if (lone.Length > 200_000) throw new InvalidDataException("Its foyer.json is too big.");
+            if (lone.Length > 200_000) throw new InvalidDataException(Say("Its foyer.json is too big."));
             Directory.CreateDirectory(Waiting);
             var temp = Path.Combine(Waiting, "lone.json");
             lone.Extract(temp);
             try { var o = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(temp)); single = [Manifest.FolderOf((string?)o?["kind"] ?? ""), (string?)o?["id"] ?? ""]; }
-            catch (Exception e) when (e is JsonException or InvalidOperationException) { throw new InvalidDataException("Its foyer.json could not be read."); }
+            catch (Exception e) when (e is JsonException or InvalidOperationException) { throw new InvalidDataException(Say("Its foyer.json could not be read.")); }
             File.Delete(temp);
         }
         long size = 0;
@@ -160,7 +160,7 @@ public static class Imports
             if (parts.Length <= skip) continue;
             string[] p = [.. single ?? [], .. parts[skip..]];
             if (p.Length < 3 || !Name.IsMatch(p[1]) || p.Any(x => x is "" or "." or ".." || x.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)) continue;
-            var wanted = p.Length == 3 && p[2] == "foyer.json" || p[0] switch
+            var wanted = p.Length == 3 && p[2] == "foyer.json" || p.Length == 4 && p[2] == "languages" && Words.FileName().IsMatch(p[3]) || p[0] switch
             {
                 "services" => p.Length == 3 && p[2] is "player.js" or "episodes.js",
                 "modules" => p[2] == "ui" && p.Length > 3 || p.Length == 3 && p[2].EndsWith(".dll", StringComparison.OrdinalIgnoreCase),
@@ -168,7 +168,7 @@ public static class Imports
                 _ => false,
             };
             if (!wanted || !Kinds.Contains(p[0])) continue;
-            if ((size += f.Length) > MaxFiles) throw new InvalidDataException("That is too big to be made for Foyer.");
+            if ((size += f.Length) > MaxFiles) throw new InvalidDataException(Say("That is too big to be made for Foyer."));
             var to = Path.GetFullPath(Path.Combine([Waiting, .. p]));
             if (!to.StartsWith(Waiting + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
@@ -180,18 +180,18 @@ public static class Imports
         var others = Services.All.Where(s => s.From != id).ToList();
         var services = In("services").Select(Service.Read).ToList();
         foreach (var s in services)
-            if (others.Find(o => s.Clashes(o)) is { } o) throw new InvalidDataException($"It has a service for {s.Hosts[0]}, but Foyer already has {o.Name} there.");
+            if (others.Find(o => s.Clashes(o)) is { } o) throw new InvalidDataException(Say($"It has a service for {s.Hosts[0]}, but Foyer already has {o.Name} there."));
         var modules = In("modules").Select(Manifest.Read).ToList();
         foreach (var m in modules)
         {
             // Its code is not started here: whether it keeps to what it declares shows when Foyer next opens.
             var dlls = Directory.GetFiles(Path.Combine(Waiting, "modules", m.Id), "*.dll").Length;
-            if (dlls != 1) throw new InvalidDataException(dlls == 0 ? $"{m.Name} is not built. It needs its .dll beside foyer.json." : $"{m.Name} has more than one .dll.");
-            if (Module.BuiltIn.Contains(m.Id) || All.Any(i => i.Id != id && i.Apps.Any(a => a.Program && a.Id == m.Id))) throw new InvalidDataException($"Foyer already has the module {m.Id}.");
+            if (dlls != 1) throw new InvalidDataException(dlls == 0 ? Say($"{m.Name} is not built. It needs its .dll beside foyer.json.") : Say($"{m.Name} has more than one .dll."));
+            if (Module.BuiltIn.Contains(m.Id) || All.Any(i => i.Id != id && i.Apps.Any(a => a.Program && a.Id == m.Id))) throw new InvalidDataException(Say($"Foyer already has the module {m.Id}."));
         }
         var skins = In("skins").Select(Manifest.Read).ToList();
-        if (skins.Find(s => Skins.All().Any(x => x.It.Id == s.Id && !x.Dir.StartsWith(Path.Combine(Folder, id) + Path.DirectorySeparatorChar))) is { } worn) throw new InvalidDataException($"Foyer already has the skin {worn.Name}.");
-        if (services.Count + modules.Count + skins.Count == 0) throw new InvalidDataException("There is nothing for Foyer in that.");
+        if (skins.Find(s => Skins.All().Any(x => x.It.Id == s.Id && !x.Dir.StartsWith(Path.Combine(Folder, id) + Path.DirectorySeparatorChar))) is { } worn) throw new InvalidDataException(Say($"Foyer already has the skin {worn.Name}."));
+        if (services.Count + modules.Count + skins.Count == 0) throw new InvalidDataException(Say("There is nothing for Foyer in that."));
         App Describe(Manifest m) => new(m.Id, m.Kind, m.Name, m.Version, m.Description, m.Author, m.Class != null, [.. m.Needs.Select(u => Manifest.Uses[u].Says)], m.Service?.Hosts ?? []);
         // Without a commit to go by, the files themselves tell one version from another.
         commit ??= Convert.ToHexString(System.Security.Cryptography.SHA256.HashData([.. Directory.GetFiles(Waiting, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).SelectMany(File.ReadAllBytes)]))[..40].ToLowerInvariant();
@@ -201,7 +201,7 @@ public static class Imports
     /// <summary>Puts in place what was last looked at, if it is this one.</summary>
     public static void Add(string id, string commit)
     {
-        if (_looked is not { } it || it.Id != id || it.Commit != commit || !Directory.Exists(Waiting)) throw new InvalidDataException("Look at it again first.");
+        if (_looked is not { } it || it.Id != id || it.Commit != commit || !Directory.Exists(Waiting)) throw new InvalidDataException(Say("Look at it again first."));
         File.WriteAllText(Path.Combine(Waiting, "import.json"), JsonSerializer.Serialize(it, Store.Json));
         Remove(id);
         Directory.CreateDirectory(Folder);

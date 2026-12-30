@@ -8,7 +8,7 @@ namespace Foyer;
 public partial class MainWindow
 {
     // Foyer's own settings that its screens may change. Tokens, paired devices and the like have ways of their own.
-    static readonly string[] FromScreens = ["autoRegion", "region", "hidden", "fullOnPlay", "skipAds", "skipIntros", "nextEpisode", "preload", "groupSeries", "track", "options", "api", "apiPort", "remote", "controller", "updates", "welcomed", "look"];
+    static readonly string[] FromScreens = ["autoRegion", "region", "hidden", "fullOnPlay", "skipAds", "skipIntros", "nextEpisode", "preload", "groupSeries", "track", "options", "api", "apiPort", "remote", "controller", "updates", "welcomed", "look", "language"];
 
     async Task ChangeSettings(JsonObject change)
     {
@@ -25,6 +25,8 @@ public partial class MainWindow
         if (change.ContainsKey("newToken")) next.ApiToken = Settings.NewToken();
         _store.Settings = next;
         _store.Save();
+        // The screens see that the language is another one, and load again.
+        if (change.ContainsKey("language") && Words.Use(next.Language)) StateSoon();
         if (change.ContainsKey("look")) DressUp(true);
         if (s.Api != next.Api || s.ApiPort != next.ApiPort || s.ApiToken != next.ApiToken) StartApi();
         if (_controllers != null) _controllers.On = next.Controller;
@@ -47,7 +49,7 @@ public partial class MainWindow
                 JsonSerializer.Serialize(new { origin, storageTypes = "all" }));
         CloseService(s.Id);
         Each(m => m.SignedOut(s));
-        Toast($"Signed out of {s.Name}");
+        Toast(Say($"Signed out of {s.Name}"));
         StateSoon();
     }
 }

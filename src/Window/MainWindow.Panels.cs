@@ -36,7 +36,7 @@ public partial class MainWindow
             Layout();
             StateSoon();
         }
-        catch (Exception e) { Store.Log("panel: " + e); Toast("The panel did not open: " + e.Message); }
+        catch (Exception e) { Store.Log("panel: " + e); Toast(Say($"The panel did not open: {e.Message}")); }
     }
 
     /// <summary>The site a panel should work with: the service on screen, or the last one that was.</summary>
@@ -60,13 +60,13 @@ public partial class MainWindow
             var file = Environment.GetEnvironmentVariable("FOYER_PICK");
             if (file == null)
             {
-                var ask = new Microsoft.Win32.OpenFileDialog { Title = "Choose an extension", Filter = "Extensions (*.crx, *.zip, manifest.json)|*.crx;*.zip;manifest.json" };
+                var ask = new Microsoft.Win32.OpenFileDialog { Title = Say("Choose an extension"), Filter = Say("Extensions") + " (*.crx, *.zip, manifest.json)|*.crx;*.zip;manifest.json" };
                 if (ask.ShowDialog(this) == true) file = ask.FileName;
             }
             Post(file == null ? new { type = "extension" } : new { type = "extension", found = await Task.Run(() => AddedExtension.LookAtFile(file)) });
         }
         catch (Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
-        { Post(new { type = "extension", error = e is System.IO.InvalidDataException ? e.Message : "That could not be read." }); }
+        { Post(new { type = "extension", error = e is System.IO.InvalidDataException ? e.Message : Say("That could not be read.") }); }
     }
 
     async Task AddExtension(string id)
@@ -80,12 +80,12 @@ public partial class MainWindow
         await x.Load();
         PushSettings();
         StateSoon();
-        Toast(x.Loaded ? $"{x.Name} is on. Reload any open page to use it there." : $"{x.Name}: {x.State}");
+        Toast(x.Loaded ? Say($"{x.Name} is on. Reload any open page to use it there.") : $"{x.Name}: {x.State}");
     }
 
     async Task RemoveExtension(string id)
     {
-        if (await DropExtension(id, true) is { } x) Toast($"{x.Name} is removed. Reload any open page to be rid of it there.");
+        if (await DropExtension(id, true) is { } x) Toast(Say($"{x.Name} is removed. Reload any open page to be rid of it there."));
         PushSettings();
         StateSoon();
     }
@@ -127,7 +127,7 @@ public partial class MainWindow
             Store.Log($"panel {v.Id}: {e.WebErrorStatus}, try {++tries}");
             v.Refused = true; // the "blocked" page is not worth showing while this is put right
             Layout();
-            if (tries > 3) { tries = 0; ShowPanel(null); Toast($"{x.Name} would not open. Restart Foyer to load it again."); return; }
+            if (tries > 3) { tries = 0; ShowPanel(null); Toast(Say($"{x.Name} would not open. Restart Foyer to load it again.")); return; }
             try
             {
                 if (tries == 2) await x.Restart();

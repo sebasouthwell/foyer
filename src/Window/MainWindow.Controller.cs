@@ -32,8 +32,8 @@ public partial class MainWindow
         _controllers.Changed += now => Dispatcher.BeginInvoke(() =>
         {
             // One that was on already is no news.
-            if (now.Count > had && DateTime.UtcNow - started > TimeSpan.FromSeconds(6)) Toast($"{now[^1].Name} connected");
-            else if (now.Count < had && _store.Settings.Controller) Toast("Controller disconnected");
+            if (now.Count > had && DateTime.UtcNow - started > TimeSpan.FromSeconds(6)) Toast(Say($"{now[^1].Name} connected"));
+            else if (now.Count < had && _store.Settings.Controller) Toast(Say("Controller disconnected"));
             had = now.Count; PushControllers();
         });
         _controllers.Pressed += (b, held) => Dispatcher.BeginInvoke(async () =>
@@ -53,7 +53,7 @@ public partial class MainWindow
         // Up and down scroll the page under the pointer, over a service. Everything else is no longer pointing.
         var pointing = _pointing;
         if (_active == null || b is not (Pad.Up or Pad.Down)) UsePointer(false);
-        if (b == Pad.Menu) { if (!await Control("toggle", null)) Toast("Nothing is playing"); return; }
+        if (b == Pad.Menu) { if (!await Control("toggle", null)) Toast(Say("Nothing is playing")); return; }
         if (_active is not { } v)
         {
             if (b == Pad.View) { if (_last != null) Show(_last); else Show(null); return; }
@@ -82,8 +82,8 @@ public partial class MainWindow
         {
             case Pad.A: await Control("toggle", null); break;
             case Pad.X: await Control("skip", null); break;
-            case Pad.LB: if (!await Control("previous", null)) Toast("There is no episode before this one"); break;
-            case Pad.RB: if (!await Control("next", null)) Toast("There is no next episode"); break;
+            case Pad.LB: if (!await Control("previous", null)) Toast(Say("There is no episode before this one")); break;
+            case Pad.RB: if (!await Control("next", null)) Toast(Say("There is no next episode")); break;
             case Pad.Left or Pad.Right:
                 if (held && DateTime.UtcNow - _lastSeek < TimeSpan.FromMilliseconds(330)) break; // a service needs a moment for each
                 _lastSeek = DateTime.UtcNow; await Control("seekBy", b == Pad.Left ? -step : step); break;

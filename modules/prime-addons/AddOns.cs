@@ -23,8 +23,8 @@ public class AddOns : Module, IMoreOffers
         if (!now && DateTime.UtcNow - _at < TimeSpan.FromHours(6) || !Host.Settings.Used.Contains("prime") || Host.Shown.All(s => s.Id != "prime")) return;
         _at = DateTime.UtcNow;
         var found = await Active(Host.Browser, Host.Hidden);
-        if (found == null) { _at = default; if (now) Host.Toast("Prime Video did not show your subscriptions. Sign in to it first."); return; }
-        if (now) Host.Toast(found.Count == 0 ? "No active Prime add-ons" : "Active Prime add-ons: " + string.Join(", ", found));
+        if (found == null) { _at = default; if (now) Host.Toast(Say("Prime Video did not show your subscriptions. Sign in to it first.")); return; }
+        if (now) Host.Toast(found.Count == 0 ? Say("No active Prime add-ons") : Say($"Active Prime add-ons: {string.Join(", ", found)}"));
         if (found.SequenceEqual(Mine)) return;
         Host.Settings.Put("primeAddOns", JsonSerializer.SerializeToNode(found));
         Host.SettingsSaved();

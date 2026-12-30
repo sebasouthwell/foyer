@@ -16,6 +16,10 @@ public static class UiScripts
     public static string? PhoneScript(IEnumerable<Module> modules, string id) =>
         modules.FirstOrDefault(m => m.Id == id) is { } m && Path.Combine(Folder(m), "phone.js") is var p && File.Exists(p) ? p : null;
 
+    /// <summary>ui/player.js with what this copy of Foyer puts in it, as it runs in every page.</summary>
+    public static string Player(IEnumerable<Module> modules, string config) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ui", "player.js"))
+        .Replace("__FOYER_CFG__", config).Replace("__FOYER_RULES__", PlayerRules()).Replace("__FOYER_SITES__", PlayerSites(modules));
+
     /// <summary>Every service's selectors for its player's buttons, one list for each kind of button.</summary>
     public static string PlayerRules() => JsonSerializer.Serialize(Services.All.SelectMany(s => s.Player).Where(p => p.Value != "")
         .GroupBy(p => p.Key).ToDictionary(g => g.Key, g => string.Join(',', g.Select(p => p.Value))));

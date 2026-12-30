@@ -22,7 +22,7 @@ public static class Skins
         var all = new List<(Manifest It, string Dir)>();
         foreach (var dir in (Directory.Exists(Own) ? Directory.GetDirectories(Own) : []).Concat(Imports.Folders("skins")))
             try { var m = Manifest.Read(dir); if (all.All(x => x.It.Id != m.Id)) all.Add((m, dir)); }
-            catch (Exception e) { Imports.Trouble[Path.GetFileName(dir)] = e is InvalidDataException ? e.Message : "It may be made for another version of Foyer."; Store.Log($"skin {Path.GetFileName(dir)} left out: {e.Message}"); }
+            catch (Exception e) { Imports.Trouble[Path.GetFileName(dir)] = e is InvalidDataException ? e.Message : Say("It may be made for another version of Foyer."); Store.Log($"skin {Path.GetFileName(dir)} left out: {e.Message}"); }
         return [.. all.OrderBy(x => x.It.Name)];
     }
 
@@ -109,7 +109,7 @@ public static class Skins
     /// <summary>What the phone keeps on its home screen.</summary>
     public static string PhoneManifest() => JsonSerializer.Serialize(new
     {
-        id = "/", name = Name, short_name = Name, description = "Controls Foyer on the PC", start_url = "/", scope = "/", display = "standalone", orientation = "portrait",
+        id = "/", name = Name, short_name = Name, description = Say("Controls Foyer on the PC"), start_url = "/", scope = "/", display = "standalone", orientation = "portrait",
         background_color = Now.Colours["night"], theme_color = Now.Colours["night"],
         icons = new object[] { new { src = "/app-180.png", sizes = "180x180", type = "image/png" }, new { src = "/app-512.png", sizes = "512x512", type = "image/png" }, new { src = "/app-mask.png", sizes = "512x512", type = "image/png", purpose = "maskable" } },
     });

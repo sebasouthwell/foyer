@@ -35,7 +35,7 @@ public partial class MainWindow
     {
         PushSettings();
         Each(m => m.CountryChanged());
-        if (tell) Toast($"You appear to be in {CountryName(_store.Settings.Region)}. Showing what is on there.");
+        if (tell) Toast(Say($"You appear to be in {CountryName(_store.Settings.Region)}. Showing what is on there."));
         // Pages loaded in the background still show the old country. One with something in the player is left alone.
         foreach (var v in _services.Values.Where(v => v != _active && v.Service?.Audio != true && v.Core != null).ToList())
             if (await v.Player() == null && v != _active) v.Core!.Reload();
@@ -43,9 +43,6 @@ public partial class MainWindow
     }
 
     static Item? Copy(Item? i) => i == null ? null : JsonSerializer.Deserialize<Item>(JsonSerializer.Serialize(i, Store.Json), Store.Json);
-
-    static string CountryName(string code)
-    { try { return new System.Globalization.RegionInfo(code).EnglishName; } catch (ArgumentException) { return code; } }
 
     /// <summary>Makes sure these titles' links are for the current country. On failure they keep the ones they have.</summary>
     async Task RefreshOffers(IEnumerable<Item> items)

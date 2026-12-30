@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Prime Video: Glass Orchard</title>
+<style>body { margin: 0; background: #111; color: #fff; font: 16px sans-serif; } video { width: 900px; height: 500px; } a, button { display: inline-block; padding: 12px; color: #fff; background: #345; } img { width: 60px; height: 60px; } [hidden] { display: none !important; }</style>
+<script type="application/json" id="expect">{
+  "url": "https://www.primevideo.com/detail/1",
+  "title": "Glass Orchard",
+  "length": 5400,
+  "skip": "skip",
+  "subtitles": [
+    "Off",
+    "English CC",
+    "Deutsch"
+  ],
+  "audio": [
+    "English",
+    "Korean [Original]"
+  ]
+}</script></head>
+<body>
+<div class="atvwebplayersdk-player-container"><video data-length="5400"></video>
+<div class="atvwebplayersdk-title-text">Glass Orchard</div><div class="atvwebplayersdk-subtitle-text">Season 1, Ep. 4 The Kite</div>
+<button class="atvwebplayersdk-skipelement-button" data-is="skip">Passer l’intro</button>
+<button class="atvwebplayersdk-nextupcard-button" hidden></button><button class="atvwebplayersdk-nexttitle-button" hidden></button>
+<button class="atvwebplayersdk-subtitleandaudiomenu-button" aria-label="Subtitles and Audio Menu" onclick="toggle()">S</button><div id="menu"></div></div>
+<script>
+  // The menu is only on the page while it is open.
+  const lists = { subtitle: ['Off', 'English CC', 'Deutsch'], audio: ['English', 'Korean [Original]'] }, on = { subtitle: 0, audio: 0 }, menu = document.querySelector('#menu');
+  function toggle() { menu.innerHTML = menu.innerHTML ? '' : ['subtitle', 'audio'].map(k => `<div id="atvwebplayersdk-${k}-menu">` + lists[k].map((x, i) => `<label><input type="radio" name="${k}" ${i === on[k] ? 'checked' : ''} onchange="on.${k} = ${i}"><span>${x}</span></label>`).join('') + '</div>').join(''); }
+</script>
+</body></html>

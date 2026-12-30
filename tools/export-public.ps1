@@ -4,7 +4,7 @@ Makes a clean copy of Foyer that is fit to share, and checks it. It publishes no
   powershell -File tools\export-public.ps1 -Out C:\somewhere\foyer
   powershell -File tools\export-public.ps1 -Out C:\somewhere\foyer -Without service-lists,remfluent
 
-Left out always: local.json, private.json, build output and hidden folders. Left out by choice: the modules and services
+Left out always: local.json, private.json, build output and hidden folders except .github. Left out by choice: the modules and services
 named in -Without, or in private.json when -Without is not given: { "without": ["service-lists"], "words": ["my-domain"] }.
 The copy is then searched for private words (yours, plus this PC's and account's names and whatever is in local.json) and
 for files that hold someone's data, and built. It fails if anything is found or the build breaks.
@@ -25,7 +25,7 @@ foreach ($w in $Without) { if (-not (Test-Path "$root\modules\$w") -and -not (Te
 $skip = @('bin', 'obj', 'dist', 'local.json', 'private.json')
 $files = Get-ChildItem $root -Recurse -File -Force | Where-Object {
     $rel = $_.FullName.Substring($root.Length + 1); $parts = $rel -split '\\'
-    -not ($skip -contains $parts[0]) -and -not ($parts[0].StartsWith('.') -and $rel -ne '.gitignore') -and
+    -not ($skip -contains $parts[0]) -and -not ($parts[0].StartsWith('.') -and $rel -ne '.gitignore' -and $parts[0] -ne '.github') -and -not ($parts[0] -eq 'tests' -and @('bin', 'obj') -contains $parts[1]) -and
     -not ($parts.Count -gt 2 -and @('modules', 'services', 'skins') -contains $parts[0] -and $Without -contains $parts[1])
 }
 foreach ($f in $files) {

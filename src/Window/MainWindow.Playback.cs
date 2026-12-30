@@ -20,7 +20,7 @@ public partial class MainWindow
         if (key == "home" || _active != null && key == "back" || _active == null && _screen == "settings") { Show(null); if (key == "home") Post(new { type = "pad", key }); return null; }
         if (_active == null) { Post(new { type = "pad", key }); return null; }
         var p = JsonSerializer.SerializeToNode(await PlayerStatus(), Store.Json);
-        if (p == null) return "Nothing is playing here. Press Back for Foyer.";
+        if (p == null) return Say("Nothing is playing here. Press Back for Foyer.");
         double step = (bool?)p["audioOnly"] == true ? 30 : 10, volume = (double?)p["volume"] ?? 1;
         await (key switch
         {
@@ -36,11 +36,11 @@ public partial class MainWindow
     /// <summary>Answers it: a profile by its place in the list, or a PIN, which is typed into the page and kept nowhere. Returns why not.</summary>
     async Task<string?> Answer(string id, int? choice, string? pin)
     {
-        const string moved = "That question is no longer on the PC’s screen.";
+        var moved = Say("That question is no longer on the PC’s screen.");
         if (_active is not { Service.Module: null } v || await v.Asks() is not { } a || (string?)a.Question["id"] != id) return moved;
         var i = JsonSerializer.Serialize(id);
         if ((string?)a.Question["kind"] == "profile") return choice is { } n && await a.Run($"f.choose({i},{n})") == "true" ? null : moved;
-        if (pin is not { Length: >= 3 and <= 8 } || !pin.All(char.IsAsciiDigit)) return "A PIN is 3 to 8 digits.";
+        if (pin is not { Length: >= 3 and <= 8 } || !pin.All(char.IsAsciiDigit)) return Say("A PIN is 3 to 8 digits.");
         for (var k = 0; k < pin.Length; k++)
         {
             if (k == 0 && !(int.TryParse(await a.Run($"f.pinBox({i},0)"), out var boxes) && boxes > 0)) return moved;

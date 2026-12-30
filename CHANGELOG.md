@@ -2,6 +2,15 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.0.6
+- **Added**: Foyer in French, or English, on the PC, the phone and in the installer. It starts in the language Windows has, the welcome screen offers the other, and Settings > Look and the phone’s Options change it later.
+- **Added**: anyone can add a language with one file of texts. See “Add a language” in the README.
+- **Added**: the first start asks which services you use.
+- **Changed**: reading the lists on your services’ own pages (what you were watching, recommendations, top ten) is off until you switch it on, at the first start or in Settings. If you already had Foyer, it stays as you had it.
+- **Added**: a “Welcome tour” button at the top of Settings, to see the tour again.
+- **Added**: tests of title matching, pairing, what is added from GitHub, the texts, and each service’s buttons. GitHub runs them for every change.
+- **Fixed**: “Skip intro” could press the area around the button instead of the button itself.
+
 ## 1.0.5
 - **Changed**: on the phone, subtitles and spoken language have a tab each. The ones you are likely to want come first, and the rest can be searched.
 - **Added**: a “Buy me a coffee” button in Settings > About Foyer.

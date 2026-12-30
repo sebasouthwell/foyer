@@ -59,8 +59,8 @@ const keys = {
   },
   hide() { this.open = false; $('#keys')?.remove(); document.body.classList.remove('typing-keys'); hints(true); },
   draw() {
-    const box = h('section', { id: 'keys', 'aria-label': 'Keyboard' }, h('output', {}, this.text || h('span', {}, 'Search films, TV shows and more')),
-      this.rows.map((r, y) => h('div', { class: y === 4 ? 'wide' : '' }, r.map((k, x) => h('button', { tabindex: '-1', class: y === this.y && x === this.x ? 'on' : '', onclick: () => { [this.y, this.x] = [y, x]; this.hit(k); } }, k)))));
+    const box = h('section', { id: 'keys', 'aria-label': say('Keyboard') }, h('output', {}, this.text || h('span', {}, say('Search films, TV shows and more'))),
+      this.rows.map((r, y) => h('div', { class: y === 4 ? 'wide' : '' }, r.map((k, x) => h('button', { tabindex: '-1', class: y === this.y && x === this.x ? 'on' : '', onclick: () => { [this.y, this.x] = [y, x]; this.hit(k); } }, k.length > 1 ? say(k) : k)))));
     $('#keys') ? $('#keys').replaceWith(box) : document.body.append(box); document.body.classList.add('typing-keys'); hints(true);
   },
   write(t) { this.text = t.slice(0, 100); this.draw(); typed(this.text); },
@@ -87,19 +87,19 @@ const signs = () => SIGNS[controllers.at(-1)?.kind] || SIGNS.xbox;
 function hints(on) {
   const own = ['home', 'search', 'settings'].includes(state.active), n = signs(); $('#hints')?.remove(); document.body.classList.toggle('with-pad', !!on);
   if (!on || !own || !controllers.length || $('#tour')) return;
-  const list = document.body.classList.contains('pointing') ? [['ok', 'Click'], ['up', 'Back to the selection']] : keys.open ? [['ok', 'Type'], ['x', 'Delete'], ['y', 'Space'], ['rb', 'Done'], ['back', 'Close']]
-    : state.active === 'settings' ? [['ok', 'Change'], ['back', 'Home'], ['lb', null], ['rb', 'Next tab']] : [['ok', 'Open'], ['back', 'Back'], ['x', 'Save'], ['y', 'Search'], ['lb', null], ['rb', 'Filter']];
-  document.body.append(h('div', { id: 'hints', 'aria-hidden': 'true' }, list.map(([k, t]) => h('span', {}, h('b', { class: (n[k] || 'D-pad').length > 1 ? 'long' : '' }, n[k] || 'D-pad'), t))));
+  const list = document.body.classList.contains('pointing') ? [['ok', say('Click')], ['up', say('Back to the selection')]] : keys.open ? [['ok', say('Type')], ['x', say('Delete')], ['y', say('Space')], ['rb', say('Done')], ['back', say('Close')]]
+    : state.active === 'settings' ? [['ok', say('Change')], ['back', say('Home')], ['lb', null], ['rb', say('Next tab')]] : [['ok', say('Open')], ['back', say('Back')], ['x', say('Save')], ['y', say('Search')], ['lb', null], ['rb', say('Filter')]];
+  document.body.append(h('div', { id: 'hints', 'aria-hidden': 'true' }, list.map(([k, t]) => h('span', {}, h('b', { class: (n[k] || say('D-pad')).length > 1 ? 'long' : '' }, n[k] || say('D-pad')), t))));
 }
 addEventListener('pointermove', e => { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 6 && document.body.classList.contains('with-pad') && !document.body.classList.contains('pointing')) hints(false); });
 
 function controllerLines(s, toggle) {
-  const n = signs(), names = controllers.map(c => c.name).join(' and ');
+  const n = signs(), names = andList(controllers.map(c => c.name));
   const line = (k, own, playing) => h('tr', {}, h('th', { scope: 'row' }, k), h('td', {}, own), h('td', {}, playing));
-  return [h('h2', {}, 'Controller'), h('p', {}, 'Works with Xbox, DualShock 4 and DualSense controllers, by cable or Bluetooth. Foyer listens only while its window is in front, so games are never affected.'),
-    toggle('Use a controller', !s.controller ? null : names ? names + ' connected' : 'None found. Turn one on, or pair it in Windows’ Bluetooth settings.', 'controller'),
-    s.controller && h('table', { class: 'buttons' }, h('thead', {}, h('tr', {}, h('th', {}, 'Button'), h('th', {}, 'In Foyer'), h('th', {}, 'While something plays'))), h('tbody', {},
-      line('D-pad or left stick', 'Move around', 'Left and right skip 10 seconds, up and down change the volume'), line(n.ok, 'Open', 'Play or pause'), line(n.back, 'Back', 'Back to Foyer'),
-      line(n.x, 'Save', 'Skip the intro or ad'), line(n.y, 'Search', 'Full screen'), line(`${n.lb} and ${n.rb}`, 'Change the filter, or the tab in Settings', 'Previous and next episode'),
-      line(n.menu, 'Play or pause', 'Play or pause'), line(n.view, 'Back to what was open', 'Back to Foyer'), line(`Right stick, then ${n.ok} or ${n.click}`, 'Mouse pointer and click', 'Mouse pointer and click, for profiles and sign-in pages')))];
+  return [h('h2', {}, say('Controller')), h('p', {}, say('Works with Xbox, DualShock 4 and DualSense controllers, by cable or Bluetooth. Foyer listens only while its window is in front, so games are never affected.')),
+    toggle(say('Use a controller'), !s.controller ? null : names ? say`${names} connected` : say('None found. Turn one on, or pair it in Windows’ Bluetooth settings.'), 'controller'),
+    s.controller && h('table', { class: 'buttons' }, h('thead', {}, h('tr', {}, h('th', {}, say('Button')), h('th', {}, say('In Foyer')), h('th', {}, say('While something plays')))), h('tbody', {},
+      line(say('D-pad or left stick'), say('Move around'), say('Left and right skip 10 seconds, up and down change the volume')), line(n.ok, say('Open'), say('Play or pause')), line(n.back, say('Back'), say('Back to Foyer')),
+      line(n.x, say('Save'), say('Skip the intro or ad')), line(n.y, say('Search'), say('Full screen')), line(say`${n.lb} and ${n.rb}`, say('Change the filter, or the tab in Settings'), say('Previous and next episode')),
+      line(n.menu, say('Play or pause'), say('Play or pause')), line(n.view, say('Back to what was open'), say('Back to Foyer')), line(say`Right stick, then ${n.ok} or ${n.click}`, say('Mouse pointer and click'), say('Mouse pointer and click, for profiles and sign-in pages'))))];
 }

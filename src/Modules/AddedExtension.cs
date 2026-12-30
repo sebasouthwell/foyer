@@ -70,7 +70,7 @@ public class AddedExtension : ExtensionModule
     /// <summary>Puts the one last looked at in place. The caller starts it.</summary>
     public static AddedExtension Keep(string id)
     {
-        if (_looked is not { } f || f.Id != id || !Directory.Exists(Waiting)) throw new InvalidDataException("Look at it again first.");
+        if (_looked is not { } f || f.Id != id || !Directory.Exists(Waiting)) throw new InvalidDataException(Say("Look at it again first."));
         var to = Path.Combine(Root, id);
         Directory.CreateDirectory(to);
         if (Directory.Exists(Path.Combine(to, "files"))) Directory.Delete(Path.Combine(to, "files"), true);
@@ -118,22 +118,22 @@ public class AddedExtension : ExtensionModule
     public static Found LookInBrowser(string id)
     {
         var x = Installed().Where(x => x.Id == id).OrderByDescending(x => x.Version).FirstOrDefault();
-        return x.Dir == null ? throw new InvalidDataException("That browser no longer has it.") : Take(FromFolder(x.Dir), id, x.Browser);
+        return x.Dir == null ? throw new InvalidDataException(Say("That browser no longer has it.")) : Take(FromFolder(x.Dir), id, x.Browser);
     }
 
     public static Found LookAtFile(string file)
     {
         var name = Path.GetFileName(file);
         if (name.Equals("manifest.json", StringComparison.OrdinalIgnoreCase)) { var dir = Path.GetDirectoryName(file)!; return Take(FromFolder(dir), null, Path.GetFileName(dir)); }
-        if (new FileInfo(file).Length > MaxSize) throw new InvalidDataException("That file is too big.");
+        if (new FileInfo(file).Length > MaxSize) throw new InvalidDataException(Say("That file is too big."));
         var bytes = File.ReadAllBytes(file);
         // A .crx is a zip with a signature in front.
         var start = 0L;
         if (bytes.Length > 16 && Encoding.ASCII.GetString(bytes, 0, 4) == "Cr24")
             start = BitConverter.ToUInt32(bytes, 4) == 2 ? 16L + BitConverter.ToUInt32(bytes, 8) + BitConverter.ToUInt32(bytes, 12) : 12L + BitConverter.ToUInt32(bytes, 8);
-        if (start >= bytes.Length) throw new InvalidDataException("That file is damaged.");
+        if (start >= bytes.Length) throw new InvalidDataException(Say("That file is damaged."));
         ZipArchive zip;
-        try { zip = new(new MemoryStream(bytes, (int)start, bytes.Length - (int)start)); } catch (InvalidDataException) { throw new InvalidDataException("That is not an extension: choose a .crx, a .zip, or the manifest.json of a folder."); }
+        try { zip = new(new MemoryStream(bytes, (int)start, bytes.Length - (int)start)); } catch (InvalidDataException) { throw new InvalidDataException(Say("That is not an extension: choose a .crx, a .zip, or the manifest.json of a folder.")); }
         using (zip) return Take([.. zip.Entries.Where(e => e.Name != "").Select(e => (e.FullName.Replace('\\', '/'), e.Length, (Action<string>)(to => e.ExtractToFile(to, true))))], null, name);
     }
 
@@ -144,10 +144,10 @@ public class AddedExtension : ExtensionModule
     static Found Take(List<(string Path, long Length, Action<string> Copy)> files, string? id, string from)
     {
         _looked = null;
-        var main = files.Where(f => f.Path.Split('/')[^1] == "manifest.json").MinBy(f => f.Path.Count(c => c == '/')).Path ?? throw new InvalidDataException("There is no extension in it: it has no manifest.json.");
+        var main = files.Where(f => f.Path.Split('/')[^1] == "manifest.json").MinBy(f => f.Path.Count(c => c == '/')).Path ?? throw new InvalidDataException(Say("There is no extension in it: it has no manifest.json."));
         var top = main[..^"manifest.json".Length];
         files = [.. files.Where(f => f.Path.StartsWith(top))];
-        if (files.Count > MaxFiles || files.Sum(f => f.Length) > MaxSize) throw new InvalidDataException("That is too big for an extension.");
+        if (files.Count > MaxFiles || files.Sum(f => f.Length) > MaxSize) throw new InvalidDataException(Say("That is too big for an extension."));
         if (Directory.Exists(Waiting)) Directory.Delete(Waiting, true);
         var root = Path.GetFullPath(Path.Combine(Waiting, "files")) + Path.DirectorySeparatorChar;
         foreach (var f in files)
@@ -155,7 +155,7 @@ public class AddedExtension : ExtensionModule
             var rel = f.Path[top.Length..];
             if (rel.StartsWith("_metadata/")) continue; // the store's signature, which an unpacked extension may not have
             var to = Path.GetFullPath(Path.Combine(root, rel));
-            if (!to.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("That file has unsafe paths in it.");
+            if (!to.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException(Say("That file has unsafe paths in it."));
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
             f.Copy(to);
         }
@@ -179,10 +179,10 @@ public class AddedExtension : ExtensionModule
     {
         JsonObject? m;
         try { m = JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "manifest.json")), null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject; }
-        catch (JsonException) { throw new InvalidDataException("Its manifest.json could not be read."); }
-        if (m == null) throw new InvalidDataException("Its manifest.json could not be read.");
-        if (m["theme"] != null || m["app"] != null) throw new InvalidDataException("That is a browser theme or app, not an extension.");
-        if (m["manifest_version"] is not JsonValue v || !v.TryGetValue(out int n) || n < 3) throw new InvalidDataException("It was made for older browsers (Manifest V2), which no longer run it.");
+        catch (JsonException) { throw new InvalidDataException(Say("Its manifest.json could not be read.")); }
+        if (m == null) throw new InvalidDataException(Say("Its manifest.json could not be read."));
+        if (m["theme"] != null || m["app"] != null) throw new InvalidDataException(Say("That is a browser theme or app, not an extension."));
+        if (m["manifest_version"] is not JsonValue v || !v.TryGetValue(out int n) || n < 3) throw new InvalidDataException(Say("It was made for older browsers (Manifest V2), which no longer run it."));
         return m;
     }
 
@@ -205,11 +205,11 @@ public class AddedExtension : ExtensionModule
         var sites = Asks(m, "host_permissions").Concat(scripts).Select(p => p == "<all_urls>" ? "*" : p.Split("://") is [_, var rest] ? rest.Split('/')[0] : null).OfType<string>()
             .Select(h => h.StartsWith("*.") ? h[2..] : h).Select(h => h.StartsWith("www.") ? h[4..] : h).Distinct().ToList();
         var can = new List<string>();
-        if (sites.Contains("*") || asks.Contains("activeTab")) can.Add("Read and change every page you open in Foyer, services you are signed in to included");
-        else if (sites.Count > 0) can.Add($"Read and change pages on {string.Join(", ", sites.Take(6))}{(sites.Count > 6 ? $" and {sites.Count - 6} more" : "")}");
-        foreach (var (ask, says) in new[] { ("cookies", "Read sign-in cookies of those sites"), ("webRequest", "See what those pages load"), ("declarativeNetRequest", "Block or change what pages load"), ("tabs", "See the addresses of the pages you open"),
-            ("history", "Read browsing history"), ("downloads", "Download files"), ("clipboardRead", "Read what you copied"), ("nativeMessaging", "Talk to other programs on this PC"), ("debugger", "Control pages completely"), ("proxy", "Send your traffic through another server") })
-            if (asks.Contains(ask) || ask == "declarativeNetRequest" && asks.Contains("declarativeNetRequestWithHostAccess")) can.Add(says);
+        if (sites.Contains("*") || asks.Contains("activeTab")) can.Add(Say("Read and change every page you open in Foyer, services you are signed in to included"));
+        else if (sites.Count > 0) can.Add(sites.Count > 6 ? Say($"Read and change pages on {string.Join(", ", sites.Take(6))} and {sites.Count - 6} more") : Say($"Read and change pages on {string.Join(", ", sites)}"));
+        foreach (var (ask, says) in new[] { ("cookies", Later("Read sign-in cookies of those sites")), ("webRequest", Later("See what those pages load")), ("declarativeNetRequest", Later("Block or change what pages load")), ("tabs", Later("See the addresses of the pages you open")),
+            ("history", Later("Read browsing history")), ("downloads", Later("Download files")), ("clipboardRead", Later("Read what you copied")), ("nativeMessaging", Later("Talk to other programs on this PC")), ("debugger", Later("Control pages completely")), ("proxy", Later("Send your traffic through another server")) })
+            if (asks.Contains(ask) || ask == "declarativeNetRequest" && asks.Contains("declarativeNetRequestWithHostAccess")) can.Add(Say(says));
         string? have = null;
         try { if (Directory.Exists(Path.Combine(Root, id, "files"))) have = (string?)Read(Path.Combine(Root, id, "files"))["version"]; } catch (Exception e) when (e is IOException or InvalidDataException) { }
         return new(id, Text(m, "name", dir), (string?)m["version"] ?? "", Icon(dir), from, [.. can], Pages(m).Menu != null, have);

@@ -47,6 +47,7 @@ public sealed class RemoteServer(Func<string, string, JsonObject, string?, Task<
     Request? _pending;
     WebApplication? _app;
     public string? Error { get; private set; }
+    internal Func<DateTime> Now = () => DateTime.UtcNow; // tests move it on
 
     public async Task Start(int port)
     {
@@ -68,7 +69,7 @@ public sealed class RemoteServer(Func<string, string, JsonObject, string?, Task<
             _app = app;
             Error = null;
         }
-        catch (Exception e) { Error = $"Port {port} is not available"; Store.Log("remote: " + e.Message); }
+        catch (Exception e) { Error = Say($"Port {port} is not available"); Store.Log("remote: " + e.Message); }
     }
 
     public async Task Stop()
@@ -145,7 +146,7 @@ public sealed class RemoteServer(Func<string, string, JsonObject, string?, Task<
 
             var token = r.Cookies["foyer"];
             var known = token == null ? null : devices().Find(d => CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(d.Hash), Encoding.ASCII.GetBytes(Hash(token))));
-            if (known == null) { await Reply(c, 401, new { error = "Ask for control first." }); return; }
+            if (known == null) { await Reply(c, 401, new { error = Say("Ask for control first.") }); return; }
             if (r.Method == "GET" && IsPicture(path))
             {
                 if (await picture(path) is not { } pic) { c.Response.StatusCode = 404; return; }
@@ -159,7 +160,7 @@ public sealed class RemoteServer(Func<string, string, JsonObject, string?, Task<
             await Reply(c, code, result);
         }
         catch (Exception e) when (e is InvalidOperationException or FormatException or JsonException) { await Reply(c, 400, new { error = "A value has the wrong type." }); }
-        catch (Exception e) { Store.Log("remote: " + e); if (!c.Response.HasStarted) await Reply(c, 500, new { error = "That did not work." }); }
+        catch (Exception e) { Store.Log("remote: " + e); if (!c.Response.HasStarted) await Reply(c, 500, new { error = Say("That did not work.") }); }
     }
 
     bool IsPicture(string path) => path.StartsWith("/icons/") || modules.Any(m => m.PicturePath != null && path.StartsWith($"/{m.PicturePath}/"));
@@ -174,7 +175,7 @@ public sealed class RemoteServer(Func<string, string, JsonObject, string?, Task<
         Request req;
         lock (_lock)
         {
-            var now = DateTime.UtcNow;
+            var now = Now();
             if (_refused.TryGetValue(from, out var until) && until > now) { req = null!; goto refused; }
             _asks.RemoveAll(t => now - t > TimeSpan.FromMinutes(5));
             if (_pending != null && _pending.Ends > now && _pending.From != from) { req = null!; goto busy; }
@@ -183,11 +184,11 @@ public sealed class RemoteServer(Func<string, string, JsonObject, string?, Task<
             _pending = req = new(Convert.ToHexString(RandomNumberGenerator.GetBytes(12)), RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6"),
                 name, from, now.AddSeconds(Seconds));
         }
-        showCode(req.Code, name, req.Ends, () => { _refused[from] = DateTime.UtcNow.AddMinutes(10); lock (_lock) if (_pending == req) _pending = null; });
+        showCode(req.Code, name, req.Ends, () => { _refused[from] = Now().AddMinutes(10); lock (_lock) if (_pending == req) _pending = null; });
         await Reply(c, 200, new { id = req.Id, seconds = Seconds });
         return;
-    refused: await Reply(c, 403, new { error = "This request was refused on the PC. Try again in ten minutes." }); return;
-    busy: await Reply(c, 429, new { error = "Too many requests just now. Wait a few minutes and try again." });
+    refused: await Reply(c, 403, new { error = Say("This request was refused on the PC. Try again in ten minutes.") }); return;
+    busy: await Reply(c, 429, new { error = Say("Too many requests just now. Wait a few minutes and try again.") });
     }
 
     async Task Finish(HttpContext c, string id, string code)
@@ -196,19 +197,19 @@ public sealed class RemoteServer(Func<string, string, JsonObject, string?, Task<
         lock (_lock)
         {
             req = _pending;
-            if (req == null || req.Id != id || req.Ends < DateTime.UtcNow) { if (req?.Id == id) _pending = null; req = null; ok = false; }
+            if (req == null || req.Id != id || req.Ends < Now()) { if (req?.Id == id) _pending = null; req = null; ok = false; }
             else
             {
                 ok = CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(req.Code), Encoding.UTF8.GetBytes(code));
                 if (ok || ++req.Tries >= MaxTries) _pending = null;
             }
         }
-        if (req == null) { await Reply(c, 410, new { error = "That code has expired. Ask for a new one." }); return; }
+        if (req == null) { await Reply(c, 410, new { error = Say("That code has expired. Ask for a new one.") }); return; }
         if (!ok)
         {
             var over = req.Tries >= MaxTries;
             if (over) showCode(null, "", default, () => { });
-            await Reply(c, over ? 410 : 400, new { error = over ? "Too many wrong codes. Ask for a new one." : "That is not the code on the screen." });
+            await Reply(c, over ? 410 : 400, new { error = over ? Say("Too many wrong codes. Ask for a new one.") : Say("That is not the code on the screen.") });
             return;
         }
         showCode(null, "", default, () => { });
@@ -220,6 +221,7 @@ public sealed class RemoteServer(Func<string, string, JsonObject, string?, Task<
 
     async Task File(HttpContext c, string path)
     {
+        if (path == "/word-list.js") { c.Response.ContentType = "text/javascript; charset=utf-8"; await c.Response.WriteAsync(Words.Script); return; }
         if (path == "/module-list.js") { c.Response.ContentType = "text/javascript; charset=utf-8"; await c.Response.WriteAsync(UiScripts.List(modules, "phone.js")); return; }
         if (path.StartsWith("/modules/") && path.EndsWith("/phone.js"))
         {
@@ -248,7 +250,7 @@ public sealed class RemoteServer(Func<string, string, JsonObject, string?, Task<
             "/" => ("remote/index.html", "text/html; charset=utf-8"), "/remote.js" => ("remote/remote.js", "text/javascript; charset=utf-8"), "/series.js" => ("series.js", "text/javascript; charset=utf-8"), "/modules.js" => ("modules.js", "text/javascript; charset=utf-8"),
             "/remote.css" => ("remote/remote.css", "text/css; charset=utf-8"), "/icon.png" => ("remote/icon.png", "image/png"),
             "/app-180.png" => ("remote/app-180.png", "image/png"), "/app-512.png" => ("remote/app-512.png", "image/png"), "/app-mask.png" => ("remote/app-mask.png", "image/png"),
-            "/skin.js" => ("skin.js", "text/javascript; charset=utf-8"), "/effects.js" => ("effects.js", "text/javascript; charset=utf-8"), "/skin.css" => ("skin.css", "text/css; charset=utf-8"),
+            "/words.js" => ("words.js", "text/javascript; charset=utf-8"), "/skin.js" => ("skin.js", "text/javascript; charset=utf-8"), "/effects.js" => ("effects.js", "text/javascript; charset=utf-8"), "/skin.css" => ("skin.css", "text/css; charset=utf-8"),
             "/bricolage.woff2" => ("fonts/bricolage-grotesque-latin-wdth-normal.woff2", "font/woff2"),
             "/instrument.woff2" => ("fonts/instrument-sans-latin-wght-normal.woff2", "font/woff2"), _ => (null, "")
         };

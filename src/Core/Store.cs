@@ -61,6 +61,7 @@ public class Settings
     public bool Api { get; set; } = true;
     public int ApiPort { get; set; } = 38470;
     public string ApiToken { get; set; } = NewToken();
+    public string Language { get; set; } = ""; // a file in languages/; "" follows Windows
     public Look Look { get; set; } = new(); // the skin and what the user changed about it
     public bool Welcomed { get; set; } // the tour in ui/welcome.js has been seen or skipped
     public bool Remote { get; set; }

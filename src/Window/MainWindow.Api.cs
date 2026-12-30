@@ -46,8 +46,8 @@ public partial class MainWindow
         var all = JsonSerializer.SerializeToNode(_store.Settings, Store.Json)!;
         return new
         {
-            switches = AllSwitches.ToDictionary(k => k, k => (bool)all[k]!), region = _store.Settings.Region, autoRegion = _store.Settings.AutoRegion,
-            services = Services.All.Select(s => new { s.Id, s.Name, icon = Icons.For(s, ""), iconBack = Icons.IsOwn(s.Id) ? null : s.IconBack, shown = !_store.Settings.Hidden.Contains(s.Id) }),
+            language = _store.Settings.Language, languages = Words.All(), switches = AllSwitches.ToDictionary(k => k, k => (bool)all[k]!), region = _store.Settings.Region, autoRegion = _store.Settings.AutoRegion,
+            services = Services.All.Select(s => new { s.Id, Name = Say(s.Name), icon = Icons.For(s, ""), iconBack = Icons.IsOwn(s.Id) ? null : s.IconBack, shown = !_store.Settings.Hidden.Contains(s.Id) }),
             modules = _modules.ToDictionary(m => m.Id, m => m.Status ?? new { }), panel = _panel, panels = Panels(),
             skin = _store.Settings.Look.Skin, effects = _store.Settings.Look.Effects, skins = Skins.List(),
         };
@@ -58,7 +58,7 @@ public partial class MainWindow
         static (int, object) Ok(object? o = null) => (200, o ?? new { ok = true });
         static (int, object) Bad(string e, int code = 400) => (code, new { error = e });
         async Task<(int, object)> Do(string c, double? x = null) =>
-            await Control(c, x) ? Ok(await PlayerStatus()) : Bad(c is "skip" or "next" ? "There is nothing to skip right now." : c == "previous" ? "There is no episode before this one, or Foyer cannot tell which one this is." : "Nothing is open to control.", 409);
+            await Control(c, x) ? Ok(await PlayerStatus()) : Bad(c is "skip" or "next" ? Say("There is nothing to skip right now.") : c == "previous" ? Say("There is no episode before this one, or Foyer cannot tell which one this is.") : Say("Nothing is open to control."), 409);
         double? Num(string k) => b[k] is JsonValue v ? (double)v : null;
 
         switch (method + " " + path)
@@ -66,23 +66,23 @@ public partial class MainWindow
             case "GET /v1/status":
                 var playing = await PlayerStatus();
                 var of = playing == null ? null : (_active ?? _playerView)?.Service != null || _active == null ? _playerView : null;
-                return Ok(new { screen = _active == null ? _screen : _active.Service?.Id ?? "web", url = _active?.Core?.Source, fullscreen = _isFull, panel = _panel, skin = Skins.Now.GetHashCode(), marks = _modules.Where(m => m.Mark != null).ToDictionary(m => m.Id, m => m.Mark), services = Shown.Select(s => ForScreen(s, "")), player = playing, ask = await Asking(playing), panels = (await PhonePanels(true)).Select(p => p.Panel), item = of?.Playing ?? (of?.Episode != null ? of.EpisodeShow : null) ?? of?.Opened });
-            case "POST /v1/stop": return await Stop() ? Ok() : Bad("Nothing is open to stop.", 409);
+                return Ok(new { screen = _active == null ? _screen : _active.Service?.Id ?? "web", url = _active?.Core?.Source, fullscreen = _isFull, panel = _panel, skin = Skins.Now.GetHashCode(), language = Words.Code, marks = _modules.Where(m => m.Mark != null).ToDictionary(m => m.Id, m => m.Mark), services = Shown.Select(s => ForScreen(s, "")), player = playing, ask = await Asking(playing), panels = (await PhonePanels(true)).Select(p => p.Panel), item = of?.Playing ?? (of?.Episode != null ? of.EpisodeShow : null) ?? of?.Opened });
+            case "POST /v1/stop": return await Stop() ? Ok() : Bad(Say("Nothing is open to stop."), 409);
             case "POST /v1/key": return await PadKey((string?)b["key"] ?? "") is { } cannot ? Bad(cannot) : Ok();
-            case "GET /v1/subtitles" or "GET /v1/audio": return await Choices(path[4..]) is { } offered ? Ok(new { choices = offered }) : Bad($"Foyer cannot reach the {(path == "/v1/audio" ? "languages" : "subtitles")} of what is playing.", 409);
+            case "GET /v1/subtitles" or "GET /v1/audio": return await Choices(path[4..]) is { } offered ? Ok(new { choices = offered }) : Bad(path == "/v1/audio" ? Say("Foyer cannot reach the languages of what is playing.") : Say("Foyer cannot reach the subtitles of what is playing."), 409);
             case "POST /v1/subtitles" or "POST /v1/audio":
                 if (b["choice"] is not JsonValue which || (string?)b["name"] is not { Length: > 0 and < 200 } called) return Bad("Send {\"choice\": its place in the list, \"name\": its name}.");
-                return await Choices(path[4..], (int)which, called) is { } after ? Ok(new { choices = after }) : Bad("That could not be changed.", 409);
+                return await Choices(path[4..], (int)which, called) is { } after ? Ok(new { choices = after }) : Bad(Say("That could not be changed."), 409);
             case "GET /v1/panels": return Ok(new { panels = (await PhonePanels(false)).Select(p => p.Panel) });
             case "POST /v1/panels":
                 var said = (string?)b["text"];
                 if (said != null && string.IsNullOrWhiteSpace(said) || said == null && b["button"] == null || said?.Length > 2000) return Bad("Send {\"id\": the panel, \"button\": one of its buttons} or \"text\" to type.");
-                return await PanelDo((string?)b["id"] ?? "", (string?)b["button"], said) ? Ok(new { panels = (await PhonePanels(false)).Select(p => p.Panel) }) : Bad("That did not go through.", 409);
+                return await PanelDo((string?)b["id"] ?? "", (string?)b["button"], said) ? Ok(new { panels = (await PhonePanels(false)).Select(p => p.Panel) }) : Bad(Say("That did not go through."), 409);
             case "POST /v1/answer":
                 return await Answer((string?)b["id"] ?? "", b["choice"] is JsonValue pick ? (int)pick : null, (string?)b["pin"]) is { } not ? Bad(not, 409) : Ok();
             case "POST /v1/type":
                 var typed = (string?)b["text"] ?? "";
-                if (typed.Length > 100) return Bad("That is too long to search for.");
+                if (typed.Length > 100) return Bad(Say("That is too long to search for."));
                 if (_active != null || _screen == "settings") { if (typed.Trim() == "") return Ok(); Show(null); }
                 Post(new { type = "typed", text = typed, enter = (bool?)b["enter"] == true });
                 return Ok();
@@ -93,7 +93,7 @@ public partial class MainWindow
             case "GET /v1/recent": return Ok(new { items = _store.Recent });
             case "GET /v1/favourites": return Ok(new { items = _store.Favourites });
             case "POST /v1/favourite":
-                if (ByKey((string?)b["key"] ?? "") is not { } keep) return Bad("No title has that key.", 404);
+                if (ByKey((string?)b["key"] ?? "") is not { } keep) return Bad(Say("No title has that key."), 404);
                 var added = _store.ToggleFavourite(keep);
                 PushLibrary();
                 return Ok(new { saved = added });
@@ -107,10 +107,11 @@ public partial class MainWindow
                     else if (k == "skin" && (string?)v is { } skin && (skin == "" || Skins.All().Any(x => x.It.Id == skin)))
                         change["look"] = JsonSerializer.SerializeToNode(new Look { Skin = skin, Text = _store.Settings.Look.Text, Effects = _store.Settings.Look.Effects, Shortcut = _store.Settings.Look.Shortcut }, Store.Json);
                     else if (k == "effects" && v is JsonValue) { var wear = JsonSerializer.SerializeToNode(_store.Settings.Look, Store.Json)!.AsObject(); wear["effects"] = (bool)v; change["look"] = wear; }
+                    else if (k == "language" && (string?)v is { } tongue) change["language"] = tongue;
                     else if (k == "region") { change["autoRegion"] = (string)v! == ""; if ((string)v! != "") change["region"] = (string)v!; }
                     else if (k == "hide" && Services.Get((string?)v) is { } off) change["hidden"] = JsonSerializer.SerializeToNode(_store.Settings.Hidden.Append(off.Id).Distinct());
                     else if (k == "show" && Services.Get((string?)v) is { } back) change["hidden"] = JsonSerializer.SerializeToNode(_store.Settings.Hidden.Where(x => x != back.Id));
-                    else return Bad("That option can only be changed on the PC.");
+                    else return Bad(Say("That option can only be changed on the PC."));
                 if (change.Count > 0) await ChangeSettings(change);
                 return Ok(PhoneOptions());
             case "GET /v1/search":
@@ -135,14 +136,14 @@ public partial class MainWindow
             case "POST /v1/open":
                 if ((string?)b["key"] is { } key)
                 {
-                    if (ByKey(key) is not { } item) return Bad("No title has that key.", 404);
+                    if (ByKey(key) is not { } item) return Bad(Say("No title has that key."), 404);
                     await OpenItem(item, (string?)b["service"], (bool?)b["play"] == true, (string?)b["episode"]);
                 }
                 else if ((string?)b["url"] is { } url) { if (!Services.IsWeb(url)) return Bad("Only http and https links can be opened."); await OpenUrl(url); }
                 else if (Services.Get((string?)b["service"]) is { } s)
                 {
                     var look = (string?)b["q"];
-                    if (look?.Length > 100) return Bad("That is too long to search for.");
+                    if (look?.Length > 100) return Bad(Say("That is too long to search for."));
                     await OpenService(s, !string.IsNullOrWhiteSpace(look) && s.Search != "" ? s.Search + Uri.EscapeDataString(look) : null);
                 }
                 else return Bad("Send a key, a url, or a service: " + string.Join(", ", Services.All.Select(x => x.Id)) + ".");

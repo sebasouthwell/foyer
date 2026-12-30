@@ -27,7 +27,7 @@ public partial class MainWindow
         var set = _store.Settings; var sounds = Outputs.Sounds(); string? moved = null;
         if (screen != null)
         {
-            if (Outputs.Screens().Find(s => s.Id == screen) is not { } to) return "That screen is no longer connected.";
+            if (Outputs.Screens().Find(s => s.Id == screen) is not { } to) return Say("That screen is no longer connected.");
             MoveTo(to); moved = to.Name;
             // A television brings its own sound; leaving it puts the sound back.
             if (sound == null)
@@ -41,10 +41,10 @@ public partial class MainWindow
         if (sound != null)
         {
             var to = sounds.Find(s => s.Id == sound);
-            if (sound != "" && to == null) { if (screen == null) return "That sound output is no longer connected."; sound = ""; }
-            if (!Outputs.Send(SoundProcesses(), to?.Id)) return "Windows would not move the sound.";
+            if (sound != "" && to == null) { if (screen == null) return Say("That sound output is no longer connected."); sound = ""; }
+            if (!Outputs.Send(SoundProcesses(), to?.Id)) return Say("Windows would not move the sound.");
             set.Sound = to?.Id;
-            moved = moved == null ? to?.Name ?? "Sound follows Windows again" : to != null && set.SoundBefore != null ? moved + ", with its own sound" : moved;
+            moved = moved == null ? to?.Name ?? Say("Sound follows Windows again") : to != null && set.SoundBefore != null ? Say($"{moved}, with its own sound") : moved;
         }
         _store.Save(); PushOutputs();
         if (moved != null) Toast(moved);

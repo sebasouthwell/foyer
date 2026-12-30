@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Low Tide | Disney+</title>
+<style>body { margin: 0; background: #111; color: #fff; font: 16px sans-serif; } video { width: 900px; height: 500px; } a, button { display: inline-block; padding: 12px; color: #fff; background: #345; } img { width: 60px; height: 60px; } [hidden] { display: none !important; }</style>
+<script type="application/json" id="expect">{
+  "url": "https://www.disneyplus.com/en-gb/play/1",
+  "length": 2935,
+  "position": 1893,
+  "skip": "skip",
+  "subtitles": [
+    "Off",
+    "English [CC]",
+    "Français"
+  ],
+  "audio": [
+    "English",
+    "Korean [Original]"
+  ]
+}</script></head>
+<body>
+<video data-length="20"></video><disney-web-player></disney-web-player><div id="controls" style="position: absolute; top: 0; width: 900px; height: 500px"></div>
+<script>
+  // Its video element counts from where playback began; the player beside it knows the real time.
+  document.querySelector('disney-web-player').mediaPlayer = { timeline: { info: { playheadPositionMs: 1893e3, programDurationMs: 2935e3, seekableDurationMs: 2935e3 } }, play() { }, pause() { }, seek() { } };
+  // Buttons are inside a web component. The settings one appears when the pointer moves, and a list a moment after its tab is pressed.
+  const r = document.querySelector('#controls').attachShadow({ mode: 'open' }), lists = { subtitle: ['Off', 'English [CC]', 'Français'], audio: ['English', 'Korean [Original]'] }, on = { subtitle: 0, audio: 0 };
+  r.innerHTML = '<div id="over" style="position: absolute; inset: 0"></div><button class="skip__button" data-is="skip" style="position: relative">PASSER LE RÉSUMÉ</button><div class="subtitle-field" hidden></div><div id="menu" style="position: relative"></div>';
+  const menu = r.querySelector('#menu'), list = k => setTimeout(() => {
+    menu.querySelector('div').innerHTML = `<ul class="${k}-selection-list">` + lists[k].map((x, i) => `<li><button class="${k}-selection-list__button" role="radio" aria-checked="${i === on[k]}"><span class="${k}-selection-list__label">${x}</span></button></li>`).join('') + '</ul>';
+    menu.querySelectorAll('ul button').forEach((b, i) => b.onclick = () => { on[k] = i; list(k); });
+  }, 120);
+  r.querySelector('#over').addEventListener('pointermove', () => {
+    if (r.querySelector('.settings-modal-control-button')) return;
+    const b = document.createElement('button'); b.className = 'settings-modal-control-button'; b.textContent = 'Settings'; b.style.position = 'relative'; r.append(b);
+    b.onclick = () => {
+      menu.innerHTML = '<button class="modal-menu-header__close-button">x</button><button class="settings-nav-item" data-view="audioSelection">Audio</button><button class="settings-nav-item" data-view="subtitleSelection">Subtitles</button><div></div>';
+      const [x, a, s] = menu.children; x.onclick = () => { menu.innerHTML = ''; }; a.onclick = () => list('audio'); s.onclick = () => list('subtitle');
+    };
+  });
+</script>
+</body></html>

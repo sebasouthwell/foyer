@@ -85,7 +85,8 @@
       }
       for (const k of kinds) for (const el of r.querySelectorAll(KNOWN[k])) {
         const t = label(el), other = Object.keys(TEXT).find(x => TEXT[x].test(t));
-        if ((!other || other === k) && visible(el)) return { el, kind: k };
+        // A selector may name the button and the box around it. Pressing the box would not reach the button.
+        if ((!other || other === k) && visible(el) && ![...el.querySelectorAll(KNOWN[k])].some(e => visible(e))) return { el, kind: k };
       }
     }
     return null;

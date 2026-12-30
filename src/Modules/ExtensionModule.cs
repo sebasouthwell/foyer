@@ -33,7 +33,7 @@ public abstract class ExtensionModule : Module
     public virtual string? BrowserId => ExtensionId;
     protected virtual void Added(CoreWebView2BrowserExtension x) { }
 
-    public string State { get; private set; } = "Off";
+    public string State { get; private set; } = Later("Off");
     public string? ExtensionId { get; private set; }
     string? _icon;
     protected string? IconData => _icon;
@@ -50,7 +50,7 @@ public abstract class ExtensionModule : Module
     {
         if (!Settings.Keys.Any(asked.Contains)) return;
         await Load();
-        Host.Toast(Loaded ? $"{Name} is on. Reload any open player." : $"{Name}: {State}");
+        Host.Toast(Loaded ? Say($"{Name} is on. Reload any open player.") : $"{Name}: {Say(State)}");
     }
 
     public async Task Load()
@@ -75,9 +75,9 @@ public abstract class ExtensionModule : Module
             ExtensionId = ext.Id;
             Added(ext);
             _icon = Icon(dir);
-            State = "On";
+            State = Later("On");
         }
-        catch (Exception e) { State = "Could not load: " + e.Message; Store.Log($"{Name}: {e}"); }
+        catch (Exception e) { State = Say($"Could not load: {e.Message}"); Store.Log($"{Name}: {e}"); }
     }
 
     /// <summary>Switches it off and on again, for when its pages are refused.</summary>

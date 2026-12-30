@@ -27,9 +27,9 @@ public static class Icons
     /// <summary>The user's own picture for a service, from a file on this PC.</summary>
     public static void Choose(Service s, string file)
     {
-        if (new FileInfo(file).Length > 5_000_000) throw new InvalidDataException("That picture is too big. Choose one below 5 MB.");
+        if (new FileInfo(file).Length > 5_000_000) throw new InvalidDataException(Say("That picture is too big. Choose one below 5 MB."));
         var b = File.ReadAllBytes(file);
-        if (Type(b) == null) throw new InvalidDataException("That is not a PNG, JPEG, WebP or ICO picture.");
+        if (Type(b) == null) throw new InvalidDataException(Say("That is not a PNG, JPEG, WebP or ICO picture."));
         Directory.CreateDirectory(Path.GetDirectoryName(OwnAt(s.Id))!); File.WriteAllBytes(OwnAt(s.Id), b);
         File.SetLastWriteTimeUtc(OwnAt(s.Id), DateTime.UtcNow);
     }

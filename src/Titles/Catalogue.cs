@@ -14,11 +14,15 @@ public class Catalogue
     { Timeout = TimeSpan.FromSeconds(15), DefaultRequestVersion = System.Net.HttpVersion.Version20 };
     readonly ConcurrentDictionary<string, (DateTime At, List<Item> Items)> _cache = new();
 
+    // Titles and genres stay English, as series, skins and the services' own pages are matched by them; what a title is about is asked for in Foyer's language too.
+    static string Told(string query) => query.Replace("OWN", Words.Code);
+    static string? Own(JsonElement e) => e.TryGetProperty("own", out var o) && o.ValueKind == JsonValueKind.Object && Str(o, "shortDescription") is { Length: > 0 } t ? t : null;
     const string Fields = """
         id objectType
         ... on Show{totalSeasonCount}
         content(country:$c,language:"en"){title originalReleaseYear posterUrl shortDescription runtime ageCertification
           genres{translation(language:"en")} scoring{imdbScore} externalIds{imdbId} backdrops{backdropUrl}}
+        own:content(country:$c,language:"OWN"){shortDescription}
         offers(country:$c,platform:WEB){monetizationType standardWebURL package{shortName clearName}}
     """;
     const string Query = "query T($c:Country!,$n:Int!,$q:String,$p:[String!],$t:[ObjectType!],$s:PopularTitlesSorting!){" +
@@ -68,7 +72,7 @@ public class Catalogue
     /// <summary>Asks JustWatch's public GraphQL address and returns the data part of the answer.</summary>
     public static async Task<JsonElement> Ask(string query, object variables)
     {
-        using var r = await Http.PostAsJsonAsync("https://apis.justwatch.com/graphql", new { query, variables });
+        using var r = await Http.PostAsJsonAsync("https://apis.justwatch.com/graphql", new { query = Told(query), variables });
         r.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
         return doc.RootElement.GetProperty("data").Clone();
@@ -80,7 +84,7 @@ public class Catalogue
         q = string.IsNullOrWhiteSpace(q) ? null : q;
         var list = services.Where(s => s.Packages.Length > 0).ToList();
         if (list.Count == 0) return [];
-        var key = $"{q?.ToLowerInvariant()}|{type}|{string.Join(',', list.Select(s => s.Id))}|{region}|{count}|{Marks}";
+        var key = $"{q?.ToLowerInvariant()}|{type}|{string.Join(',', list.Select(s => s.Id))}|{region}|{count}|{Marks}|{Words.Code}";
         if (_cache.TryGetValue(key, out var hit) && DateTime.UtcNow - hit.At < TimeSpan.FromMinutes(30)) return hit.Items;
         try { return await Ask(); }
         catch (Exception e) when (hit.Items != null && !ct.IsCancellationRequested) { Store.Log("catalogue, using the kept list: " + e.Message); return hit.Items; }
@@ -95,11 +99,11 @@ public class Catalogue
             t = type switch { "film" => new[] { "MOVIE" }, "tv" => ["SHOW"], _ => ["MOVIE", "SHOW"] },
             s = "POPULAR"
         };
-        using var r = await Http.PostAsJsonAsync("https://apis.justwatch.com/graphql", new { query = Query, variables = vars }, ct);
+        using var r = await Http.PostAsJsonAsync("https://apis.justwatch.com/graphql", new { query = Told(Query), variables = vars }, ct);
         r.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct));
         if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
-            throw new InvalidOperationException("The catalogue sent back an unexpected answer.");
+            throw new InvalidOperationException(Say("The catalogue sent back an unexpected answer."));
         var items = new List<Item>();
         foreach (var e in data.GetProperty("popularTitles").GetProperty("edges").EnumerateArray())
             if (Parse(e.GetProperty("node"), list) is { } i) { i.Region = region; items.Add(i); }
@@ -119,7 +123,7 @@ public class Catalogue
     {
         if (!System.Text.RegularExpressions.Regex.IsMatch(key, "^ts\\d+$")) return [];
         var list = services.Where(s => s.Packages.Length > 0).ToList();
-        var id = $"{key}|{region}|{string.Join(',', list.Select(s => s.Id))}|{Marks}";
+        var id = $"{key}|{region}|{string.Join(',', list.Select(s => s.Id))}|{Marks}|{Words.Code}";
         if (_seasons.TryGetValue(id, out var hit) && DateTime.UtcNow - hit.At < TimeSpan.FromHours(3)) return hit.Seasons;
         try { return await Ask(); }
         catch (Exception e) when (hit.Seasons != null) { Store.Log("catalogue, using the kept episodes: " + e.Message); return hit.Seasons; }
@@ -128,10 +132,10 @@ public class Catalogue
         {
         const string q = """
         query E($i:ID!,$c:Country!){node(id:$i){... on Show{seasons{content(country:$c,language:"en"){seasonNumber title}
-          episodes{id content(country:$c,language:"en"){episodeNumber title shortDescription runtime}
+          episodes{id content(country:$c,language:"en"){episodeNumber title shortDescription runtime} own:content(country:$c,language:"OWN"){shortDescription}
             offers(country:$c,platform:WEB){monetizationType standardWebURL package{shortName clearName}}}}}}}
         """;
-        using var r = await Http.PostAsJsonAsync("https://apis.justwatch.com/graphql", new { query = q, variables = new { i = key, c = region } });
+        using var r = await Http.PostAsJsonAsync("https://apis.justwatch.com/graphql", new { query = Told(q), variables = new { i = key, c = region } });
         r.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
         var seasons = new List<Season>();
@@ -142,7 +146,7 @@ public class Catalogue
                 seasons.Add(new(Int(c, "seasonNumber") ?? 0, Str(c, "title"), s.GetProperty("episodes").EnumerateArray().Select(e =>
                 {
                     var x = e.GetProperty("content");
-                    return new Episode(Str(e, "id")!, Int(x, "episodeNumber") ?? 0, Str(x, "title"), Str(x, "shortDescription"), Int(x, "runtime"), OffersIn(e, list));
+                    return new Episode(Str(e, "id")!, Int(x, "episodeNumber") ?? 0, Str(x, "title"), Own(e) ?? Str(x, "shortDescription"), Int(x, "runtime"), OffersIn(e, list));
                 }).OrderBy(e => e.Number).ToList()));
             }
         // Specials, numbered 0, go last.
@@ -155,7 +159,7 @@ public class Catalogue
     }
 
     /// <summary>A title from any recent search or list, so a remote can open one by key.</summary>
-    public Item? ByKey(string key) => _cache.Values.SelectMany(c => c.Items).FirstOrDefault(i => i.Key == key);
+    public Item? ByKey(string key) => _cache.Values.OrderByDescending(c => c.At).SelectMany(c => c.Items).FirstOrDefault(i => i.Key == key);
 
     /// <summary>Finds the titles a service names in its own rows. Names the catalogue does not know there are left out.</summary>
     public async Task<Dictionary<string, Item>> Named(IReadOnlyList<string> names, Service on, List<Service> services, string region)
@@ -163,14 +167,13 @@ public class Catalogue
         var list = services.Where(s => s.Packages.Length > 0).ToList();
         var packages = on.Packages.Concat(await MoreCodes([on], region)).ToArray();
         var found = new Dictionary<string, Item>();
-        static string Bare(string s) => System.Text.RegularExpressions.Regex.Replace(s, @"^(Marvel Studios['’]|Disney['’]s) |\s*\((19|20)\d\d\)$|\s*\(?U\.?[SK]\.?\)?$", "").Trim();
         foreach (var some in names.Chunk(12))
         {
             var query = "query N($c:Country!,$p:[String!]," + string.Join(',', some.Select((_, n) => $"$q{n}:String")) + "){" +
                 string.Concat(some.Select((_, n) => $"n{n}:popularTitles(country:$c,first:5,filter:{{searchQuery:$q{n},packages:$p}}){{edges{{node{{{Fields}}}}}}}")) + "}";
             var vars = new Dictionary<string, object> { ["c"] = region, ["p"] = packages };
-            for (var n = 0; n < some.Length; n++) vars["q" + n] = Bare(some[n]);
-            using var r = await Http.PostAsJsonAsync("https://apis.justwatch.com/graphql", new { query, variables = vars });
+            for (var n = 0; n < some.Length; n++) vars["q" + n] = TitleNames.Bare(some[n]);
+            using var r = await Http.PostAsJsonAsync("https://apis.justwatch.com/graphql", new { query = Told(query), variables = vars });
             r.EnsureSuccessStatusCode();
             using var doc = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
             if (!doc.RootElement.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object) continue;
@@ -178,17 +181,7 @@ public class Catalogue
             {
                 if (!data.TryGetProperty("n" + n, out var hit) || hit.ValueKind != JsonValueKind.Object) continue;
                 var there = hit.GetProperty("edges").EnumerateArray().Select(e => Parse(e.GetProperty("node"), list)).OfType<Item>().Where(i => i.Offers.Any(o => o.Service == on.Id)).ToList();
-                var same = there.Where(i => SameTitle(i.Title, some[n])).ToList();
-                if (same.Count == 0)
-                {
-                    // Nearly the same: a year or studio in the name, or a subtitle only the catalogue has. "Ghosts US" could
-                    // be either Ghosts, so without a year it has to be the only one.
-                    same = there.Where(i => SameTitle(Bare(i.Title), Bare(some[n]))).ToList();
-                    if (same.Count == 0) same = there.Where(i => i.Title.StartsWith(some[n] + ":", StringComparison.OrdinalIgnoreCase)).ToList();
-                    if (same.Count > 1 && !System.Text.RegularExpressions.Regex.IsMatch(some[n], @"\((19|20)\d\d\)$")) continue;
-                }
-                var year = System.Text.RegularExpressions.Regex.Match(some[n], @"\(((19|20)\d\d)\)$");
-                var item = (year.Success ? same.Find(i => i.Year == int.Parse(year.Groups[1].Value)) : null) ?? same.FirstOrDefault();
+                var item = TitleNames.Pick(there, some[n]);
                 if (item == null) continue;
                 item.Region = region;
                 found[some[n]] = item;
@@ -243,9 +236,9 @@ public class Catalogue
         if (offers.Count == 0) return null;
         return new Item
         {
-            Key = Str(n, "id")!, Kind = Str(n, "objectType") == "MOVIE" ? "film" : "tv", Title = Str(c, "title") ?? "Untitled",
+            Key = Str(n, "id")!, Kind = Str(n, "objectType") == "MOVIE" ? "film" : "tv", Title = Str(c, "title") ?? Say("Untitled"),
             Year = Int(c, "originalReleaseYear"), Runtime = Int(c, "runtime"), Seasons = Int(n, "totalSeasonCount"),
-            Age = Str(c, "ageCertification"), Text = Str(c, "shortDescription"),
+            Age = Str(c, "ageCertification"), Text = Own(n) ?? Str(c, "shortDescription"),
             Score = c.TryGetProperty("scoring", out var sc) && sc.ValueKind == JsonValueKind.Object
                 && sc.TryGetProperty("imdbScore", out var sv) && sv.ValueKind == JsonValueKind.Number ? sv.GetDouble() : null,
             Imdb = c.TryGetProperty("externalIds", out var x) && x.ValueKind == JsonValueKind.Object ? Str(x, "imdbId") : null,
@@ -266,9 +259,5 @@ public class Catalogue
         e.TryGetProperty(p, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : null;
 
     /// <summary>Loose title comparison, used to match a page on a service to its catalogue entry.</summary>
-    public static bool SameTitle(string a, string b)
-    {
-        static string N(string s) => new(s.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
-        return N(a).Length > 0 && N(a) == N(b);
-    }
+    public static bool SameTitle(string a, string b) => TitleNames.Same(a, b);
 }

@@ -30,7 +30,7 @@ public partial class MainWindow
         var s = _store.Settings;
         if (s.LastVersion != Updates.Version)
         {
-            if (s.LastVersion != null && Version.TryParse(s.LastVersion, out var was) && was < Version.Parse(Updates.Version)) Toast($"Foyer is now version {Updates.Version}");
+            if (s.LastVersion != null && Version.TryParse(s.LastVersion, out var was) && was < Version.Parse(Updates.Version)) Toast(Say($"Foyer is now version {Updates.Version}"));
             s.LastVersion = Updates.Version; _store.Save();
         }
         while (true)
@@ -47,7 +47,7 @@ public partial class MainWindow
         (_updating, _updateError) = ("looking", ""); PushAbout();
         try { _found = await Updates.Look(); _store.Settings.LookedForUpdate = DateTime.UtcNow; _store.Save(); }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or JsonException or KeyNotFoundException or InvalidOperationException)
-        { Store.Log("update check: " + e.Message); if (asked) _updateError = "GitHub could not be reached. Try again in a moment."; }
+        { Store.Log("update check: " + e.Message); if (asked) _updateError = Say("GitHub could not be reached. Try again in a moment."); }
         await Imports.Watch();
         _updating = ""; PushAbout(); PushSettings();
     }
@@ -66,7 +66,7 @@ public partial class MainWindow
         catch (Exception e)
         {
             Store.Log("update: " + e.Message);
-            (_updating, _updateError) = ("", e is InvalidDataException ? e.Message : e is HttpRequestException or OperationCanceledException ? "The download stopped. Try again." : "The update did not start: " + e.Message);
+            (_updating, _updateError) = ("", e is InvalidDataException ? e.Message : e is HttpRequestException or OperationCanceledException ? Say("The download stopped. Try again.") : Say($"The update did not start: {e.Message}"));
             PushAbout();
         }
     }

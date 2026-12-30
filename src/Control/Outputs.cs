@@ -29,12 +29,12 @@ public static class Outputs
         var found = new List<MonitorInfo>();
         EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (m, _, _, _) => { found.Add(Info(m)); return true; }, IntPtr.Zero);
         found = [.. found.OrderBy(i => i.All.L).ThenBy(i => i.All.T)];
-        string Name(MonitorInfo i) => names.TryGetValue(i.Device, out var n) && n != "" ? n : "Screen";
+        string Name(MonitorInfo i) => names.TryGetValue(i.Device, out var n) && n != "" ? n : Say("Screen");
         return found.Select(i =>
         {
             // Two of the same model are told apart by their place on the desk.
             var same = found.Where(x => Name(x) == Name(i)).ToList(); var at = same.FindIndex(x => x.Device == i.Device);
-            var name = same.Count == 1 ? Name(i) : same.Count == 2 && same[0].All.L != same[1].All.L ? $"{Name(i)}, {(at == 0 ? "left" : "right")}" : $"{Name(i)}, {at + 1}";
+            var name = same.Count == 1 ? Name(i) : same.Count == 2 && same[0].All.L != same[1].All.L ? at == 0 ? Say($"{Name(i)}, left") : Say($"{Name(i)}, right") : $"{Name(i)}, {at + 1}";
             return new Screen(i.Device, name, i.Work.L, i.Work.T, i.Work.R - i.Work.L, i.Work.B - i.Work.T, (i.Flags & 1) != 0);
         }).ToList();
     }
@@ -81,7 +81,7 @@ public static class Outputs
         var key = new Key { Set = new("a45c254e-df1c-4efd-8020-67d146a850e0"), Id = 14 };
         if (p.GetValue(ref key, out var v) != 0) return null;
         var name = v.Type == 31 ? Marshal.PtrToStringUni(v.P) : null; PropVariantClear(ref v);
-        return new(id, name ?? "Sound output");
+        return new(id, name ?? Say("Sound output"));
     }
     public static List<Sound> Sounds()
     {

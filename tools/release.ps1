@@ -29,6 +29,8 @@ if (-not ($Publish -and (Test-Path $setup) -and (Test-Path "$Out\foyer"))) {
     New-Item -ItemType Directory -Force $Out | Out-Null
     Run 'Making the public copy' { powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\export-public.ps1" -Out "$Out\foyer" -NoBuild }
     $work = "$Out\work"; New-Item -ItemType Directory -Force $work | Out-Null
+    # The public copy has to pass, not only this one. Its build output goes elsewhere, so that none of it is published.
+    Run 'Testing' { dotnet test "$Out\foyer\tests" -nologo -v q --artifacts-path "$work\tests" }
     # With .NET inside, so that there is nothing else to install.
     Run 'Building' { dotnet publish "$Out\foyer\Foyer.csproj" -c Release -r win-x64 --self-contained true -nologo -v q -o "$work\Foyer" "-p:BaseIntermediateOutputPath=$work\obj\" "-p:DebugType=none" }
     Copy-Item "$root\foyer.ico" "$work\foyer.ico"

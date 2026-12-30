@@ -81,7 +81,7 @@ public static class Updates
             }
         }
         string sha; await using (var file = File.OpenRead(part)) sha = Convert.ToHexString(await SHA256.HashDataAsync(file, stop)).ToLowerInvariant();
-        if (sha != f.Sha256) { File.Delete(part); throw new InvalidDataException("The download does not match the one on GitHub, so it was thrown away. Try again."); }
+        if (sha != f.Sha256) { File.Delete(part); throw new InvalidDataException(Say("The download does not match the one on GitHub, so it was thrown away. Try again.")); }
         File.Move(part, to, true);
         return to;
     }

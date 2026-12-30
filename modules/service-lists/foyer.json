@@ -14,6 +14,6 @@
   ],
   "class": "ListsModule",
   "settings": {
-    "lists": true
+    "lists": false
   }
 }

@@ -1,4 +1,6 @@
 # Service lists
+Off until it is switched on, at the first start or in Settings > Search and history. It reads pages of the services someone is signed in to, so nobody gets it without asking.
+
 Reads the signed-in services' own rows (keep watching, watched, recommended, top ten) in an off-screen window about four times a day, never while something plays, and presses nothing. Check each service's terms before sharing a copy with this in.
 
 - `ui/sites.json` says which pages to read on each site and how to find a title's name. A service that redesigns its page may need its entry changed; a new service needs one of its own.

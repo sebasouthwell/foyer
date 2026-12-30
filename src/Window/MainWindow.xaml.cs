@@ -42,6 +42,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         PlugIn();
+        Words.Use(_store.Settings.Language);
         DressUp(true);
         WindowChrome.SetWindowChrome(this, Chrome());
         _api = new LocalApi((m, p, b, q) => Dispatcher.InvokeAsync(() => ApiCall(m, p, b, q)).Task.Unwrap());
@@ -52,7 +53,7 @@ public partial class MainWindow : Window
             d => Dispatcher.InvokeAsync(() =>
             {
                 _store.Settings.Devices = [.. _store.Settings.Devices, d];
-                _store.Save(); PushSettings(); Toast($"{d.Name} can now control Foyer");
+                _store.Save(); PushSettings(); Toast(Say($"{d.Name} can now control Foyer"));
             }).Task);
         if (_store.Settings.Window is [var l, var t, var w, var h] && w >= 600 && h >= 400
             && l < SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - 100 && t >= SystemParameters.VirtualScreenTop - 10
@@ -137,7 +138,7 @@ public partial class MainWindow : Window
         catch (Exception e)
         {
             Store.Log(e.ToString());
-            MessageBox.Show("Foyer needs the Microsoft Edge WebView2 Runtime, and it did not start.\n\n" + e.Message, "Foyer");
+            MessageBox.Show(Say("Foyer needs the Microsoft Edge WebView2 Runtime, and it did not start.") + "\n\n" + e.Message, "Foyer");
             Close();
             return;
         }
@@ -160,6 +161,7 @@ public partial class MainWindow : Window
             var at = new Uri(e.Request.Uri);
             if (at.Host == "foyer-skins.example")
             {
+                if (at.AbsolutePath == "/words.js") { e.Response = _env.CreateWebResourceResponse(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Words.Script)), 200, "OK", "Content-Type: text/javascript; charset=utf-8\nCache-Control: no-store\nX-Content-Type-Options: nosniff"); return; }
                 e.Response = at.AbsolutePath.Split('/') is ["", var skin, var file] && Skins.File(skin, file) is { } f
                     ? _env.CreateWebResourceResponse(new MemoryStream(f.Bytes), 200, "OK", $"Content-Type: {f.Type}\nAccess-Control-Allow-Origin: https://foyer.example\nX-Content-Type-Options: nosniff")
                     : _env.CreateWebResourceResponse(null, 404, "Not Found", "");
@@ -177,7 +179,7 @@ public partial class MainWindow : Window
         {
             if (!e.Source.StartsWith(ShellOrigin)) return;
             try { await FromShell(JsonNode.Parse(e.WebMessageAsJson)!.AsObject()); }
-            catch (Exception x) { Store.Log(x.ToString()); Toast("That did not work: " + x.Message); }
+            catch (Exception x) { Store.Log(x.ToString()); Toast(Say($"That did not work: {x.Message}")); }
         };
         await c.AddScriptToExecuteOnDocumentCreatedAsync(UiScripts.List(_modules, "pc.js"));
         c.Navigate(ShellOrigin + "index.html");

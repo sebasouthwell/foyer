@@ -28,7 +28,7 @@ let kind = 'all', only = '', lit = null, litEl = null, popular = {}, results = n
 const service = id => services.find(s => s.id === id);
 const shown = () => services.filter(s => !settings.hidden.includes(s.id));
 // In Settings: press the icon to choose another picture for it.
-const iconButton = s => h('button', { class: 'pick', title: 'Choose another icon', 'aria-label': `Choose another icon for ${s.name}`, onclick: () => send('iconPick', { id: s.id }) }, logo(s));
+const iconButton = s => h('button', { class: 'pick', title: say('Choose another icon'), 'aria-label': say`Choose another icon for ${s.name}`, onclick: () => send('iconPick', { id: s.id }) }, logo(s));
 const logo = s => {
   if (!s.icon) return h('span', { class: 'logo' }, s.name[0]);
   const i = h('img', { class: 'logo', alt: '', draggable: false, src: s.icon });
@@ -42,7 +42,8 @@ const status = id => meta.modules?.[id] || {};
 /* Browser extensions, as their modules describe them. */
 const extension = id => status(id).extension ? { id, ...status(id) } : null;
 const extensions = () => Object.keys(meta.modules || {}).map(extension).filter(Boolean);
-const country = c => { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(c); } catch { return c; } };
+const country = countryName;
+// The catalogue's genres, which come in English, for the word lists: later('History'), later('Music & Musical'), later('Made in Europe'), later('Animation'), later('Crime'), later('Drama'), later('Kids & Family'), later('Science-Fiction'), later('Sport'), later('Comedy'), later('Fantasy'), later('Horror'), later('Mystery & Thriller'), later('Romance'), later('War & Military'), later('Western'), later('Reality TV'), later('Action & Adventure'), later('Documentary')
 const picture = u => u?.startsWith('/') ? 'https://foyer-pictures.example' + u : u; // these only a module can fetch
 const saved = item => library.favourites.some(f => f.key === item.key);
 
@@ -50,24 +51,24 @@ const OWN_PANELS = ['phone', 'skins', 'extensions']; // the panels Foyer draws i
 
 /* ---- rail, bar, tabs ---- */
 function drawRail() {
-  const at = (id, label, inner, act, live) => h('button', {
+  const at = (id, label, inner, act, live) => h('button', { 'data-place': id,
     'aria-label': label, title: label, 'aria-current': state.active === id && 'page', onclick: act }, inner, live && h('span', { class: 'live' }));
   $('#rail').replaceChildren(...[
-    at('home', 'Home (Ctrl+H)', icon('i-home'), () => { clearSearch(); send('screen', { id: 'home' }); }),
+    at('home', say('Home (Ctrl+H)'), icon('i-home'), () => { clearSearch(); send('screen', { id: 'home' }); }),
     ...shown().map((s, i) => at(s.id, `${s.name} (Ctrl+${i + 1})`, logo(s),
       // Pressing the service you are already in takes you to its front page.
       () => send(state.active === s.id ? 'serviceHome' : 'service', { id: s.id }), state.open.includes(s.id))),
-    at('web', `Browser (Ctrl+${shown().length + 1})`, icon('i-web'), () => send('web'), state.tabs.length > 0),
+    at('web', say`Browser (Ctrl+${shown().length + 1})`, icon('i-web'), () => send('web'), state.tabs.length > 0),
     h('span', { class: 'gap' }),
     extensionButtons(),
-    h('button', { class: 'look', 'aria-label': 'Skins', title: 'Skins', 'aria-pressed': String(state.panel === 'skins'), onclick: () => send('panel', { id: 'skins' }) }, icon('i-look')),
-    h('button', { class: 'phone', 'aria-label': 'Phone remote', title: 'Phone remote', 'aria-pressed': String(state.panel === 'phone'), onclick: () => send('panel', { id: 'phone' }) }, icon('i-phone')),
-    at('settings', newer() ? `Settings, version ${newer().version} is out` : extraNews() ? 'Settings, something you added has a newer version' : 'Settings', icon('i-gear'), () => send('screen', { id: 'settings' }), !!newer() || extraNews())].flat());
+    h('button', { class: 'look', 'aria-label': say('Skins'), title: say('Skins'), 'aria-pressed': String(state.panel === 'skins'), onclick: () => send('panel', { id: 'skins' }) }, icon('i-look')),
+    h('button', { class: 'phone', 'aria-label': say('Phone remote'), title: say('Phone remote'), 'aria-pressed': String(state.panel === 'phone'), onclick: () => send('panel', { id: 'phone' }) }, icon('i-phone')),
+    at('settings', newer() ? say`Settings, version ${newer().version} is out` : say(extraNews() ? 'Settings, something you added has a newer version' : 'Settings'), icon('i-gear'), () => send('screen', { id: 'settings' }), !!newer() || extraNews())].flat());
 }
 function drawBar() {
   const own = ['home', 'search', 'settings'].includes(state.active);
   $('[data-act=back]').disabled = own ? !state.returnTo : !state.canBack;
-  $('[data-act=back]').title = own && state.returnTo ? `Back to ${state.returnTo}` : 'Back';
+  $('[data-act=back]').title = own && state.returnTo ? say`Back to ${state.returnTo}` : say('Back');
   $('[data-act=forward]').disabled = own || !state.canForward;
   $('[data-act=reload]').disabled = own;
   $('#save').hidden = own;
@@ -78,22 +79,22 @@ function drawBar() {
   drawStrip(own);
   const q = $('#q');
   if (document.activeElement !== q) q.value = state.active === 'web' ? state.url || '' : state.active === 'search' ? q.value : '';
-  q.placeholder = own || state.active === 'web' ? 'Search films, TV shows or the web' : `${service(state.active)?.name || ''}: search everything`;
+  q.placeholder = own || state.active === 'web' ? say('Search films, TV shows or the web') : say`${service(state.active)?.name || ''}: search everything`;
   $('#clear').hidden = !q.value;
   $('#tabs').hidden = state.active !== 'web';
   $('#tabs').replaceChildren(...state.tabs.map(t => h('div', { class: 'tab' + (t.id === state.tab ? ' on' : ''),
       onauxclick: e => e.button === 1 && send('closeTab', { id: t.id }) },
     h('button', { class: 'name', title: t.title, onclick: () => send('tab', { id: t.id }) },
-      t.icon ? h('img', { src: t.icon, alt: '' }) : null, h('span', {}, t.title || 'New tab'), t.audio ? icon('i-sound') : null),
-    h('button', { class: 'x', 'aria-label': 'Close tab', onclick: () => send('closeTab', { id: t.id }) }, icon('i-close')))),
-    h('button', { 'aria-label': 'New tab', title: 'New tab (Ctrl+T)', onclick: () => send('newTab') }, icon('i-plus')));
+      t.icon ? h('img', { src: t.icon, alt: '' }) : null, h('span', {}, t.title || say('New tab')), t.audio ? icon('i-sound') : null),
+    h('button', { class: 'x', 'aria-label': say('Close tab'), onclick: () => send('closeTab', { id: t.id }) }, icon('i-close')))),
+    h('button', { 'aria-label': say('New tab'), title: say('New tab (Ctrl+T)'), onclick: () => send('newTab') }, icon('i-plus')));
 }
 /* where Foyer shows and plays */
 let outputs = null;
 function outputSelect(what, wide) {
-  const pick = e => send('output', { [what]: e.target.value }), label = what === 'screen' ? 'Screen' : 'Sound output';
+  const pick = e => send('output', { [what]: e.target.value }), label = say(what === 'screen' ? 'Screen' : 'Sound output');
   return h('select', { class: 'field' + (wide ? '' : ' slim'), 'aria-label': label, title: label, onchange: pick },
-    what === 'sound' && h('option', { value: '', selected: outputs.automatic }, `Same as Windows${wide && outputs.usual ? `, now ${outputs.usual.replace(/ \(.*\)$/, '')}` : ''}`),
+    what === 'sound' && h('option', { value: '', selected: outputs.automatic }, wide && outputs.usual ? say`Same as Windows, now ${outputs.usual.replace(/ \(.*\)$/, '')}` : say('Same as Windows')),
     outputs[what + 's'].map(o => h('option', { value: o.id, selected: o.current }, wide ? o.name : o.name.replace(/ \(.*\)$/, ''))));
 }
 let stripKey = '';
@@ -106,9 +107,9 @@ function drawStrip(own) {
   const sw = (text, k, title) => h('label', { title }, h('input', { type: 'checkbox', class: 'switch', checked: settings[k],
     onchange: e => send('settings', { change: { [k]: e.target.checked } }) }), text);
   $('#strip').replaceChildren(...[
-    sw('Skip ads', 'skipAds', 'Presses “Skip ad” when the service offers it'), sw('Skip intros', 'skipIntros'), sw('Next episode', 'nextEpisode', 'Presses “Next episode” at the end'),
-    svc && extensions().filter(x => x.on.includes(svc.id)).flatMap(x => [sw(x.name, x.switch, x.note), (state.panels || []).includes(x.id) && h('button', { class: 'btn', onclick: () => send('panel', { id: x.id }) }, state.panel === x.id ? `Close ${x.name} panel` : x.button)]),
-    outputs && h('span', { class: 'outputs' }, outputs.screens.length > 1 && h('label', {}, 'Screen', outputSelect('screen')), h('label', {}, 'Sound', outputSelect('sound'))),
+    sw(say('Skip ads'), 'skipAds', say('Presses “Skip ad” when the service offers it')), sw(say('Skip intros'), 'skipIntros'), sw(say('Next episode'), 'nextEpisode', say('Presses “Next episode” at the end')),
+    svc && extensions().filter(x => x.on.includes(svc.id)).flatMap(x => [sw(x.name, x.switch, x.note && say(x.note)), (state.panels || []).includes(x.id) && h('button', { class: 'btn', onclick: () => send('panel', { id: x.id }) }, state.panel === x.id ? say`Close ${x.name} panel` : x.button)]),
+    outputs && h('span', { class: 'outputs' }, outputs.screens.length > 1 && h('label', {}, say('Screen'), outputSelect('screen')), h('label', {}, say('Sound'), outputSelect('sound'))),
   ].flat().filter(Boolean));
 }
 const clock = s => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60) % 60, hr = Math.floor(s / 3600);
@@ -119,12 +120,12 @@ function drawPlayer() {
   $('#transport').hidden = !real;
   if (!real) return;
   $('#toggle use').setAttribute('href', player.playing ? '#i-pause' : '#i-play');
-  $('#toggle').setAttribute('aria-label', player.playing ? 'Pause' : 'Play');
+  $('#toggle').setAttribute('aria-label', say(player.playing ? 'Pause' : 'Play'));
   $('#rate').textContent = +player.rate.toFixed(2) + '×';
   $('#skip').hidden = !player.canSkip; $('#rate').hidden = !!player.audioOnly && !player.canRate;
   const ep = player.episode; $('#previous').hidden = !ep; $('#next').hidden = !ep; $('#previous').disabled = !ep?.previous; $('#next').disabled = !ep?.next; $('#episode').hidden = !ep;
-  if (ep) { $('#episode').textContent = `S${ep.season} E${ep.number}` + (ep.title ? ` ${ep.title}` : ''); $('#episode').title = `${ep.show}, season ${ep.season}, episode ${ep.number}${ep.title ? ': ' + ep.title : ''}`; }
-  $('#time').textContent = player.duration ? `${clock(player.position)} of ${clock(player.duration)}` : clock(player.position);
+  if (ep) { $('#episode').textContent = `S${ep.season} E${ep.number}` + (ep.title ? ` ${ep.title}` : ''); $('#episode').title = ep.title ? say`${ep.show}, season ${ep.season}, episode ${ep.number}: ${ep.title}` : say`${ep.show}, season ${ep.season}, episode ${ep.number}`; }
+  $('#time').textContent = player.duration ? say`${clock(player.position)} of ${clock(player.duration)}` : clock(player.position);
 }
 
 /* ---- stage ---- */
@@ -155,7 +156,7 @@ function light(item, el) {
   }
   drawCard();
 }
-const left = i => { const m = Math.max(1, Math.round((i.duration - i.position) / 60)); return m < 90 ? `${m} min` : `${Math.round(m / 60)} hours`; };
+const left = i => { const m = Math.max(1, Math.round((i.duration - i.position) / 60)); return m < 90 ? say`${m} min left` : many(Math.round(m / 60), '{0} hour left', '{0} hours left'); };
 /* What was watched before, from the recent list: a title found by searching does not carry it itself. */
 function begun(i) {
   if (i.kind !== 'film' && i.kind !== 'tv') return null;
@@ -176,19 +177,19 @@ function drawCard() {
   const i = lit, before = $('#card').dataset.key === i?.key ? $('#card p')?.scrollTop : 0;
   if (!i) { $('#card').replaceChildren(); return; }
   let was;
-  const facts = ownKind(i.kind)?.facts(i) || [i.kind === 'film' ? 'Film' : i.kind === 'tv' ? 'TV show' : 'Saved page', i.year,
-    i.kind === 'tv' && i.seasons ? `${i.seasons} season${i.seasons > 1 ? 's' : ''}` : null,
-    i.runtime ? `${i.runtime} min${i.kind === 'tv' ? ' episodes' : ''}` : null, i.age ? `Rated ${i.age}` : null,
-    i.score ? `IMDb ${i.score.toFixed(1)}` : null, i.genres?.length ? i.genres.slice(0, 2).join(', ') : null].filter(Boolean);
+  const facts = ownKind(i.kind)?.facts(i) || [say(i.kind === 'film' ? 'Film' : i.kind === 'tv' ? 'TV show' : 'Saved page'), i.year,
+    i.kind === 'tv' && i.seasons ? many(i.seasons, '{0} season', '{0} seasons') : null,
+    i.runtime ? (i.kind === 'tv' ? say`${i.runtime} min episodes` : say`${i.runtime} min`) : null, i.age ? say`Rated ${i.age}` : null,
+    i.score ? `IMDb ${i.score.toFixed(1)}` : null, i.genres?.length ? i.genres.slice(0, 2).map(g => say(g)).join(', ') : null].filter(Boolean);
   $('#card').replaceChildren(
     h('h1', {}, i.title), h('div', { class: 'facts' }, facts.map(f => h('span', {}, String(f)))), i.text ? h('p', {}, i.text) : '',
     h('div', { class: 'go' },
-      (was = begun(i)) && h('button', { class: 'btn main', onclick: () => send('open', { item: was.item, service: was.service.id, play: true }) }, icon('i-play'), `${was.left ? 'Resume' : 'Continue'} on ${was.service.name}`, was.left && h('small', {}, `${was.left} left`)),
+      (was = begun(i)) && h('button', { class: 'btn main', onclick: () => send('open', { item: was.item, service: was.service.id, play: true }) }, icon('i-play'), was.left ? say`Resume on ${was.service.name}` : say`Continue on ${was.service.name}`, was.left && h('small', {}, was.left)),
       i.offers?.length
-        ? i.offers.map((o, n) => h('button', { class: 'btn' + (n || was ? '' : ' main'), onclick: () => open(i, o.service) }, logo(service(o.service)), service(o.service).name + (o.via ? ` with ${o.via}` : '')))
-        : i.kind === 'page' ? h('button', { class: 'btn main', onclick: () => open(i) }, 'Open page') : h('span', { class: 'away' }, `Not on your services in ${country(settings.region)}`),
-      hasEpisodes(i) && h('button', { class: 'btn', 'aria-pressed': String(epi?.item.key === i.key), onclick: () => epi?.item.key === i.key ? closeEpisodes() : showEpisodes(i) }, icon('i-list'), epi?.item.key === i.key ? 'Hide episodes' : 'Episodes'),
-      h('button', { class: 'btn' + (saved(i) ? ' on' : ''), onclick: () => send('favourite', { item: i }) }, icon('i-heart'), saved(i) ? 'Saved' : 'Save')));
+        ? i.offers.map((o, n) => h('button', { class: 'btn' + (n || was ? '' : ' main'), onclick: () => open(i, o.service) }, logo(service(o.service)), o.via ? say`${service(o.service).name} with ${o.via}` : service(o.service).name))
+        : i.kind === 'page' ? h('button', { class: 'btn main', onclick: () => open(i) }, say('Open page')) : h('span', { class: 'away' }, say`Not on your services in ${country(settings.region)}`),
+      hasEpisodes(i) && h('button', { class: 'btn', 'aria-pressed': String(epi?.item.key === i.key), onclick: () => epi?.item.key === i.key ? closeEpisodes() : showEpisodes(i) }, icon('i-list'), epi?.item.key === i.key ? say('Hide episodes') : say('Episodes')),
+      h('button', { class: 'btn' + (saved(i) ? ' on' : ''), onclick: () => send('favourite', { item: i }) }, icon('i-heart'), saved(i) ? say('Saved') : say('Save'))));
   $('#card').dataset.key = i.key; fitText(); if (before) $('#card p').scrollTop = before;
 }
 // With a service filter on, a title opens there; otherwise where it was last watched, then the first service that has it.
@@ -202,21 +203,21 @@ let epi = null; // the show whose episodes are listed in place of the shelves
 function showEpisodes(item) { epi = { item, seasons: null }; send('episodes', { key: item.key }); drawCard(); drawShelves(); $('#shelves').scrollTop = 0; }
 function closeEpisodes() { epi = null; picked = true; drawShelves(); }
 function episodeList() {
-  const { item, seasons, error } = epi, back = h('button', { class: 'btn', onclick: closeEpisodes }, icon('i-back'), 'Back to titles');
-  if (!seasons) return h('section', { class: 'shelf' }, h('header', {}, h('h2', {}, item.title), back), h('p', { class: 'note' }, error || 'Finding the episodes…'));
-  if (!seasons.length) return h('section', { class: 'shelf' }, h('header', {}, h('h2', {}, item.title), back), h('p', { class: 'note' }, 'The catalogue has no episode list for this show. Use the buttons above to open it.'));
-  const now = seasons[epi.at] || seasons[0], label = s => s.number ? `Season ${s.number}` : s.title || 'Specials';
+  const { item, seasons, error } = epi, back = h('button', { class: 'btn', onclick: closeEpisodes }, icon('i-back'), say('Back to titles'));
+  if (!seasons) return h('section', { class: 'shelf' }, h('header', {}, h('h2', {}, item.title), back), h('p', { class: 'note' }, error || say('Finding the episodes…')));
+  if (!seasons.length) return h('section', { class: 'shelf' }, h('header', {}, h('h2', {}, item.title), back), h('p', { class: 'note' }, say('The catalogue has no episode list for this show. Use the buttons above to open it.')));
+  const now = seasons[epi.at] || seasons[0], label = s => s.number ? say`Season ${s.number}` : s.title || say('Specials');
   const whole = o => service(o.service)?.wholeShow;
   const go = (e, o) => send('open', { item, service: o.service, episode: e.id, play: true });
   const here = e => item.episode ? item.episode === e.id : item.resumeUrl && e.offers.some(o => !whole(o) && item.resumeUrl.startsWith(o.url.split('?')[0]) && !o.url.includes('gti='));
   const first = e => e.offers.find(o => o.service === item.lastService && !whole(o)) || e.offers.find(o => !whole(o)) || e.offers[0];
   return h('section', { class: 'shelf episodes' }, h('header', {}, h('h2', {}, item.title), back,
-      seasons.length > 1 && h('select', { class: 'field', 'aria-label': 'Season', onchange: e => { epi.at = +e.target.value; drawShelves(); $('#shelves').scrollTop = 0; } },
-        seasons.map((s, n) => h('option', { value: n, selected: s === now }, `${label(s)}, ${s.episodes.length} episode${s.episodes.length > 1 ? 's' : ''}`)))),
+      seasons.length > 1 && h('select', { class: 'field', 'aria-label': say('Season'), onchange: e => { epi.at = +e.target.value; drawShelves(); $('#shelves').scrollTop = 0; } },
+        seasons.map((s, n) => h('option', { value: n, selected: s === now }, `${label(s)}, ${many(s.episodes.length, '{0} episode', '{0} episodes')}`)))),
     h('ol', {}, now.episodes.map(e => { const f = first(e); return h('li', { class: here(e) ? 'here' : '' },
       h('button', { class: 'ep', disabled: !f, onclick: () => go(e, f) }, h('span', { class: 'num' }, String(e.number)),
-        h('span', { class: 'about' }, h('strong', {}, e.title || `Episode ${e.number}`), h('small', {}, [e.runtime && `${e.runtime} min`, here(e) && 'You were watching this', !f && 'Not on your services'].filter(Boolean).join(', ')), e.text && h('span', { class: 'text' }, e.text))),
-      h('span', { class: 'on' }, e.offers.map(o => h('button', { title: `Play on ${service(o.service).name}`, 'aria-label': `Play episode ${e.number} on ${service(o.service).name}`, onclick: () => go(e, o) }, logo(service(o.service)))))); })));
+        h('span', { class: 'about' }, h('strong', {}, e.title || say`Episode ${e.number}`), h('small', {}, [e.runtime && say`${e.runtime} min`, here(e) && say('You were watching this'), !f && say('Not on your services')].filter(Boolean).join(', ')), e.text && h('span', { class: 'text' }, e.text))),
+      h('span', { class: 'on' }, e.offers.map(o => h('button', { title: say`Play on ${service(o.service).name}`, 'aria-label': say`Play episode ${e.number} on ${service(o.service).name}`, onclick: () => go(e, o) }, logo(service(o.service)))))); })));
 }
 /* ---- shelves ---- */
 let dwell;
@@ -224,7 +225,7 @@ const longWord = t => { const n = Math.max(...t.split(/[\s-]+/).map(w => w.lengt
 function tile(item, recent) {
   const el = h('div', { class: 'title' }); skin.bind(el, item);
   const first = item.offers?.length ? service(best(item)) : null;
-  const poster = h('button', { class: 'poster', 'aria-label': hasEpisodes(item) ? `Episodes of ${item.title}` : `Open ${item.title}${first ? ' on ' + first.name : ''}`,
+  const poster = h('button', { class: 'poster', 'aria-label': hasEpisodes(item) ? say`Episodes of ${item.title}` : first ? say`Open ${item.title} on ${first.name}` : say`Open ${item.title}`,
     // A show opens its episodes; the service buttons go straight to the service.
     onclick: () => { if (!hasEpisodes(item)) return open(item); clearTimeout(dwell); picked = true; light(item, el); showEpisodes(item); }, onfocus: () => { clearTimeout(dwell); picked = true; light(item, el); } }, h('span', { class: 'fallback' }, item.title));
   if (item.poster) {
@@ -238,12 +239,12 @@ function tile(item, recent) {
   }
   el.append(poster, h('div', { class: 'under' },
     (item.offers || []).map(o => service(o.service)).filter(Boolean).map(s =>
-      h('button', { 'aria-label': `Open on ${s.name}`, title: `Open on ${s.name}`, onclick: () => open(item, s.id) }, logo(s))),
-    h('small', {}, item.kind === 'page' ? 'Saved page' : ownKind(item.kind) ? ownKind(item.kind).caption(item) : recent && item.position && item.duration ? (item.episodeName ? item.episodeName + ', ' : '') + (item.position / item.duration > .93 ? 'watched' : `${Math.max(1, Math.round((item.duration - item.position) / 60))} min left`) : [item.kind === 'film' ? 'Film' : 'TV', item.year].filter(Boolean).join(', '))));
+      h('button', { 'aria-label': say`Open on ${s.name}`, title: say`Open on ${s.name}`, onclick: () => open(item, s.id) }, logo(s))),
+    h('small', {}, item.kind === 'page' ? say('Saved page') : ownKind(item.kind) ? ownKind(item.kind).caption(item) : recent && item.position && item.duration ? (item.episodeName ? item.episodeName + ', ' : '') + (item.position / item.duration > .93 ? say('watched') : left(item)) : [say(item.kind === 'film' ? 'Film' : 'TV show'), item.year].filter(Boolean).join(', '))));
   // Wait for the pointer to settle, so crossing the shelves does not flash every backdrop.
   el.addEventListener('pointerenter', () => { clearTimeout(dwell); dwell = setTimeout(() => { picked = true; light(item, el); }, 110); });
   el.addEventListener('pointerleave', () => clearTimeout(dwell));
-  if (recent && !ownKind(item.kind)) el.append(h('button', { class: 'forget', 'aria-label': `Remove ${item.title} from this list`, title: 'Remove from this list', onclick: () => send('forget', { key: item.key }) }, icon('i-close')));
+  if (recent && !ownKind(item.kind)) el.append(h('button', { class: 'forget', 'aria-label': say`Remove ${item.title} from this list`, title: say('Remove from this list'), onclick: () => send('forget', { key: item.key }) }, icon('i-close')));
   el.item = item;
   return el;
 }
@@ -259,9 +260,9 @@ function turnRow(r, way) {
 }
 function shelf(name, items, extra, recent) {
   const row = h('div', { class: 'row' }, items.map(i => tile(i, recent))), all = h('button', { class: 'link more', onclick: () => { opened.has(name) ? opened.delete(name) : opened.add(name); show(); } });
-  const arrow = (way, text, pic) => h('button', { class: 'turn ' + (way < 0 ? 'left' : 'right'), 'aria-label': `${text} in ${name}`, title: text, onclick: () => turnRow(row, way) }, icon(pic));
-  const s = h('section', { class: 'shelf', 'data-name': name }, h('header', {}, h('h2', {}, name), extra, all), h('div', { class: 'track' }, arrow(-1, 'Back', 'i-back'), row, arrow(1, 'More', 'i-forward')));
-  const show = () => { const on = opened.has(name); s.classList.toggle('open', on); all.textContent = on ? 'Show less' : 'Show all'; all.setAttribute('aria-expanded', String(on)); if (row.isConnected) fitRow(row); };
+  const arrow = (way, text, pic) => h('button', { class: 'turn ' + (way < 0 ? 'left' : 'right'), 'aria-label': say`${text} in ${name}`, title: text, onclick: () => turnRow(row, way) }, icon(pic));
+  const s = h('section', { class: 'shelf', 'data-name': name }, h('header', {}, h('h2', {}, name), extra, all), h('div', { class: 'track' }, arrow(-1, say('Back'), 'i-back'), row, arrow(1, say('More'), 'i-forward')));
+  const show = () => { const on = opened.has(name); s.classList.toggle('open', on); all.textContent = say(on ? 'Show less' : 'Show all'); all.setAttribute('aria-expanded', String(on)); if (row.isConnected) fitRow(row); };
   show(); measure.observe(row); return s;
 }
 
@@ -269,8 +270,14 @@ function drawFilters() {
   const seg = (label, opts, value, set) => h('div', { class: 'seg', role: 'group', 'aria-label': label },
     opts.map(([v, text, pic]) => h('button', { 'aria-pressed': String(v === value), title: pic ? text : null, onclick: () => { epi = null; picked = false; set(v); drawFilters(); refresh(); } }, pic ? logo(pic) : text)));
   $('#filters').replaceChildren(
-    seg('Type', [['all', 'Everything'], ['film', 'Films'], ['tv', 'TV shows'], ...[...modules.values()].filter(m => m.kind && m.available()).map(m => [m.kind, m.label])], kind, v => { kind = v; if (ownKind(v)) only = ''; }),
-    ...(ownKind(kind) ? [] : [seg('Service', [['', 'All services'], ...streams().map(s => [s.id, s.name, s])], only, v => only = v)]));
+    seg(say('Kind of title'), [['all', say('Everything')], ['film', say('Films')], ['tv', say('TV shows')], ...[...modules.values()].filter(m => m.kind && m.available()).map(m => [m.kind, m.label])], kind, v => { kind = v; if (ownKind(v)) only = ''; }),
+    ...(ownKind(kind) ? [] : [seg(say('Service'), [['', say('All services')], ...streams().map(s => [s.id, s.name, s])], only, v => only = v)]));
+}
+function noneFound(q) {
+  const at = only && service(only).name, land = country(settings.region);
+  if (kind === 'film') return at ? say`No film called “${q}” on ${at} in ${land}.` : say`No film called “${q}” in ${land}.`;
+  if (kind === 'tv') return at ? say`No TV show called “${q}” on ${at} in ${land}.` : say`No TV show called “${q}” in ${land}.`;
+  return say`No title called “${q}” on ${at} in ${land}.`;
 }
 function drawShelves() {
   if (!settings || !['home', 'search'].includes(state.active)) return;
@@ -281,30 +288,30 @@ function drawShelves() {
   else if (state.active === 'search') {
     const q = $('#q').value.trim() || lastQuery;
     const direct = h('div', { class: 'go' },
-      (ownKind(kind) ? [] : streams().filter(s => s.search)).map(s => h('button', { class: 'btn', onclick: () => send('serviceSearch', { id: s.id, q }) }, logo(s), `Search ${s.name}`)),
-      h('button', { class: 'btn', onclick: () => send('webSearch', { q }) }, icon('i-web'), 'Search the web'));
+      (ownKind(kind) ? [] : streams().filter(s => s.search)).map(s => h('button', { class: 'btn', onclick: () => send('serviceSearch', { id: s.id, q }) }, logo(s), say`Search ${s.name}`)),
+      h('button', { class: 'btn', onclick: () => send('webSearch', { q }) }, icon('i-web'), say('Search the web')));
     const list = results?.items || [];
     const { groups, rest } = settings.groupSeries ? bySeries(list) : { groups: [], rest: list };
-    const count = g => h('span', { class: 'count' }, `${g.items.length} titles, in release order`);
+    const count = g => h('span', { class: 'count' }, say`${g.items.length} titles, in release order`);
     out = [...groups.map(g => shelf(g.name, g.items, count(g))), h('section', { class: 'shelf' },
-      groups.length && rest.length ? h('header', {}, h('h2', {}, 'Other titles')) : null,
+      groups.length && rest.length ? h('header', {}, h('h2', {}, say('Other titles'))) : null,
       rest.length ? h('div', { class: 'grid' }, rest.map(i => tile(i))) : null,
-      h('div', { class: 'note' }, searchError || (searching && !list.length ? 'Looking across your services…'
+      h('div', { class: 'note' }, searchError || (searching && !list.length ? say('Looking across your services…')
         : ownKind(kind) ? ownKind(kind).searchNote(q, list)
-        : list.length ? (only || kind !== 'all' ? 'Not here? The filters above are narrowing this search.' : 'Not here? Look on a service directly.') : only || kind !== 'all' ? `No ${kind === 'film' ? 'film' : kind === 'tv' ? 'TV show' : 'title'} called “${q}”${only ? ` on ${service(only).name}` : ''} in ${country(settings.region)}. The filters above are narrowing this search.`
-        : `Nothing called “${q}” is on your services in ${country(settings.region)}. Look on a service directly, or on the web.`),
-      !searching && !searchError && (only || kind !== 'all') ? h('div', { class: 'go' }, h('button', { class: 'btn main', onclick: () => { only = ''; kind = 'all'; drawFilters(); runSearch(); } }, 'Search everything')) : null, direct))];
+        : list.length ? (only || kind !== 'all' ? say('Not here? The filters above are narrowing this search.') : say('Not here? Look on a service directly.')) : only || kind !== 'all' ? noneFound(q) + ' ' + say('The filters above are narrowing this search.')
+        : say`Nothing called “${q}” is on your services in ${country(settings.region)}. Look on a service directly, or on the web.`),
+      !searching && !searchError && (only || kind !== 'all') ? h('div', { class: 'go' }, h('button', { class: 'btn main', onclick: () => { only = ''; kind = 'all'; drawFilters(); runSearch(); } }, say('Search everything'))) : null, direct))];
   } else if (ownKind(kind)) out = ownKind(kind).page();
   else {
     const fav = library.favourites.filter(fits), rec = library.recent.filter(fits);
     out = inOrder([
-      [10, fav.length ? shelf('Saved', fav) : !library.favourites.length ? h('section', { class: 'shelf' }, h('header', {}, h('h2', {}, 'Saved')),
-        h('p', { class: 'note' }, 'Point at any film or show below and press Save, or press Ctrl+D while you are watching something. It will be kept here with links to every service that has it.')) : null],
-      [20, rec.length ? shelf('Pick up where you left off', rec, h('button', { class: 'link', onclick: () => send('clearRecent') }, 'Clear all'), true) : null],
-      ...[['film', 'Popular films'], ['tv', 'Popular TV shows']].filter(([k]) => kind === 'all' || kind === k).map(([k, name], n) => {
+      [10, fav.length ? shelf(say('Saved'), fav) : !library.favourites.length ? h('section', { class: 'shelf' }, h('header', {}, h('h2', {}, say('Saved'))),
+        h('p', { class: 'note' }, say('Point at any film or show below and press Save, or press Ctrl+D while you are watching something. It will be kept here with links to every service that has it.'))) : null],
+      [20, rec.length ? shelf(say('Pick up where you left off'), rec, h('button', { class: 'link', onclick: () => send('clearRecent') }, say('Clear all')), true) : null],
+      ...[['film', say('Popular films')], ['tv', say('Popular TV shows')]].filter(([k]) => kind === 'all' || kind === k).map(([k, name], n) => {
         const p = popular[k + only];
         return [60 + n, p?.items ? (p.items.length ? shelf(name, p.items) : null)
-          : h('section', { class: 'shelf' }, h('header', {}, h('h2', {}, name)), h('p', { class: 'note' }, p?.error || 'Loading…'))];
+          : h('section', { class: 'shelf' }, h('header', {}, h('h2', {}, name)), h('p', { class: 'note' }, p?.error || say('Loading…')))];
       }),
       ...fromModules('home')]);
   }
@@ -461,62 +468,64 @@ function drawSettings(top) {
   const s = settings, change = c => send('settings', { change: c });
   const toggle = (label, note, key) => h('label', { class: 'line' }, h('span', { class: 'what' }, label, note && h('small', {}, note)),
     h('input', { type: 'checkbox', class: 'switch', checked: s[key], onchange: e => change({ [key]: e.target.checked }) }));
-  const port = h('input', { class: 'field', value: String(s.apiPort), size: 6, 'aria-label': 'Port', onchange: e => change({ apiPort: +e.target.value || s.apiPort }) });
+  const port = h('input', { class: 'field', value: String(s.apiPort), size: 6, 'aria-label': say('Port'), onchange: e => change({ apiPort: +e.target.value || s.apiPort }) });
   const scroll = $('#settings .set-body')?.scrollTop || 0;
   const body = layOutSettings([[10,
-    h('h2', {}, 'Your services'),
-    h('p', {}, 'Sign in once on each service’s own page and Foyer stays signed in. Foyer never sees or stores your passwords.'),
+    h('h2', {}, say('Your services')),
+    h('p', {}, say('Sign in once on each service’s own page and Foyer stays signed in. Foyer never sees or stores your passwords.')),
     services.filter(x => !x.module).map(x => {
       const out = h('button', { class: 'btn', onclick: () => {
-        if (out.dataset.sure) { send('signOut', { id: x.id }); out.textContent = 'Sign out'; delete out.dataset.sure; return; }
-        out.dataset.sure = 1; out.textContent = 'Press again to sign out';
-        setTimeout(() => { out.textContent = 'Sign out'; delete out.dataset.sure; }, 4000);
-      } }, 'Sign out');
-      const on = !s.hidden.includes(x.id), note = [...fromModules('serviceNote', x), x.note].filter(Boolean).join('. ');
+        if (out.dataset.sure) { send('signOut', { id: x.id }); out.textContent = say('Sign out'); delete out.dataset.sure; return; }
+        out.dataset.sure = 1; out.textContent = say('Press again to sign out');
+        setTimeout(() => { out.textContent = say('Sign out'); delete out.dataset.sure; }, 4000);
+      } }, say('Sign out'));
+      const on = !s.hidden.includes(x.id), note = [...fromModules('serviceNote', x), x.note && say(x.note)].filter(Boolean).join('. ');
       return h('div', { class: 'line' }, iconButton(x), h('span', { class: 'what' }, x.name, note && h('small', {}, note)),
-        x.ownIcon && h('button', { class: 'btn', onclick: () => send('iconReset', { id: x.id }) }, 'Use its own icon'),
+        x.ownIcon && h('button', { class: 'btn', onclick: () => send('iconReset', { id: x.id }) }, say('Use its own icon')),
         fromModules('serviceButton', x),
-        h('button', { class: 'btn main', onclick: () => send('signIn', { id: x.id }) }, 'Sign in'), out,
-        h('input', { type: 'checkbox', class: 'switch', checked: on, 'aria-label': `Show ${x.name}`, title: `Show ${x.name}`,
+        h('button', { class: 'btn main', onclick: () => send('signIn', { id: x.id }) }, say('Sign in')), out,
+        h('input', { type: 'checkbox', class: 'switch', checked: on, 'aria-label': say`Show ${x.name}`, title: say`Show ${x.name}`,
           onchange: e => change({ hidden: e.target.checked ? s.hidden.filter(i => i !== x.id) : [...s.hidden, x.id] }) }));
     }),
-    h('label', { class: 'line' }, h('span', { class: 'what' }, 'Catalogue region', h('small', {}, 'Automatic follows your VPN: Foyer checks which country you appear to be in and shows what is on there')),
+    h('label', { class: 'line' }, h('span', { class: 'what' }, say('Catalogue region'), h('small', {}, say('Automatic follows your VPN: Foyer checks which country you appear to be in and shows what is on there'))),
       h('select', { class: 'field', onchange: e => change(e.target.value ? { autoRegion: false, region: e.target.value } : { autoRegion: true }) },
-        [['', s.autoRegion ? `Automatic (${country(s.region)} now)` : 'Automatic'], ['GB', 'United Kingdom'], ['IE', 'Ireland'], ['FR', 'France'], ['DE', 'Germany'], ['ES', 'Spain'], ['US', 'United States'], ['CA', 'Canada'], ['AU', 'Australia']]
+        [['', s.autoRegion ? say`Automatic (${country(s.region)} now)` : say('Automatic')], ...['GB', 'IE', 'FR', 'BE', 'CH', 'DE', 'ES', 'US', 'CA', 'AU'].map(c => [c, country(c)])]
           .map(([v, t]) => h('option', { value: v, selected: v === (s.autoRegion ? '' : s.region) }, t))))],
+    [15, h('h2', {}, say('Language')), h('label', { class: 'line' }, h('span', { class: 'what' }, say('Foyer’s language'), h('small', {}, say('Also on phones. Films and shows keep the titles they have in the catalogue.'))),
+      h('select', { class: 'field', id: 'language', onchange: e => change({ language: e.target.value }) }, [{ code: '', name: say('Same as Windows') }, ...meta.languages].map(l => h('option', { value: l.code, selected: l.code === s.language }, l.name))))],
     [15, lookLines(s)],
-    [20, h('h2', {}, 'Screen and sound'),
-    h('p', {}, 'Only Foyer moves; other programs keep their sound. The phone remote can change these too.'),
-    outputs && outputs.screens.length > 1 && h('label', { class: 'line' }, h('span', { class: 'what' }, 'Show Foyer on', h('small', {}, 'A television with speakers brings its own sound with it')), outputSelect('screen', true)),
-    outputs && h('label', { class: 'line' }, h('span', { class: 'what' }, 'Play sound through'), outputSelect('sound', true))],
-    [40, h('h2', {}, 'Playing'),
-    toggle('Fill the screen when something starts', 'For titles started from Foyer or the phone. Press Esc or F11 to leave.', 'fullOnPlay')],
+    [20, h('h2', {}, say('Screen and sound')),
+    h('p', {}, say('Only Foyer moves; other programs keep their sound. The phone remote can change these too.')),
+    outputs && outputs.screens.length > 1 && h('label', { class: 'line' }, h('span', { class: 'what' }, say('Show Foyer on'), h('small', {}, say('A television with speakers brings its own sound with it'))), outputSelect('screen', true)),
+    outputs && h('label', { class: 'line' }, h('span', { class: 'what' }, say('Play sound through')), outputSelect('sound', true))],
+    [40, h('h2', {}, say('Playing')),
+    toggle(say('Fill the screen when something starts'), say('For titles started from Foyer or the phone. Press Esc or F11 to leave.'), 'fullOnPlay')],
     [45, controllerLines(s, toggle)],
-    [50, h('h2', {}, 'Skipping'),
-    h('p', {}, 'Foyer presses the service’s own button when one appears on screen.'),
-    toggle('Press “Skip ad”', 'Only when the service offers it. Ads without a skip button play as normal.', 'skipAds'),
-    toggle('Press “Skip intro” and “Skip recap”', null, 'skipIntros'),
-    toggle('Press “Next episode” at the end', 'In the last two and a half minutes, so credits scenes may be cut off', 'nextEpisode')],
+    [50, h('h2', {}, say('Skipping')),
+    h('p', {}, say('Foyer presses the service’s own button when one appears on screen.')),
+    toggle(say('Press “Skip ad”'), say('Only when the service offers it. Ads without a skip button play as normal.'), 'skipAds'),
+    toggle(say('Press “Skip intro” and “Skip recap”'), null, 'skipIntros'),
+    toggle(say('Press “Next episode” at the end'), say('In the last two and a half minutes, so credits scenes may be cut off'), 'nextEpisode')],
     [60, extensionLines(change)],
-    [80, h('h2', {}, 'Search'),
-    toggle('Group films and shows by series', 'Looks up the titles in your results on Wikidata', 'groupSeries')],
-    [90, h('h2', {}, 'What you watch'),
-    toggle('Remember what I play', 'Notes titles you play on your services, and how far you got. Stays on this PC. Browser tabs are not recorded.', 'track')],
-    [100, h('h2', {}, 'Speed'),
-    toggle('Keep my services ready', 'Opens the services you use in the background when Foyer starts, so switching is instant. Uses more memory.', 'preload')],
-    [110, h('h2', {}, 'Phone remote'), h('p', {}, 'A remote-control page for phones, tablets and laptops on your home network. When a device asks for control, a six-digit code appears on this screen for one minute.'),
+    [80, h('h2', {}, say('Search')),
+    toggle(say('Group films and shows by series'), say('Looks up the titles in your results on Wikidata'), 'groupSeries')],
+    [90, h('h2', {}, say('What you watch')),
+    toggle(say('Remember what I play'), say('Notes titles you play on your services, and how far you got. Stays on this PC. Browser tabs are not recorded.'), 'track')],
+    [100, h('h2', {}, say('Speed')),
+    toggle(say('Keep my services ready'), say('Opens the services you use in the background when Foyer starts, so switching is instant. Uses more memory.'), 'preload')],
+    [110, h('h2', {}, say('Phone remote')), h('p', {}, say('A remote-control page for phones, tablets and laptops on your home network. When a device asks for control, a six-digit code appears on this screen for one minute.')),
       phoneSwitch(), phoneAddresses(), phoneDevices()],
-    [120, h('h2', {}, 'Local control'),
-    h('p', {}, 'Lets scripts, shortcuts or a Stream Deck on this PC control playback. It only answers this computer, and only with the token.'),
-    toggle('Allow local control', meta.apiError || (s.api ? `Listening on http://127.0.0.1:${s.apiPort}` : 'Off'), 'api'),
-    s.api && h('div', { class: 'line' }, h('span', { class: 'what' }, 'Port'), port),
-    s.api && h('div', { class: 'line' }, h('span', { class: 'what' }, 'Token', h('small', {}, 'Anything using the old token stops working when you replace it')),
-      h('button', { class: 'btn', onclick: () => navigator.clipboard.writeText(s.apiToken).then(() => toast('Token copied')) }, 'Copy token'),
-      h('button', { class: 'btn', onclick: () => change({ newToken: true }) }, 'Replace token')),
-    s.api && h('pre', {}, `curl -X POST http://127.0.0.1:${s.apiPort}/v1/toggle -H "X-Foyer-Token: <token>"`)],
-    [125, h('h2', {}, 'Add apps and skins'), importLines()],
+    [120, h('h2', {}, say('Local control')),
+    h('p', {}, say('Lets scripts, shortcuts or a Stream Deck on this PC control playback. It only answers this computer, and only with the token.')),
+    toggle(say('Allow local control'), meta.apiError || (s.api ? say`Listening on ${'http://127.0.0.1:' + s.apiPort}` : say('Off')), 'api'),
+    s.api && h('div', { class: 'line' }, h('span', { class: 'what' }, say('Port')), port),
+    s.api && h('div', { class: 'line' }, h('span', { class: 'what' }, say('Token'), h('small', {}, say('Anything using the old token stops working when you replace it'))),
+      h('button', { class: 'btn', onclick: () => navigator.clipboard.writeText(s.apiToken).then(() => toast(say('Token copied'))) }, say('Copy token')),
+      h('button', { class: 'btn', onclick: () => change({ newToken: true }) }, say('Replace token'))),
+    s.api && h('pre', {}, say`curl -X POST http://127.0.0.1:${s.apiPort}/v1/toggle -H "X-Foyer-Token: <token>"`)],
+    [125, h('h2', {}, say('Add apps and skins')), importLines()],
     [126, aboutLines(toggle)],
-    [130, h('h2', {}, 'Getting started'), h('div', { class: 'line' }, h('span', { class: 'what' }, 'Welcome tour', h('small', {}, 'A quick look at what each part of Foyer does')), h('button', { class: 'btn', onclick: () => send('screen', { id: 'home' }) || startTour() }, 'Show it again'))],
+    [130, h('h2', {}, say('Getting started')), h('div', { class: 'line' }, h('span', { class: 'what' }, say('Welcome tour'), h('small', {}, say('A quick look at what each part of Foyer does'))), h('button', { class: 'btn', onclick: () => send('screen', { id: 'home' }) || startTour() }, say('Show it again')))],
     ...fromModules('settings', change),
   ]);
   body.scrollTop = top === true ? 0 : scroll;
@@ -544,6 +553,8 @@ window.chrome.webview.addEventListener('message', ({ data: m }) => {
     if (was !== m.active) { if (m.active === 'settings') settingsOpened(); drawSettings(true); if (['home', 'search'].includes(m.active)) { drawFilters(); if (m.active === 'home') loadPopular(); drawShelves(); } }
   } else if (m.type === 'settings') {
     const sig = s => [s.region, s.hidden, meta.offers].join('|'), before = settings && sig(settings);
+    if (m.language !== words.code && sessionStorage.language !== m.language) { sessionStorage.language = m.language; sessionStorage.tab = setView.tab; location.reload(); return; } // everything is said again, in the other language
+    delete sessionStorage.language;
     settings = m.settings; services = m.services; meta = m;
     skin.change(m.skin, changed => {
     if (changed) skin.follow(lit); tourLook();

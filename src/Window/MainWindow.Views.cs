@@ -115,8 +115,7 @@ public partial class MainWindow
         };
     }
 
-    string PlayerScript() => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "ui", "player.js"))
-        .Replace("__FOYER_CFG__", SkipConfig()).Replace("__FOYER_RULES__", UiScripts.PlayerRules()).Replace("__FOYER_SITES__", UiScripts.PlayerSites(_modules));
+    string PlayerScript() => UiScripts.Player(_modules, SkipConfig());
     string SkipConfig() => JsonSerializer.Serialize(new
     { _store.Settings.SkipAds, _store.Settings.SkipIntros, _store.Settings.NextEpisode }, Store.Json);
 

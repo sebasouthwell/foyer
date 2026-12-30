@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <!-- The one place the version is written. tools/release.ps1 makes a release of it. -->
-    <Version>1.0.5</Version>
+    <Version>1.0.6</Version>
     <!-- What built modules are tied to. It stays the same from one release to the next, so that they keep working after an
          update. Raise it only together with Manifest.Standard, when old modules really would break. -->
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
@@ -23,7 +23,7 @@
     <!-- Keeps the folder it was built in, and so the name of whoever built it, out of the program. -->
     <PathMap>$(MSBuildProjectDirectory)=/foyer</PathMap>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <DefaultItemExcludes>$(DefaultItemExcludes);dist/**;tools/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);dist/**;tools/**;tests/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="Repository" Value="$(RepositoryUrl)" />
@@ -32,10 +32,11 @@
     <AssemblyMetadata Include="Own" Value="yes" Condition="Exists('private.json')" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Foyer.Tests" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="QRCoder" Version="1.6.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
-    <Content Include="ui/**;services/**;skins/**;modules/*/foyer.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="ui/**;services/**;skins/**;languages/**;modules/*/foyer.json;modules/*/languages/**" CopyToOutputDirectory="PreserveNewest" />
     <!-- Each module's screens, beside Foyer's own. A module that is not there simply adds nothing. -->
     <Content Include="modules/*/ui/**" Link="ui/modules/$([System.String]::Copy('%(RecursiveDir)').Replace('\ui\','\'))%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- Private first values for settings, for this PC only: see README. Never part of a public copy. -->

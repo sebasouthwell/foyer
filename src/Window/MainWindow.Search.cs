@@ -34,7 +34,7 @@ public partial class MainWindow
         catch (Exception e)
         {
             Store.Log("find: " + e.Message);
-            Post(new { type = "found", request = id, error = "The film and TV catalogue could not be reached. Check your connection, or search a service directly." });
+            Post(new { type = "found", request = id, error = Say("The film and TV catalogue could not be reached. Check your connection, or search a service directly.") });
         }
     }
 
@@ -42,13 +42,13 @@ public partial class MainWindow
     async Task<(int, object)> Browse(JsonObject b)
     {
         string? q = ((string?)b["q"])?.Trim(), only = (string?)b["service"], kind = (string?)b["kind"] ?? "all";
-        if (q?.Length > 100) return (400, new { error = "That is too long to search for." });
+        if (q?.Length > 100) return (400, new { error = Say("That is too long to search for.") });
         var count = Math.Clamp((int?)b["count"] ?? 40, 1, 100);
         var own = OwnTitles(q, kind, only);
         List<Item> found;
         try { found = !InCatalogue(kind) ? [] : await _catalogue.Find(q, kind, Shown.Where(s => only is null or "" || s.Id == only), _store.Settings.Region, count); }
         catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException)
-        { Store.Log("browse: " + e.Message); return (502, new { error = "The film and TV catalogue could not be reached. Try again in a moment." }); }
+        { Store.Log("browse: " + e.Message); return (502, new { error = Say("The film and TV catalogue could not be reached. Try again in a moment.") }); }
         var known = string.IsNullOrEmpty(q) || !_store.Settings.GroupSeries || _series.Fill(found);
         if (!known && (bool?)b["series"] == true)
             try { await _series.LookUp(found); _series.Fill(found); known = true; }

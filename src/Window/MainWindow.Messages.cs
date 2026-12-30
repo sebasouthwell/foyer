@@ -16,7 +16,7 @@ public partial class MainWindow
     void PushLibrary() => Post(new { type = "library", favourites = _store.Favourites, recent = _store.Recent });
     void PushSettings() => Post(new
     {
-        type = "settings", settings = _store.Settings,
+        type = "settings", settings = _store.Settings, language = Words.Code, languages = Words.All(),
         modules = _modules.ToDictionary(m => m.Id, m => m.Status ?? new { }), offers = string.Join('|', _catalogue.More.Select(m => m.OffersMark)),
         remoteError = _store.Settings.Remote ? _remote.Error : null,
         remoteAddresses = _store.Settings.Remote && RemoteServer.Addresses(_store.Settings.RemotePort) is { Count: > 0 } at ? at.Prepend(RemoteServer.ByName(_store.Settings.RemotePort)).Select(Address) : [],
@@ -25,7 +25,7 @@ public partial class MainWindow
         imports = Imports.All, skin = Skins.Now, skins = Skins.List(), importsRestart = Imports.NeedsRestart, importNews = Imports.News, importTrouble = Imports.Trouble,
     });
 
-    static object ForScreen(Service s, string pictures = "https://foyer-pictures.example") => new { s.Id, s.Name, icon = Icons.For(s, pictures), ownIcon = Icons.IsOwn(s.Id), iconBack = Icons.IsOwn(s.Id) ? null : s.IconBack, search = s.Search != "", s.Module, wholeShow = s.WholeShow, note = s.SignOutNote };
+    static object ForScreen(Service s, string pictures = "https://foyer-pictures.example") => new { s.Id, Name = Say(s.Name), icon = Icons.For(s, pictures), ownIcon = Icons.IsOwn(s.Id), iconBack = Icons.IsOwn(s.Id) ? null : s.IconBack, search = s.Search != "", s.Module, wholeShow = s.WholeShow, note = s.SignOutNote };
 
     void PushState()
     {
@@ -35,7 +35,7 @@ public partial class MainWindow
             type = "state", active = _active == null ? _screen : _active.Service?.Id ?? "web", tab = _active?.Id,
             url = c?.Source, title = c?.DocumentTitle, loading = _active?.Loading ?? false,
             canBack = c?.CanGoBack ?? false, canForward = c?.CanGoForward ?? false,
-            open = _services.Keys, returnTo = _last?.Service?.Name ?? (_last == null ? null : "browser"),
+            open = _services.Keys, returnTo = _last?.Service?.Name ?? (_last == null ? null : Say("browser")),
             tabs = _tabs.Select(t => new { t.Id, title = t.Core?.DocumentTitle, icon = t.Core?.FaviconUri, audio = t.Core?.IsDocumentPlayingAudio ?? false }),
             maximised = WindowState == WindowState.Maximized, panel = _panel, panels = Panels(),
         });
@@ -55,7 +55,7 @@ public partial class MainWindow
     {
         try { Post(new { type = "import", found = await look() }); }
         catch (Exception e) when (e is System.IO.InvalidDataException or System.IO.IOException or UnauthorizedAccessException or System.Net.Http.HttpRequestException or TaskCanceledException)
-        { Post(new { type = "import", error = e is System.IO.InvalidDataException ? e.Message : e is System.IO.IOException or UnauthorizedAccessException ? "That could not be read." : "GitHub could not be reached. Try again in a moment." }); }
+        { Post(new { type = "import", error = e is System.IO.InvalidDataException ? e.Message : e is System.IO.IOException or UnauthorizedAccessException ? Say("That could not be read.") : Say("GitHub could not be reached. Try again in a moment.") }); }
     }
 
     async Task FromShell(JsonObject m)
@@ -85,10 +85,10 @@ public partial class MainWindow
             case "soon": _ = _catalogue.Seasons(S("key") ?? "", Shown, _store.Settings.Region).ContinueWith(t => t.Exception); break;
             case "episodes":
                 try { Post(new { type = "episodes", key = S("key"), seasons = await _catalogue.Seasons(S("key") ?? "", Shown, _store.Settings.Region) }); }
-                catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException) { Post(new { type = "episodes", key = S("key"), error = "The episode list could not be reached. Try again in a moment." }); }
+                catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException) { Post(new { type = "episodes", key = S("key"), error = Say("The episode list could not be reached. Try again in a moment.") }); }
                 break;
             case "favourite":
-                { var i = ReadItem(m["item"]); Toast((_store.ToggleFavourite(i) ? "Saved " : "Removed ") + i.Title); PushLibrary(); break; }
+                { var i = ReadItem(m["item"]); Toast(_store.ToggleFavourite(i) ? Say($"Saved {i.Title}") : Say($"Removed {i.Title}")); PushLibrary(); break; }
             case "savePage": await SavePage(); break;
             case "panel": { var k = S("id"); var page = (bool?)m["options"] == true ? Extension(k)?.OptionsPage : null; ShowPanel(k == _panel && page == _panelPage ? null : k, page); break; }
             case "extensionList":
@@ -102,7 +102,7 @@ public partial class MainWindow
                 var pick = Environment.GetEnvironmentVariable("FOYER_PICK");
                 if (pick == null)
                 {
-                    var ask = new Microsoft.Win32.OpenFileDialog { Title = "Choose an app or a skin", Filter = "For Foyer (*.zip, foyer.json)|*.zip;foyer.json" };
+                    var ask = new Microsoft.Win32.OpenFileDialog { Title = Say("Choose an app or a skin"), Filter = Say("For Foyer") + " (*.zip, foyer.json)|*.zip;foyer.json" };
                     if (ask.ShowDialog(this) == true) pick = ask.FileName;
                 }
                 if (pick == null) Post(new { type = "import" }); else await LookAt(() => Imports.LookAtFile(pick));
@@ -111,7 +111,7 @@ public partial class MainWindow
                 var pic = Environment.GetEnvironmentVariable("FOYER_PICK");
                 if (pic == null)
                 {
-                    var ask = new Microsoft.Win32.OpenFileDialog { Title = $"Choose a picture for {its.Name}", Filter = "Pictures (*.png, *.jpg, *.webp, *.ico)|*.png;*.jpg;*.jpeg;*.webp;*.ico" };
+                    var ask = new Microsoft.Win32.OpenFileDialog { Title = Say($"Choose a picture for {its.Name}"), Filter = Say("Pictures") + " (*.png, *.jpg, *.webp, *.ico)|*.png;*.jpg;*.jpeg;*.webp;*.ico" };
                     if (ask.ShowDialog(this) == true) pic = ask.FileName;
                 }
                 if (pic != null) try { Icons.Choose(its, pic); PushSettings(); } catch (Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException) { Toast(e.Message); }

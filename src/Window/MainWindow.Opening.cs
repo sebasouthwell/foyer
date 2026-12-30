@@ -82,7 +82,7 @@ public partial class MainWindow
             }
         }
         Store.Log($"{v.Id}: gave up starting it, {(episode != null ? "the episode was not found" : "no Play button worked")}");
-        if (episode is { } lost) Toast($"Could not find “{lost.Title}” on this page. Choose it here.");
+        if (episode is { } lost) Toast(Say($"Could not find “{lost.Title}” on this page. Choose it here."));
     }
 
     async Task OpenItem(Item i, string? service, bool play = false, string? episode = null)
@@ -90,9 +90,9 @@ public partial class MainWindow
         if (i.Kind is "film" or "tv")
         {
             await RefreshOffers([i]);
-            if (i.Offers.Count == 0) { Toast($"{i.Title} is not on your services in {CountryName(_store.Settings.Region)}"); return; }
+            if (i.Offers.Count == 0) { Toast(Say($"{i.Title} is not on your services in {CountryName(_store.Settings.Region)}")); return; }
             if (service != null && i.Offers.All(o => o.Service != service) && Services.Get(service) is { } gone)
-                Toast($"Not on {gone.Name} in {CountryName(_store.Settings.Region)}, so opening {Services.Get(i.Offers[0].Service)?.Name}");
+                Toast(Say($"Not on {gone.Name} in {CountryName(_store.Settings.Region)}, so opening {Services.Get(i.Offers[0].Service)?.Name}"));
         }
         var offer = i.Offers.FirstOrDefault(o => o.Service == service) ?? i.Offers.FirstOrDefault();
         if (offer != null && Services.Get(offer.Service) is { Module: not null } own)
@@ -122,7 +122,7 @@ public partial class MainWindow
             {
                 var season = (await _catalogue.Seasons(i.Key, Shown, _store.Settings.Region)).Find(x => x.Episodes.Any(e => e.Id == episode));
                 var e = season?.Episodes.Find(e => e.Id == episode);
-                if (e?.Offers.Find(o => o.Service == s.Id) is not { } at) { Toast($"That episode is not on {s.Name} right now"); return; }
+                if (e?.Offers.Find(o => o.Service == s.Id) is not { } at) { Toast(Say($"That episode is not on {s.Name} right now")); return; }
                 url = at.Url;
                 if (s.WholeShow)
                 {

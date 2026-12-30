@@ -18,13 +18,13 @@ public class Teleparty : ExtensionModule
     public override string Switch => "teleparty";
     public override string? BrowserId => StoreId;
     public override string Short => "Tp";
-    public override string Note => "Watch together";
-    public override string PanelButton => "Watch together";
+    public override string Note => Later("Watch together");
+    public override string PanelButton => Later("Watch together");
     public override string[] On => ["netflix", "prime", "disney", "crunchyroll"];
     public override double PanelWidth => 334;
     protected override bool Mine(CoreWebView2BrowserExtension x) => x.Id == StoreId;
     protected override async Task<(string?, string?)> Find() =>
-        await Task.Run(Prepare) is { } dir ? (dir, null) : (null, "Install Teleparty in Chrome or Edge first; Foyer uses that copy");
+        await Task.Run(Prepare) is { } dir ? (dir, null) : (null, Later("Install Teleparty in Chrome or Edge first; Foyer uses that copy"));
     public override string PanelPage(string site) => $"{File.ReadAllText(Path.Combine(Copy, "foyer.popup"))}#{Uri.EscapeDataString(site)}";
 
     static string? FindInstalled()

@@ -10,6 +10,7 @@
      settings(change)  [[position, ...lines], ...] for Settings: services 10, screen 20, playing 40, skipping 50,
                        search 80, watching 90, speed 100, remote 110, local control 120
      serviceNote(s), serviceButton(s)   extras on a service's line in Settings
+     start(change)     lines under the services at the first start, for something people should be asked about
      fetch(), options(sw)               for the phone: get its data, and lines for the Options tab; sw(setting, name, note)
                        makes a switch
    Every script can use what app.js or remote.js defines, such as h, icon, shelf and toast. */

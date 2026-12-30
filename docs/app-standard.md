@@ -111,6 +111,10 @@ A skin is data: a `foyer.json` with `"kind": "skin"` and a `skin` part, plus pic
 | `held` | Kinds of title whose covers hang frozen in crystal, each under a sigil of its own, until pointed at |
 | `genres` | A `colour` and `effect` while a title of that genre is looked at: `horror`, `thriller`, `science-fiction`, `fantasy`, `crime`, `romance`, `history`, `documentary`, `family`, `comedy`, `action`, `drama` |
 
+## Its words in other languages
+
+Any app may have a `languages` folder with `<code>.json` files, such as `languages/fr.json`: `{ "language": "Français", "words": { "Update now": "Mettre à jour" } }`. The key is the English text. It covers what the app shows through `say` in its screens and `Say` in its C#, and its `description`. A text that Foyer has itself already comes in every language Foyer has, and an app cannot change it. What has no translation is shown in English.
+
 ## Rules
 
 1. An app reaches Foyer only through `Host`, and keeps to its own folder. If something is missing from `IHost`, it is added there.

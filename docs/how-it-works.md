@@ -32,7 +32,7 @@ The PC screens, the phone and the local API all ask the same app to act, so they
 
 ## Using it on the PC
 
-Open Foyer from the Start menu or desktop shortcut. The first time, a short welcome tour points out each area; Settings can show it again. Then sign in to each service from Settings, at the bottom of the left rail.
+Open Foyer from the Start menu or desktop shortcut. The first time, a short welcome tour points out each area; Its first screen offers Foyer’s languages, English and French; Settings > Look and the phone’s Options change it later. Settings can show the tour again. Then sign in to each service from Settings, at the bottom of the left rail.
 
 When a row is too long for the window, the arrows at its ends move along it and go round at the last title. **Show all** opens the row as a grid.
 
@@ -63,7 +63,7 @@ On an iPhone, open the `.local` address in Safari, choose Share, then Add to Hom
 
 ## What is stored and how it updates
 
-Foyer shows its stored copy at once, then updates it in the background.
+Foyer shows its stored copy at once, then updates it in the background. The rows from your services are off until you switch them on, at the first start or in Settings > Search and history. Switching them off deletes what was read.
 
 | Row | How it changes |
 | --- | --- |
@@ -132,6 +132,7 @@ Foyer is a C# app on .NET 8, using WPF and WebView2, the Edge engine. Close Foye
 | `services/`, `foyer.json` | One folder for each streaming service, with its addresses and player buttons |
 | `src/Control/RemoteServer.cs`, `LocalApi.cs` | Phone remote and local API |
 | `modules/` | Optional features, each in its own folder |
+| `languages/` | Every text in each language. The README says how to add one |
 
 Each folder in `modules/` and `services/` stands alone: delete it, build again, and Foyer runs without it. The README explains how to add a service (mostly one `foyer.json`) or a module. Every app declares itself in `foyer.json`, following `docs/app-standard.md`, and Foyer checks it each time it starts.
 
@@ -145,4 +146,5 @@ To share the project, `tools\export-public.ps1` makes a clean copy. It leaves ou
 - JustWatch’s API is unofficial, for personal, non-commercial use, and can change without notice.
 - Titles that cannot be matched with confidence are left out of the lists.
 - The phone app has no offline mode.
+- Titles of films and shows are the ones of the English catalogue in every language, because playback is matched by them.
 - Not yet confirmed on real devices: iPhone lock-screen controls, the home-screen app and the “Watch on this phone” links.
