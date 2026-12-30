@@ -497,7 +497,7 @@ function drawSettings(top) {
     [20, h('h2', {}, say('Screen and sound')),
     h('p', {}, say('Only Foyer moves; other programs keep their sound. The phone remote can change these too.')),
     outputs && outputs.screens.length > 1 && h('label', { class: 'line' }, h('span', { class: 'what' }, say('Show Foyer on'), h('small', {}, say('A television with speakers brings its own sound with it'))), outputSelect('screen', true)),
-    outputs && h('label', { class: 'line' }, h('span', { class: 'what' }, say('Play sound through')), outputSelect('sound', true))],
+    outputs && h('label', { class: 'line' }, h('span', { class: 'what' }, say('Play sound through'), h('small', {}, say('Some protected shows, on Channel 4 for example, may still play through the output chosen in Windows. If you hear nothing, choose the same output in Windows too.'))), outputSelect('sound', true))],
     [40, h('h2', {}, say('Playing')),
     toggle(say('Fill the screen when something starts'), say('For titles started from Foyer or the phone. Press Esc or F11 to leave.'), 'fullOnPlay')],
     [45, controllerLines(s, toggle)],
@@ -553,7 +553,7 @@ window.chrome.webview.addEventListener('message', ({ data: m }) => {
     if (was !== m.active) { if (m.active === 'settings') settingsOpened(); drawSettings(true); if (['home', 'search'].includes(m.active)) { drawFilters(); if (m.active === 'home') loadPopular(); drawShelves(); } }
   } else if (m.type === 'settings') {
     const sig = s => [s.region, s.hidden, meta.offers].join('|'), before = settings && sig(settings);
-    if (m.language !== words.code && sessionStorage.language !== m.language) { sessionStorage.language = m.language; sessionStorage.tab = setView.tab; location.reload(); return; } // everything is said again, in the other language
+    if (m.language !== words.code && sessionStorage.language !== m.language) { sessionStorage.language = m.language; sessionStorage.tab = setView.tab; if (tour) sessionStorage.tour = 1; location.reload(); return; } // everything is said again, in the other language
     delete sessionStorage.language;
     settings = m.settings; services = m.services; meta = m;
     skin.change(m.skin, changed => {

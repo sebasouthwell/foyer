@@ -263,7 +263,7 @@ async function where() {
     const choice = (name, note, on, b) => el('button', { role: 'radio', 'aria-checked': String(!!on), onclick: () => pick(b) }, el('span', {}, name, note && el('small', {}, note)));
     $('#sheet').replaceChildren(el('button', { class: 'x', 'data-close': '', 'aria-label': say('Close') }, svg('close')), el('div', { class: 'where' },
       o.screens.length > 1 && el('h2', { id: 'ws' }, say('Show on')), o.screens.length > 1 && el('div', { role: 'radiogroup', 'aria-labelledby': 'ws' }, ...o.screens.map(s => choice(s.name, s.sound && say('With its own sound'), s.current, { screen: s.id }))),
-      el('h2', { id: 'wn' }, say('Play sound through')), el('div', { role: 'radiogroup', 'aria-labelledby': 'wn' }, choice(say('Same as Windows'), o.usual, o.automatic, { sound: '' }), ...o.sounds.map(s => choice(s.name.replace(/ \((.*)\)$/, ''), s.name.match(/ \((.*)\)$/)?.[1], s.current, { sound: s.id })))));
+      el('h2', { id: 'wn' }, say('Play sound through')), el('div', { role: 'radiogroup', 'aria-labelledby': 'wn' }, choice(say('Same as Windows'), o.usual, o.automatic, { sound: '' }), ...o.sounds.map(s => choice(s.name.replace(/ \((.*)\)$/, ''), s.name.match(/ \((.*)\)$/)?.[1], s.current, { sound: s.id }))), !o.automatic && el('p', { class: 'aside' }, say('Some protected shows, on Channel 4 for example, may still play through the output chosen in Windows. If you hear nothing, choose the same output in Windows too.'))));
   };
   draw(o); openSheet($('#sheet'));
 }

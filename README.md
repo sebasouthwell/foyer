@@ -83,6 +83,8 @@ Modules can add calls of their own; see their README files.
 ## Screen and sound
 `src/Control/Outputs.cs` lists the PC's screens and sound outputs (`GET /v1/outputs`, `POST /v1/output` with `screen` or `sound`). Sound uses the setting behind Windows' Volume mixer, which has no public interface; Windows keeps it by program, so it is cleared when Foyer closes.
 
+**Known issue:** Windows plays some protected video, on Channel 4 for example, from a program of its own (`mfpmp.exe`). Up to 1.0.6 Foyer does not move that sound. From 1.0.7 it tries to, but this has not been confirmed. If you hear nothing, choose the same output in Windows too.
+
 ## Phone remote
 Press the phone button near the bottom of the left rail, scan the code with a phone on the same network, press Ask for control, and type the code shown on the PC.
 `RemoteServer.cs` answers private addresses only, over plain HTTP, and offers browsing, saving, playback and everyday options. Web links, sign-ins, tokens, folders and paired devices stay on the PC (`_allowed` in `RemoteServer.cs`, `PhoneSwitches` in `MainWindow.Api.cs`).

@@ -24,7 +24,8 @@ let tour = null; // { stops, at, timer }
 
 async function firstVisit() {
   for (let i = 0; i < 60 && !settings; i++) await new Promise(r => setTimeout(r, 100));
-  if (!settings || settings.welcomed) return;
+  const again = sessionStorage.tour; delete sessionStorage.tour; // the language was changed in a tour that was asked for
+  if (!settings || settings.welcomed && !again) return;
   // Some artwork behind it is nicer, but not worth a long wait.
   for (let i = 0; i < 25 && !document.querySelector('#shelves .poster'); i++) await new Promise(r => setTimeout(r, 100));
   if (state.active === 'home') startTour();

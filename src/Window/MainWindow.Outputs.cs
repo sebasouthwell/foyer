@@ -5,7 +5,17 @@ namespace Foyer;
 // Which screen Foyer is on, and where its sound goes.
 public partial class MainWindow
 {
-    List<int> SoundProcesses() => _env == null ? [] : [.. _env.GetProcessInfos().Where(p => p.Kind is CoreWebView2ProcessKind.Browser or CoreWebView2ProcessKind.Utility).Select(p => p.ProcessId)];
+    List<int> SoundProcesses() => _env == null ? [] : [.. _env.GetProcessInfos().Where(p => p.Kind is CoreWebView2ProcessKind.Browser or CoreWebView2ProcessKind.Utility).Select(p => p.ProcessId).ToList() is var own ? own.Concat(Outputs.Helpers(own)) : []];
+    HashSet<int> _helpers = [];
+    /// <summary>Protected video plays its sound from a program of Windows' own, which comes and goes with the video. Each new one is sent the same way.</summary>
+    void SendHelpers()
+    {
+        if (_env == null) return;
+        var now = Outputs.Helpers([.. _env.GetProcessInfos().Where(p => p.Kind == CoreWebView2ProcessKind.Utility).Select(p => p.ProcessId)]);
+        // Windows remembers the choice by program, so one that should follow Windows is told so too.
+        if (now.Exists(p => !_helpers.Contains(p))) Outputs.Send(now, Outputs.Sounds().Find(s => s.Id == _store.Settings.Sound)?.Id);
+        _helpers = [.. now];
+    }
     void SendSound()
     {
         // A device that is switched off is left alone, and is used again once it is back.
@@ -65,5 +75,6 @@ public partial class MainWindow
         SetWindowPos(h, IntPtr.Zero, s.X + (s.Width - w) / 2, s.Y + (s.Height - t) / 2, w, t, 0x0004 | 0x0010);
         if (big) WindowState = WindowState.Maximized;
         Layout();
+        if (_isFull && _active != null) _ = _active.Fetch("window.__foyer?.fill()");
     }
 }

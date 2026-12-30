@@ -303,13 +303,15 @@
         const n = engine(); n ? n.play() : v.play().catch(() => {});
         return 'waiting';
       }
-      const NO = /trailer|licen[cs]e|rent|buy|£|\$|€|trial|subscri|join|sign|log ?in|add to|with ads? plan/i;
+      const NO = /trailer|licen[cs]e|rent|buy|£|\$|€|trial|subscri|join|sign|log ?in|add to|with ads? plan|\b(ad|advert)s?[-\s\u2010-\u2015]?free\b|(without|no) ad(vert)?s\b|upgrade/i;
+      // Nor a button that leads to such a page, whatever it says.
+      const SELLS = /(premium|subscri(be|ption)s?|upgrade|checkout|plans|offers)\/?$/i, sells = el => { const h = el.closest('a')?.href; try { return !!h && SELLS.test(new URL(h).pathname); } catch { return false; } };
       const YES = /^(play|resume|continue|continue watching|watch now|watch again|start watching|begin watching|watch|watch with prime)\b/i;
       const OWN = either(RULES.play);
       for (const strict of [true, false]) for (const root of roots()) for (const el of root.querySelectorAll(strict ? OWN : 'a,button,[role="button"]')) {
         const t = label(el) || (el.getAttribute('aria-label') || '');
         const all = t + ' ' + (el.getAttribute('aria-label') || '');
-        if (t.length > 60 || NO.test(all) || !(YES.test(t) || strict && !t) || !visible(el)) continue;
+        if (t.length > 60 || NO.test(all) || !(YES.test(t) || strict && !t) || sells(el) || !visible(el)) continue;
         if (follow && el.href && new URL(el.href).origin === location.origin) location.href = el.href; else el.click();
         return 'pressed';
       }
@@ -350,15 +352,31 @@
         if (c.width >= b.width - 4 && c.height >= b.height - 4) box = e;
       }
       try { await box.requestFullscreen(); } catch { return false; }
-      await new Promise(r => setTimeout(r, 350));
-      const now = size(v);
-      if (now.width < innerWidth * .9 && now.height < innerHeight * .9) {
-        // Some players keep the size they had on the page.
-        const old = [];
-        for (let e = v; e && e !== box; e = up(e)) { old.push([e, e.getAttribute('style')]); for (const [k, x] of [['width', '100%'], ['height', '100%'], ['max-width', 'none'], ['max-height', 'none'], ['padding', '0']]) e.style.setProperty(k, x, 'important'); }
-        document.addEventListener('fullscreenchange', () => { for (const [e, s] of old) s == null ? e.removeAttribute('style') : e.setAttribute('style', s); }, { once: true });
-      }
       return true;
+    },
+    // Once the window has its new size: whether the picture really has all of it. Some players keep the size they had on the
+    // page, or measure the window while it is still growing.
+    async fill() {
+      const wait = ms => new Promise(r => setTimeout(r, ms)), up = e => e.parentElement || e.getRootNode().host;
+      for (let i = 0, was = ''; i < 20; i++) { const now = innerWidth + 'x' + innerHeight; if (now === was) break; was = now; await wait(120); }
+      const v = video(); if (!v || window !== top) return false;
+      // Bars at both sides, or above and below, are the shape of the film. Room at one side only is a mistake.
+      const filled = () => {
+        const b = v.getBoundingClientRect(), even = (a, z, all) => Math.abs(a - (all - z)) < all * .03;
+        return (b.width >= innerWidth * .95 || b.height >= innerHeight * .95) && even(b.left, b.right, innerWidth) && even(b.top, b.bottom, innerHeight);
+      };
+      if (filled()) return true;
+      dispatchEvent(new Event('resize')); await wait(120);
+      if (filled()) return true;
+      if (!document.fullscreenElement) { await api.full(); await wait(500); if (filled()) return true; }
+      const box = document.fullscreenElement, old = [];
+      if (!box || box === v) return filled();
+      for (let e = v; e && e !== box; e = up(e)) if (e.style) {
+        old.push([e, e.getAttribute('style')]);
+        for (const [k, x] of [['width', '100%'], ['height', '100%'], ['max-width', 'none'], ['max-height', 'none'], ['padding', '0']]) e.style.setProperty(k, x, 'important');
+      }
+      document.addEventListener('fullscreenchange', () => { for (const [e, s] of old) s == null ? e.removeAttribute('style') : e.setAttribute('style', s); }, { once: true });
+      return filled();
     },
     // What this page is about, for "save".
     page() {

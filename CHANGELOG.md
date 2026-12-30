@@ -2,6 +2,15 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.0.7
+
+- ITVX: Foyer no longer mistakes "Watch ad-free" for the Play button, on ITVX or any other service.
+- BBC iPlayer: subtitles can be switched on and off from Foyer and the phone.
+- Protected video, such as on Channel 4, should now send its sound to the output chosen in Foyer. This has not been confirmed on a real protected show yet, so Settings and the phone say what to do if you hear nothing.
+- Full screen checks again once the window has its new size, so the picture no longer stays too small.
+- BBC iPlayer shows its own icon, not the one of another BBC page.
+- Changing the language in a welcome tour opened from Settings no longer ends the tour.
+
 ## 1.0.6
 - **Added**: Foyer in French, or English, on the PC, the phone and in the installer. It starts in the language Windows has, the welcome screen offers the other, and Settings > Look and the phone’s Options change it later.
 - **Added**: anyone can add a language with one file of texts. See “Add a language” in the README.

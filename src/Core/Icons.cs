@@ -73,7 +73,8 @@ public static class Icons
     /// <summary>From a page of the service that is open, with the browser's small tab icon when the page names no better one.</summary>
     public static async Task<bool> FromPage(Service s, string page, string? found, Func<Task<Stream>> small)
     {
-        if (!Wanted(s) || !Uri.TryCreate(page, UriKind.Absolute, out var at) || !s.Hosts.Any(h => Services.HostIs(at.Host, h))) return false;
+        // Its sign-in page, or another part of the same site, may have an icon that is not the service's.
+        if (!Wanted(s) || !Uri.TryCreate(page, UriKind.Absolute, out var at) || !s.Hosts.Any(h => Services.HostIs(at.Host, h)) || s.Only != null && !Regex.IsMatch(at.GetLeftPart(UriPartial.Path), s.Only)) return false;
         try
         {
             var list = JsonSerializer.Deserialize<string[][]>(JsonSerializer.Deserialize<string>(found ?? "\"[]\"") ?? "[]") ?? [];

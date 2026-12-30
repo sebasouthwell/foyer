@@ -95,6 +95,7 @@ public partial class MainWindow
             if (!alone) _userFull = true;
         }
         Layout(); StateSoon();
+        if (on && v != null) _ = v.Fetch("window.__foyer?.fill()");
     }
     async Task FullOncePlaying(View v, int turn)
     {
@@ -144,6 +145,7 @@ public partial class MainWindow
         try
         {
             var status = await PlayerStatus();
+            if (status != null) SendHelpers();
             Post(new { type = "player", player = status });
             if (status != null && _playerView is { Service: not null } on) await FollowEpisode(on, status);
             if (status != null && _active?.Service != null && _playerView == _active) await Track(_active, status);

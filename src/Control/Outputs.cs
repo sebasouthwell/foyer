@@ -111,6 +111,26 @@ public static class Outputs
         try { Marshal.ThrowExceptionForHR(RoGetActivationFactory(h, ref id, out var f)); return f; } finally { WindowsDeleteString(h); }
     }
 
+    [DllImport("kernel32.dll")] static extern IntPtr CreateToolhelp32Snapshot(uint what, uint pid);
+    [DllImport("kernel32.dll", EntryPoint = "Process32FirstW", CharSet = CharSet.Unicode)] static extern bool FirstProcess(IntPtr all, ref ProcessEntry e);
+    [DllImport("kernel32.dll", EntryPoint = "Process32NextW", CharSet = CharSet.Unicode)] static extern bool NextProcess(IntPtr all, ref ProcessEntry e);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct ProcessEntry { public int Size; public uint Usage; public int Id; public IntPtr Heap; public uint Module, Threads; public int Parent, Priority; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Name; }
+    /// <summary>The programs in which Windows plays protected video for these processes (mfpmp.exe).</summary>
+    public static List<int> Helpers(ICollection<int> parents)
+    {
+        var found = new List<int>(); var all = CreateToolhelp32Snapshot(2, 0); if (all == new IntPtr(-1)) return found;
+        try
+        {
+            var e = new ProcessEntry { Size = Marshal.SizeOf<ProcessEntry>() };
+            for (var more = FirstProcess(all, ref e); more; more = NextProcess(all, ref e))
+                if (e.Name.Equals("mfpmp.exe", StringComparison.OrdinalIgnoreCase) && parents.Contains(e.Parent)) found.Add(e.Id);
+        }
+        finally { CloseHandle(all); }
+        return found;
+    }
+
     /// <summary>Sends the sound of these processes to a device, or with null back to wherever Windows sends sound.</summary>
     public static bool Send(IEnumerable<int> processes, string? device)
     {

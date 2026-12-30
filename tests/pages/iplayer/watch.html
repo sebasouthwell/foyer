@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>BBC iPlayer - Night Ferry - Series 1: Episode 1</title>
+<style>body { margin: 0; background: #111; color: #fff; font: 16px sans-serif; } video { width: 900px; height: 500px; } a, button { display: inline-block; padding: 12px; color: #fff; background: #345; } img { width: 60px; height: 60px; } [hidden] { display: none !important; }</style>
+<script type="application/json" id="expect">{
+  "url": "https://www.bbc.co.uk/iplayer/episode/m0001/night-ferry-series-1-episode-1",
+  "length": 3500,
+  "subtitles": [
+    "Off",
+    "On"
+  ]
+}</script></head>
+<body>
+<div style="position: relative"><video data-length="3500"></video><smp-toggle class="subs_toggle"></smp-toggle></div>
+<script>
+  // As in the BBC's player: an empty track of that name, and a switch that ignores clicks.
+  document.querySelector('video').addTextTrack('captions', 'Subtitles').mode = 'hidden';
+  customElements.define('smp-toggle', class extends HTMLElement {
+    connectedCallback() {
+      const b = this.attachShadow({ mode: 'open' }).appendChild(document.createElement('div')); b.setAttribute('role', 'switch'); b.setAttribute('aria-checked', 'false');
+      b.addEventListener('pointerup', () => b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'));
+    }
+  });
+</script>
+</body></html>

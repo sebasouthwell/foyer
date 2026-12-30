@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Night Ferry - Channel 4</title>
+<style>body { margin: 0; background: #111; color: #fff; font: 16px sans-serif; } video { width: 900px; height: 500px; } a, button { display: inline-block; padding: 12px; color: #fff; background: #345; } img { width: 60px; height: 60px; } [hidden] { display: none !important; }</style>
+<script type="application/json" id="expect">{
+  "url": "https://www.channel4.com/programmes/night-ferry/on-demand/1-001",
+  "fills": true
+}</script></head>
+<body>
+<div id="player" style="width: 900px; height: 500px"><div id="inner"><video data-length="3000"></video></div></div>
+<script>
+  // A player that measures the window too early, and keeps that height: full width, with room left only below the picture.
+  document.addEventListener('fullscreenchange', () => { const v = document.querySelector('video'); v.style.width = '100%'; v.style.height = document.fullscreenElement ? '500px' : ''; });
+</script>
+</body></html>
