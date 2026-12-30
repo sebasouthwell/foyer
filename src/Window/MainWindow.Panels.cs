@@ -117,6 +117,7 @@ public partial class MainWindow
             if (e.IsSuccess) { 
                 if (!c.Source.StartsWith("chrome-extension:")) return;
                 tries = 0;
+                if (v.Refused) { v.Refused = false; Layout(); }
                 if (x is not AddedExtension own) return;
                 await Task.Delay(300); // most draw themselves after loading
                 if (_panel == v.Id && double.TryParse(await c.ExecuteScriptAsync("Math.max(document.body?.scrollWidth || 0, document.body?.offsetWidth || 0)"), out var wants) && own.Fit(wants)) { PushSettings(); Layout(); }
@@ -124,10 +125,12 @@ public partial class MainWindow
             }
             if (e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled || _panel != v.Id) return;
             Store.Log($"panel {v.Id}: {e.WebErrorStatus}, try {++tries}");
+            v.Refused = true; // the "blocked" page is not worth showing while this is put right
+            Layout();
             if (tries > 3) { tries = 0; ShowPanel(null); Toast($"{x.Name} would not open. Restart Foyer to load it again."); return; }
             try
             {
-                if (tries == 3) await x.Restart();
+                if (tries == 2) await x.Restart();
                 await Task.Delay(500);
                 if (_panel == v.Id) c.Navigate(PanelAddress(x));
             }

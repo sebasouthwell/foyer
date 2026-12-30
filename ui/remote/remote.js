@@ -84,7 +84,7 @@ function draw() {
   $('#remote').classList.toggle('at-home', tab === 'home' && !searching()); if (!document.querySelector('.sheet:not([hidden]):not([inert])')) skin.follow(real() ? status?.item : staged);
   const p = real(), i = status?.item, on = p && service(p.source);
   for (const m of modules.values()) if (m.kind) $(`[data-tab=${m.kind}]`).hidden = !m.available();
-  mark();
+  mark(); drawAsk();
   if ($('#live').hidden === !!p) { $('#live').hidden = !p; lastLists = ''; lists(); if (tab === 'home' && !searching()) move(p ? $('#live') : $('#lists'), { opacity: [0, 1], transform: ['translateY(18px)', 'none'] }, 320); }
   const mini = !p || inView && tab === 'home' && !searching();
   if ($('#mini').hidden !== mini) { $('#mini').hidden = mini; if (!mini) move($('#mini'), { opacity: [0, 1], transform: ['translateY(100%)', 'none'] }, 280); }
@@ -107,6 +107,28 @@ function draw() {
   $('#rew').setAttribute('aria-label', `Back ${step()} seconds`); $('#ff').setAttribute('aria-label', `Forward ${step()} seconds`);
   $('.seek').hidden = !p.duration;
   if (!held) { $('#seek').max = p.duration || 1; $('#seek').value = p.position; $('#vol').value = p.volume; $('#at').textContent = clock(p.position); $('#rest').textContent = '-' + clock(p.duration - p.position); }
+}
+/* what a service wants to know before it plays: which profile, or its PIN */
+let asking = '';
+function drawAsk() {
+  const a = status?.ask, now = a ? [a.id, a.wrong].join() : ''; if (now === asking) return;
+  const first = !asking; asking = now; const box = $('#asks'); box.hidden = !a; box.replaceChildren(); if (!a) return;
+  const on = service(status.screen)?.name || 'The PC', send = async b => {
+    for (const x of box.querySelectorAll('button,input')) x.disabled = true;
+    try { await call('/v1/answer', { id: a.id, ...b }); } catch (e) { if (e.message !== 'unpaired') toast(e.message); }
+    // The same question may well come back, such as after a wrong PIN.
+    setTimeout(async () => { asking = '-'; await poll(); }, 900);
+  };
+  box.append(el('h2', {}, a.kind === 'pin' ? `${on} needs a PIN` : `Who’s watching ${on}?`));
+  if (a.kind === 'profile') box.append(el('div', { class: 'who' }, ...a.choices.map((n, i) => el('button', { type: 'button', onclick: () => send({ choice: i }) }, el('b', { 'aria-hidden': 'true' }, [...n][0].toUpperCase()), n))));
+  else {
+    const i = el('input', { inputmode: 'numeric', autocomplete: 'off', pattern: '[0-9]*', maxlength: String(a.digits || 8), 'aria-label': 'PIN' }), go = () => { if (i.value.length > 2) send({ pin: i.value }); };
+    i.addEventListener('input', () => { i.value = i.value.replace(/\D/g, ''); if (a.digits && i.value.length === a.digits) go(); });
+    const f = el('form', {}, i, el('button', { class: 'main' }, 'Enter')); f.addEventListener('submit', e => { e.preventDefault(); go(); });
+    box.append(el('p', {}, a.wrong || a.title), f);
+  }
+  if (document.querySelector('.sheet:not([hidden]):not([inert])')) close();
+  if (first) { $('#scroll').scrollTo({ top: 0 }); move(box, { opacity: [0, 1], transform: ['translateY(-12px)', 'none'] }, 280); }
 }
 const step = () => status?.player?.audioOnly ? 30 : 10;
 let failed = 0;

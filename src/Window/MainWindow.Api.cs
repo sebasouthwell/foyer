@@ -66,9 +66,11 @@ public partial class MainWindow
             case "GET /v1/status":
                 var playing = await PlayerStatus();
                 var of = playing == null ? null : (_active ?? _playerView)?.Service != null || _active == null ? _playerView : null;
-                return Ok(new { screen = _active == null ? _screen : _active.Service?.Id ?? "web", url = _active?.Core?.Source, fullscreen = _isFull, panel = _panel, skin = Skins.Now.GetHashCode(), marks = _modules.Where(m => m.Mark != null).ToDictionary(m => m.Id, m => m.Mark), services = Shown.Select(s => ForScreen(s, "")), player = playing, item = of?.Playing ?? (of?.Episode != null ? of.EpisodeShow : null) ?? of?.Opened });
+                return Ok(new { screen = _active == null ? _screen : _active.Service?.Id ?? "web", url = _active?.Core?.Source, fullscreen = _isFull, panel = _panel, skin = Skins.Now.GetHashCode(), marks = _modules.Where(m => m.Mark != null).ToDictionary(m => m.Id, m => m.Mark), services = Shown.Select(s => ForScreen(s, "")), player = playing, ask = await Asking(playing), item = of?.Playing ?? (of?.Episode != null ? of.EpisodeShow : null) ?? of?.Opened });
             case "POST /v1/stop": return await Stop() ? Ok() : Bad("Nothing is open to stop.", 409);
             case "POST /v1/key": return await PadKey((string?)b["key"] ?? "") is { } cannot ? Bad(cannot) : Ok();
+            case "POST /v1/answer":
+                return await Answer((string?)b["id"] ?? "", b["choice"] is JsonValue pick ? (int)pick : null, (string?)b["pin"]) is { } not ? Bad(not, 409) : Ok();
             case "POST /v1/type":
                 var typed = (string?)b["text"] ?? "";
                 if (typed.Length > 100) return Bad("That is too long to search for.");

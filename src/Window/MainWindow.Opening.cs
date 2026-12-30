@@ -34,31 +34,55 @@ public partial class MainWindow
 
     int _starting;
     /// <summary>Gets a title page that was just opened from a remote playing, giving up if the user goes elsewhere.</summary>
-    async Task StartPlaying(View v, (int Season, string Title)? episode = null)
+    async Task StartPlaying(View v, (int Season, string Title)? episode = null, string? url = null)
     {
         var turn = ++_starting;
         var pressed = 0;
+        DateTime? asked = null;
+        var began = DateTime.UtcNow;
         for (var i = 0; i < 80; i++) // long enough to choose a profile on the way
         {
             await Task.Delay(500);
             if (turn != _starting || _active != v) return;
             if (v.Loading && i < 20) continue;
-            var said = (await v.Ask(episode is { } ep ? $"f.startEpisode({ep.Season},{JsonSerializer.Serialize(ep.Title)})" : "f.start()")).Select(x => x.Value?.ToString()).FirstOrDefault(x => x != null);
+            if (v.Service is { Module: null } && await v.Asks() != null)
+            {
+                // Which profile, or its PIN. Someone has to answer that, here or on the phone, so the count starts again afterwards.
+                asked = DateTime.UtcNow; i = pressed = 0;
+                if (DateTime.UtcNow - began > TimeSpan.FromMinutes(10)) return;
+                continue;
+            }
+            if (asked is { } at && url != null)
+            {
+                if (DateTime.UtcNow - at < TimeSpan.FromSeconds(2.5)) continue; // it may still be on its way back by itself
+                asked = null;
+                // Some go to their front page after that and forget what was opened.
+                var last = new Uri(url).AbsolutePath.TrimEnd('/').Split('/')[^1];
+                if (await v.Player() == null && v.Core?.Source.Contains(last) == false) { v.Core.Navigate(url); continue; }
+            }
+            var said = (await v.Ask(episode is { } ep ? $"f.startEpisode({ep.Season},{JsonSerializer.Serialize(ep.Title)})" : pressed >= 2 ? "f.start(true)" : "f.start()")).Select(x => x.Value?.ToString()).FirstOrDefault(x => x != null);
             if (said == "playing") { await FullOncePlaying(v, turn); return; }
             // A second press only if the first plainly did nothing, so it cannot undo itself.
             if (said == "looking") continue;
             if (said == "pressed")
             {
-                if (episode != null || ++pressed == 2) { await FullOncePlaying(v, turn); return; }
+                Store.Log($"{v.Id}: pressed play");
+                var was = v.Core?.Source;
+                if (episode != null || ++pressed == 4) { await FullOncePlaying(v, turn); return; }
                 // Six seconds to take effect, before the one other press.
                 for (var n = 0; n < 12; n++)
                 {
                     await Task.Delay(500);
                     if (turn != _starting || _active != v) return;
                     if (await v.Player() is { } p && (bool?)p.Status["playing"] == true && (bool?)p.Status["muted"] != true) { await FullOncePlaying(v, turn); return; }
+                    if (await v.Asks() != null) break;
                 }
+                // It went somewhere, so the press worked; at most one more, as pressing again could undo it.
+                if (v.Core?.Source != was && pressed > 1) { await FullOncePlaying(v, turn); return; }
             }
         }
+        Store.Log($"{v.Id}: gave up starting it, {(episode != null ? "the episode was not found" : "no Play button worked")}");
+        if (episode is { } lost) Toast($"Could not find “{lost.Title}” on this page. Choose it here.");
     }
 
     async Task OpenItem(Item i, string? service, bool play = false, string? episode = null)
@@ -112,7 +136,7 @@ public partial class MainWindow
             await OpenService(s, url);
             _services[s.Id].Opened = i;
             _services[s.Id].Afresh(episode != null && play ? (i.Key, episode, DateTime.UtcNow) : null);
-            if (play) _ = StartPlaying(_services[s.Id], find);
+            if (play) _ = StartPlaying(_services[s.Id], find, url);
         }
         else if (i.Url != null) await OpenUrl(i.Url);
     }

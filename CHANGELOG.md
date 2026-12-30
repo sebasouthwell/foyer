@@ -2,6 +2,12 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.0.2
+- **Added**: when a service asks who is watching or for a profile’s PIN, the phone can answer. The PIN is typed into the page and kept nowhere.
+- **Fixed**: an episode chosen in Foyer or on the phone did not start if the service lists its episodes below the edge of the window.
+- **Fixed**: opening something to play now waits for the profile and PIN, goes back to the title afterwards, and tries again if the Play button did nothing.
+- **Fixed**: an extension that was switched off and on again showed a “blocked” page in its panel.
+
 ## 1.0.1
 The first version with an installer. Foyer is an independent project, not affiliated with any of the services it opens.
 

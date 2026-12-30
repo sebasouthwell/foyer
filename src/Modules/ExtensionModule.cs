@@ -67,8 +67,11 @@ public abstract class ExtensionModule : Module
             }
             var (dir, why) = await Find();
             if (dir == null) { State = why!; return; }
+            var wasOff = (await Host.Profile.GetBrowserExtensionsAsync()).Any(x => Mine(x) && !x.IsEnabled);
             var ext = await Host.Profile.AddBrowserExtensionAsync(dir);
-            if (!ext.IsEnabled) await ext.EnableAsync(true);
+            // Added again after being switched off, it says that it is on while its pages are still refused, until it is really switched.
+            if (wasOff) await ext.EnableAsync(false);
+            if (wasOff || !ext.IsEnabled) await ext.EnableAsync(true);
             ExtensionId = ext.Id;
             Added(ext);
             _icon = Icon(dir);

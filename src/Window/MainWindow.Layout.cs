@@ -46,7 +46,7 @@ public partial class MainWindow
         Stage.Margin = _isFull ? new(0) : new(Rail, top, side ? width : 0, 0);
         Side.Visibility = side && !IsOwn(_panel) ? Visibility.Visible : Visibility.Collapsed;
         Side.Width = width;
-        foreach (var (k, x) in _panels) x.Ctl.Visibility = k == _panel ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var (k, x) in _panels) x.Ctl.Visibility = k == _panel ? x.Refused ? Visibility.Hidden : Visibility.Visible : Visibility.Collapsed;
         Side.Margin = new(0, top, 0, 0);
         // To the top, above the shell.
         foreach (var v in new[] { _active, side && _panels.TryGetValue(_panel!, out var pv) ? pv : null })

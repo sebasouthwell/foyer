@@ -39,9 +39,10 @@
     next: /^(next episode|play next episode|watch next episode)$/i,
   };
   const label = el => (el.innerText || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
-  const visible = el => {
+  // anywhere: also what has to be scrolled to.
+  const visible = (el, anywhere) => {
     const b = el.getBoundingClientRect();
-    if (b.width < 8 || b.height < 8 || b.bottom < 0 || b.top > innerHeight) return false;
+    if (b.width < 8 || b.height < 8 || !anywhere && (b.bottom < 0 || b.top > innerHeight)) return false;
     for (let e = el; e; e = e.parentElement || e.getRootNode().host) {
       const s = getComputedStyle(e);
       if (s.visibility === 'hidden' || s.display === 'none' || +s.opacity < 0.1) return false;
@@ -114,7 +115,64 @@
   };
   document.addEventListener('play', () => { if (held) stopAll(); }, true);
   setInterval(() => { if (held) stopAll(); }, 700); // events do not leave web components
+  // "Who's watching?" and a request for a profile's PIN: the two questions a service asks that the phone may answer.
+  const WHO = /^(who.{0,3}s watching|(choose|select|pick) (a|your|the)? ?profile|which profile)/i;
+  const NOT_WHO = /^(add|new|create|edit|manage|done|cancel|close|back|log ?out|sign ?out|help|learn|forgot|settings)\b|(add|edit|manage|create|new) profiles?/i;
+  const PIN = /\bpin\b/i, NOT_PIN = /(create|set up|set|choose|change|reset|new) (a |an |your |my )?(new )?(profile )?pin\b/i;
+  const outer = e => e.parentElement || e.getRootNode().host;
+  const words = el => (el.innerText || '').replace(/\s+/g, ' ').trim();
+  function question() {
+    const all = [...roots()];
+    const boxes = all.flatMap(r => [...r.querySelectorAll('input')]).filter(i => /^(password|tel|text|number)$/.test(i.type) && !/^(cc-|one-time|username|email)/.test(i.autocomplete) && !i.disabled && i.getBoundingClientRect().width > 0
+      && (i.maxLength > 0 && i.maxLength <= 8 || /numeric/.test(i.inputMode) || /^(tel|number)$/.test(i.type) || PIN.test([i.name, i.id, i.getAttribute('aria-label')].join(' ').replace(/[-_]/g, ' '))));
+    if (boxes.length) {
+      // The inputs themselves are often invisible behind drawn ones, so what surrounds them has to be on show instead.
+      let box = outer(boxes[0]);
+      for (let up = 0; box && up < 8 && !PIN.test(words(box)); up++) box = outer(box);
+      const said = box ? words(box) : '', own = box && boxes.filter(i => { for (let e = i; e; e = outer(e)) if (e === box) return true; return false; });
+      if (box && said.length < 900 && PIN.test(said) && !NOT_PIN.test(said) && visible(box) && own.length <= 8) {
+        const lines = (box.innerText || '').split('\n').map(s => s.trim()).filter(Boolean);
+        const wrong = lines.find(s => s.length < 140 && /incorrect|wrong|not right|invalid|try again|doesn.t match/i.test(s));
+        const title = lines.find(s => s.length < 140 && PIN.test(s) && s !== wrong && !/^forgot/i.test(s)) || 'Enter the PIN';
+        return { kind: 'pin', title, wrong: wrong || null, digits: own.length > 1 ? own.length : own[0].maxLength > 2 && own[0].maxLength <= 8 ? own[0].maxLength : 0, boxes: own, box, id: 'pin ' + title };
+      }
+    }
+    const head = all.flatMap(r => [...r.querySelectorAll('h1,h2,h3,h4,[role="heading"],legend,p,span,div')]).find(e => e.childElementCount < 3 && WHO.test(words(e)) && words(e).length < 60 && visible(e));
+    if (!head) return null;
+    for (let e = outer(head), up = 0; e && up < 8; e = outer(e), up++) {
+      const found = [];
+      for (const x of e.querySelectorAll('a,button,[role="button"],[role="link"],[role="option"],[role="radio"],[role="menuitem"],[tabindex="0"]')) {
+        if (found.some(f => f.el.contains(x)) || !visible(x)) continue;
+        const pic = x.querySelector('img,svg,picture') || [x, ...x.querySelectorAll('*')].find(n => getComputedStyle(n).backgroundImage !== 'none');
+        const shown = (x.innerText || '').split('\n').map(s => s.trim()).filter(Boolean)[0], alt = x.getAttribute('aria-label') || x.querySelector('img[alt]')?.alt || '';
+        const name = (shown || alt.replace(/^(select|choose|switch to|open)\s+/i, '').replace(/(.s)? profile\b.*$/i, '')).trim();
+        if (pic && name && name.length <= 40 && !NOT_WHO.test(name) && !NOT_WHO.test(alt)) found.push({ el: x, name });
+      }
+      if (found.length) { const names = found.slice(0, 12).map(f => f.name); return { kind: 'profile', title: words(head), choices: names, found, id: 'profile ' + names.join('|') }; }
+    }
+    return null;
+  }
+  const same = id => { const q = question(); return q && q.id === id ? q : null; };
+  let asked = { at: 0, is: null };
   const api = {
+    /** What the page wants to know before it goes on, if it is one of those two questions. */
+    asks() {
+      if (Date.now() - asked.at > 500) { const q = question(); asked = { at: Date.now(), is: q && { id: q.id, kind: q.kind, title: q.title, choices: q.choices, digits: q.digits, wrong: q.wrong } }; }
+      return asked.is;
+    },
+    // Each answers only the question it was meant for, in case the page has moved on.
+    choose(id, n) { const q = same(id), c = q?.found?.[n]; if (!c) return false; c.el.click(); asked.at = 0; return true; },
+    pinBox(id, n) {
+      const q = same(id); if (q?.kind !== 'pin') return 0;
+      if (n === 0) for (const b of q.boxes) if (b.value) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(b, ''); b.dispatchEvent(new Event('input', { bubbles: true })); }
+      if (n === 0 || q.boxes.length > 1) q.boxes[Math.min(n, q.boxes.length - 1)].focus();
+      asked.at = 0; return q.boxes.length;
+    },
+    pinGo(id) {
+      const q = same(id); if (q?.kind !== 'pin' || q.wrong) return false;
+      const b = [...q.box.querySelectorAll('button,[role="button"],input[type="submit"]')].find(e => /^(continue|submit|enter|ok|okay|confirm|done|next|save|unlock|watch)( pin)?$/i.test(label(e) || e.value || '') && visible(e));
+      if (b) b.click(); return !!b;
+    },
     configure(c) { Object.assign(cfg, c); },
     status() {
       const r = stand();
@@ -162,7 +220,8 @@
     },
     // Starts what this title page is for. Answers 'playing' once it is, 'pressed' after pressing the page's own Play button.
     // Never presses anything that rents, buys, subscribes or plays a trailer.
-    start() {
+    // follow: go where the button leads instead of pressing it, for when presses have done nothing.
+    start(follow) {
       if (held || window !== top) return null;
       const r = stand();
       if (r) { if (!r.playing) r.play(); return 'playing'; }
@@ -182,7 +241,7 @@
         const t = label(el) || (el.getAttribute('aria-label') || '');
         const all = t + ' ' + (el.getAttribute('aria-label') || '');
         if (t.length > 60 || NO.test(all) || !(YES.test(t) || strict && !t) || !visible(el)) continue;
-        el.click();
+        if (follow && el.href && new URL(el.href).origin === location.origin) location.href = el.href; else el.click();
         return 'pressed';
       }
       return null;
@@ -199,13 +258,13 @@
         const t = says(el);
         // Where the text says "Episode 2 Hands ...", the title has to follow the number: the words can also turn up in another episode's description.
         const numbered = / episode \d+ /.test(t);
-        if ((numbered ? new RegExp(' episode \\d+' + want).test(t) : t.includes(want)) && !other(t) && visible(el) && !/ (trailer|extras?|download) /.test(t)) hits.push([t.length, el]);
+        if ((numbered ? new RegExp(' episode \\d+' + want).test(t) : t.includes(want)) && !other(t) && visible(el, true) && !/ (trailer|extras?|download) /.test(t)) hits.push([t.length, el]);
       }
       if (hits.length) { hits.sort((a, b) => a[0] - b[0])[0][1].click(); return 'pressed'; }
       const named = new RegExp('^season ' + season + '( |$)'), any = /^season \d+( |$)/;
-      const picks = all.flatMap(r => [...r.querySelectorAll('button,[role="tab"],[role="option"],[role="menuitem"],li')]).filter(el => any.test(plain(label(el))) && plain(label(el)).length < 40 && visible(el));
+      const picks = all.flatMap(r => [...r.querySelectorAll('button,[role="tab"],[role="option"],[role="menuitem"],li')]).filter(el => any.test(plain(label(el))) && plain(label(el)).length < 40 && visible(el, true));
       const right = picks.find(el => named.test(plain(label(el))) && el.getAttribute('aria-selected') !== 'true');
-      if (Date.now() - (api.pickedAt || 0) > 2500) { const el = right || picks[0]; if (el) { api.pickedAt = Date.now(); el.click(); } }
+      if (Date.now() - (api.pickedAt || 0) > 2500) { const el = right || picks[0]; if (el) { api.pickedAt = Date.now(); el.scrollIntoView({ block: 'center' }); el.click(); } }
       return 'looking';
     },
     // Fills the screen with the player itself where the page shows it small. False if it fills the page already, or cannot.

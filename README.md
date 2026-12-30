@@ -89,7 +89,9 @@ Press the phone button near the bottom of the left rail, scan the code with a ph
 Its sections match the PC: Home, Films, TV and Options, plus a tab for any module with titles of its own. "Watch on this phone instead" links to the service itself, so it uses the phone's own app or sign-in. `ui/series.js` is shared by both.
 While the PC plays, the remote plays a silent track so that the phone shows its lock-screen controls (play, pause, skip back and forward, position). The switch is under the controls.
 Stop (`POST /v1/stop`) ends what is playing, closes its tab or takes the service back to its front page, and shows Foyer's home screen.
-The arrow pad (`POST /v1/key`, `POST /v1/type`) moves around Foyer's own screens and types into its search. Over a service the arrows only skip and change the volume, so nothing on a service's page can be pressed.
+The arrow pad (`POST /v1/key`, `POST /v1/type`) moves around Foyer's own screens and types into its search. Over a service the arrows only skip and change the volume, so they cannot press anything on a service's page.
+
+When a service asks who is watching or for a profile's PIN, `GET /v1/status` has it as `ask`, and `POST /v1/answer` with its `id` and a `choice` (counted from 0) or a `pin` answers it. The PIN is typed into the page and is not saved or logged. Like everything the phone sends, it crosses your home network unencrypted.
 To keep it as an app on an iPhone: open the `.local` address in Safari, Share, Add to Home Screen, then pair inside the app. There is no offline mode, since service workers need HTTPS.
 Codes last 60 seconds and allow five tries. Set `FOYER_REMOTE_LOOPBACK=1` when testing so nothing is exposed.
 

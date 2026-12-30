@@ -28,6 +28,32 @@ public partial class MainWindow
         });
         return null;
     }
+    /// <summary>The question a service on screen is waiting on, for the phone to answer. Pages in the browser are never read for one.</summary>
+    async Task<JsonObject?> Asking(JsonObject? playing) =>
+        _active is { Service.Module: null } v && (bool?)playing?["playing"] != true && await v.Asks() is { } a ? a.Question : null;
+
+    /// <summary>Answers it: a profile by its place in the list, or a PIN, which is typed into the page and kept nowhere. Returns why not.</summary>
+    async Task<string?> Answer(string id, int? choice, string? pin)
+    {
+        const string moved = "That question is no longer on the PC’s screen.";
+        if (_active is not { Service.Module: null } v || await v.Asks() is not { } a || (string?)a.Question["id"] != id) return moved;
+        var i = JsonSerializer.Serialize(id);
+        if ((string?)a.Question["kind"] == "profile") return choice is { } n && await a.Run($"f.choose({i},{n})") == "true" ? null : moved;
+        if (pin is not { Length: >= 3 and <= 8 } || !pin.All(char.IsAsciiDigit)) return "A PIN is 3 to 8 digits.";
+        for (var k = 0; k < pin.Length; k++)
+        {
+            if (k == 0 && !(int.TryParse(await a.Run($"f.pinBox({i},0)"), out var boxes) && boxes > 0)) return moved;
+            if (k > 0) await a.Run($"f.pinBox({i},{k})");
+            // As real key presses: pages often ignore a value that is put in for them.
+            foreach (var kind in new[] { "keyDown", "keyUp" })
+                await v.Core!.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", JsonSerializer.Serialize(new { type = kind, key = pin[k..(k + 1)], code = "Digit" + pin[k], windowsVirtualKeyCode = (int)pin[k], text = kind == "keyDown" ? pin[k..(k + 1)] : "" }));
+            await Task.Delay(40);
+        }
+        await Task.Delay(600);
+        await a.Run($"f.pinGo({i})"); // for pages that do not go on by themselves after the last digit
+        return null;
+    }
+
     /// <summary>Fills the screen: with the player alone where the page shows it small, otherwise with the whole page.</summary>
     async Task GoFull(bool on)
     {

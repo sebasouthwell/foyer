@@ -13,6 +13,7 @@ public class View
     public readonly List<CoreWebView2Frame> Frames = [];
     public bool Loading;
     public bool Held; // silenced because something else is on screen
+    public bool Refused;    // a panel whose page Edge would not open, hidden until it does
     public Item? Opened;
     // What is playing here, once it has been recognised (see Track in MainWindow).
     public string? PlayingUrl;
@@ -71,6 +72,16 @@ public class View
             return JsonNode.Parse(r)?["result"]?["value"];
         }
         catch { return null; }
+    }
+
+    /// <summary>A new page has taken the old one's place, so a question the old one never answered no longer stands in the way.</summary>
+    public void Fresh() { if (Core != null) _waiting.Remove(Core); }
+
+    /// <summary>A question the service asks before it goes on (which profile, or its PIN), and the page or frame that asks it.</summary>
+    public async Task<(Func<string, Task<string>> Run, JsonObject Question)?> Asks()
+    {
+        foreach (var (run, q) in await Ask("f.asks()")) if (q is JsonObject o) return (run, o);
+        return null;
     }
 
     (JsonObject Status, string Url, DateTime At)? _known;

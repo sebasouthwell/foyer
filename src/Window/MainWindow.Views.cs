@@ -62,6 +62,7 @@ public partial class MainWindow
         };
         await c.AddScriptToExecuteOnDocumentCreatedAsync(PlayerScript());
         c.NavigationStarting += (_, _) => { v.Loading = true; StateSoon(); };
+        c.ContentLoading += (_, _) => v.Fresh();
         c.IsMuted = v.Held;
         c.DOMContentLoaded += (_, _) => { if (v.Held) Quiet(v); };
         c.NavigationCompleted += (_, e) => { if (!e.IsSuccess && e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) Store.Log($"page failed, {(Uri.TryCreate(c.Source, UriKind.Absolute, out var u) ? u.Scheme + "://" + u.Host : "")}: {e.WebErrorStatus}"); v.Loading = false; if (v.Held) Quiet(v); StateSoon(); };
