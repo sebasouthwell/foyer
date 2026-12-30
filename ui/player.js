@@ -107,6 +107,10 @@
     }
     return null;
   }
+  /* After a long pause a service may close the stream, and leave a still picture with a button that opens it again. There is
+     often no video then, but it is still a paused programme: where it was is remembered, and Play presses the button. */
+  let known = null;
+  const reopen = () => { const b = RULES.reopen && document.querySelector(RULES.reopen); return b && visible(b) ? b : null; };
   // The end-of-episode button and the permanent "Next episode" control share a name; only auto-press near the end.
   const nearEnd = v => v && isFinite(v.duration) && v.duration > 0 && v.duration - v.currentTime < 150;
 
@@ -263,21 +267,25 @@
       const r = stand();
       if (r) return { volume: 1, muted: false, rate: 1, canRate: false, canSkip: false, skipped: 0, audioOnly: true, ...r.status() };
       const v = video();
+      if (reopen()) return { volume: 1, muted: false, rate: 1, skipped, note: null, advert: false, position: null, duration: null, ...(known?.page === location.pathname ? known.is : {}), playing: false, canSkip: false };
       if (!v) return null;
       // A service's own player may be one that has just ended, and then it throws or knows nothing.
       const n = engine(), says = f => { try { const x = n[f]() / 1000; return x > 0 ? x : null; } catch { return null; } };
-      return {
+      const is = {
         playing: !v.paused && !v.ended, position: n && says('getCurrentTime') || v.currentTime,
         duration: n && says('getDuration') || (isFinite(v.duration) ? v.duration : null),
         volume: v.volume, muted: v.muted, rate: v.playbackRate, canSkip: !!findSkip(['ad', 'intro']), skipped, note: countdown(v),
         advert: advert(v, n && says('getDuration') > 90),
       };
+      if (is.duration > 90) known = { page: location.pathname, is };
+      return is;
     },
     // Used when the view is put behind another screen.
     hold() { held = true; stopAll(); },
     release() {
       held = false;
       if (standHeld) { standHeld = false; stand()?.play(); }
+      if (stopped.size) reopen()?.click();
       for (const m of stopped) if (m.isConnected && m.paused) m.play().catch(() => {});
       stopped.clear();
     },
@@ -288,6 +296,8 @@
       if (name === 'next') { const h = findSkip(['next']); if (h) { h.el.click(); return true; }
         const b = document.querySelector(either('.ytp-next-button', RULES.next));
         if (b) b.click(); return !!b; }
+      const closed = reopen();
+      if (closed) { if (name === 'play' || name === 'toggle') closed.click(); return name === 'play' || name === 'toggle' || name === 'pause'; }
       const v = video(), n = engine();
       if (!v) return false;
       if (name === 'toggle') name = v.paused ? 'play' : 'pause';
@@ -312,6 +322,7 @@
       const r = stand();
       if (r) { if (!r.playing) r.play(); return 'playing'; }
       // Some, such as iPlayer, have a player ready behind the Play button, but it stays empty until that is pressed.
+      const closed = reopen(); if (closed) { closed.click(); return 'pressed'; }
       const first = document.querySelector(either(RULES.playFirst));
       if (first && visible(first)) { first.click(); return 'pressed'; }
       const v = video(), watching = onTitle();

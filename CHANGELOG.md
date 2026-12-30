@@ -2,6 +2,10 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.0.12
+
+- **Fixed**: Netflix closes the stream when it has been paused for a long time, and Play in Foyer or on the phone then did nothing. It now presses the button that Netflix shows, and the title and the time stay where they were.
+
 ## 1.0.11
 
 - **Fixed**: scrolling up and down on the phone while something plays. The small player at the bottom kept the phone busy all the time, and moved the list when it appeared.

@@ -217,6 +217,10 @@
             "play": {
               "type": "string"
             },
+            "reopen": {
+              "type": "string",
+              "description": "The button that opens the stream again after the service closed it during a long pause"
+            },
             "playFirst": {
               "type": "string"
             },

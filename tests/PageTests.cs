@@ -37,7 +37,7 @@ public sealed class PageTests : IClassFixture<PageTests.Edge>
     {
         var html = File.ReadAllText(Path.Combine(Folder, file));
         var want = JsonNode.Parse(Regex.Match(html, "<script type=\"application/json\" id=\"expect\">(.*?)</script>", RegexOptions.Singleline).Groups[1].Value)!.AsObject();
-        var known = new[] { "url", "start", "skip", "auto", "title", "subtitles", "audio", "ask", "episode", "note", "length", "position", "rows", "fills", "advert", "break" };
+        var known = new[] { "url", "start", "skip", "auto", "title", "subtitles", "audio", "ask", "episode", "note", "length", "position", "rows", "fills", "advert", "break", "reopen" };
         Assert.Empty(want.Select(w => w.Key).Except(known));
         await using var context = await _edge.Browser.NewContextAsync(new() { ViewportSize = new() { Width = 1280, Height = 800 }, ServiceWorkers = ServiceWorkerPolicy.Block });
         var page = await context.NewPageAsync(); var url = (string)want["url"]!;
@@ -63,6 +63,14 @@ public sealed class PageTests : IClassFixture<PageTests.Edge>
         if (want.ContainsKey("advert")) Is("advert", await Js("f.status().advert"));
         // What plays there gives way to a video of 30 seconds.
         if (want.ContainsKey("break")) Is("break", await Js("(document.querySelector('video').dataset.length = 30, f.status().advert)"));
+        // The stream is closed during a pause: still paused where it was, and Play presses the page's own button.
+        if (want.ContainsKey("reopen"))
+        {
+            var before = (await Js("f.status()"))!; await Js("(document.querySelector('video').remove(), document.querySelector('#closed').hidden = false, 1)"); var after = await Js("f.status()");
+            Assert.False((bool?)after?["playing"]); Assert.Equal(before["position"]!.ToJsonString(), after!["position"]?.ToJsonString()); Assert.Equal(before["duration"]!.ToJsonString(), after["duration"]?.ToJsonString());
+            await Pressed(); Assert.True((bool?)await Js("f.command('pause')")); Assert.False((bool?)await Js("f.command('seekBy', 10)")); Assert.Equal("", await Pressed());
+            foreach (var press in new[] { "f.command('toggle')", "f.command('play')", "f.start()" }) { await Js(press); Is("reopen", await Pressed()); }
+        }
         if (want.ContainsKey("note")) Is("note", await Js("f.status()?.note"));
         if (want.ContainsKey("skip")) { await Js("f.command('skip')"); var hit = await Pressed(); Is("skip", hit == "" ? null : hit); }
         if (want.ContainsKey("ask")) Is("ask", await Js("(({ kind, choices, digits, wrong }) => kind === 'pin' ? { kind, digits, wrong } : { kind, choices })(f.asks() || {})"));

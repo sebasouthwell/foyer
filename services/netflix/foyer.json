@@ -37,6 +37,7 @@
       "nextAtEnd": "[data-uia=\"next-episode-seamless-button\"],[data-uia=\"next-episode-seamless-button-draining\"]",
       "next": "[data-uia=\"control-next\"]",
       "play": "[data-uia=\"play-button\"]",
+      "reopen": ".watch-video--playback-restart button",
       "episode": "[data-uia=\"video-title\"]"
     }
   }

@@ -27,6 +27,7 @@ To add one, open the real page in Edge's developer tools and copy the elements t
 | `skip` | What the skip button presses |
 | `auto` | What Foyer presses by itself with all skipping switched on |
 | `title` | What the page is about |
+| `reopen` | What Play presses once the stream was closed during a pause, which `#closed` on the page stands for |
 | `length`, `position`, `note` | What the player says |
 | `advert`, `break` | Whether what plays counts as an advert, and whether a video of 30 seconds that comes after it does |
 | `subtitles`, `audio` | What there is to choose. The last one is then chosen |
