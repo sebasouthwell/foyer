@@ -2,6 +2,13 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.0.4
+- **Added**: the phone can turn subtitles on and off, and choose their language and the spoken one, where the service’s player allows it.
+- **Added**: Teleparty’s chat on the phone, with its reactions.
+- **Added**: modules and extensions can put a panel on the phone, with lines of text, buttons and a box to type in. See `phone` in the app standard.
+- **Added**: the first start asks which skin you would like, and shows each one as you press it.
+- **Changed**: Disney+ shows its own icon, taken from its site like the other services’, in place of a letter.
+
 ## 1.0.3
 - **Added**: changing skins has a transition, on the PC and the phone: the new one spreads from where you pressed.
 - **Changed**: the bell shows a message saying what is new and when it was released, over whatever is on screen. Click the message to go to the update.

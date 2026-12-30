@@ -230,6 +230,8 @@ pre { font: 13.500px/1.6 Consolas, monospace; background: var(--wall); border-ra
 .say h2 { font: 700 34px/1.05 var(--head), sans-serif; font-stretch: 82%; text-wrap: balance; } .say p { margin-top: 10px; font-size: 17px; }
 .say .go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 20px; } .say small { display: block; margin-top: 14px; color: var(--mist); }
 .say.hello { background: none; padding: 0; transform: translate(-50%, -50%); width: min(400px, 80vmin); text-align: center; } .say.hello h2 { font-size: 54px; } .say.hello .go { flex-direction: column; margin-top: 26px; }
+.spot.looks { opacity: .999; box-shadow: 0 0 0 200vmax color-mix(in srgb, color-mix(in srgb, var(--night) 60%, #000) 62%, transparent); }
+.say.looks { width: min(680px, calc(100vw - 48px)); max-height: calc(100vh - 100px); overflow-y: auto; padding: 30px 34px 28px; border-radius: 26px; transform: translate(-50%, -50%); box-shadow: 0 0 0 1px var(--seam), 0 30px 90px rgb(0 0 0 / .5); } .say.looks h2 { font-size: 44px; } .say.looks .skins { margin: 22px 0 4px; padding: 6px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); } .say.looks .swatch { height: 104px; } .say.looks .skins small { margin-top: 2px; }
 @media (prefers-reduced-motion: reduce) { .spot, .spot.hello, .say.in { transition: none; animation: none; } }
 @media (max-height: 760px) { #rail { overflow-y: auto; scrollbar-width: none; } #rail button { width: 44px; height: 44px; } #rail .logo, #rail .mark { width: 30px; height: 30px; } }
 

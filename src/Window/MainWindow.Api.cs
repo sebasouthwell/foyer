@@ -66,9 +66,18 @@ public partial class MainWindow
             case "GET /v1/status":
                 var playing = await PlayerStatus();
                 var of = playing == null ? null : (_active ?? _playerView)?.Service != null || _active == null ? _playerView : null;
-                return Ok(new { screen = _active == null ? _screen : _active.Service?.Id ?? "web", url = _active?.Core?.Source, fullscreen = _isFull, panel = _panel, skin = Skins.Now.GetHashCode(), marks = _modules.Where(m => m.Mark != null).ToDictionary(m => m.Id, m => m.Mark), services = Shown.Select(s => ForScreen(s, "")), player = playing, ask = await Asking(playing), item = of?.Playing ?? (of?.Episode != null ? of.EpisodeShow : null) ?? of?.Opened });
+                return Ok(new { screen = _active == null ? _screen : _active.Service?.Id ?? "web", url = _active?.Core?.Source, fullscreen = _isFull, panel = _panel, skin = Skins.Now.GetHashCode(), marks = _modules.Where(m => m.Mark != null).ToDictionary(m => m.Id, m => m.Mark), services = Shown.Select(s => ForScreen(s, "")), player = playing, ask = await Asking(playing), panels = (await PhonePanels(true)).Select(p => p.Panel), item = of?.Playing ?? (of?.Episode != null ? of.EpisodeShow : null) ?? of?.Opened });
             case "POST /v1/stop": return await Stop() ? Ok() : Bad("Nothing is open to stop.", 409);
             case "POST /v1/key": return await PadKey((string?)b["key"] ?? "") is { } cannot ? Bad(cannot) : Ok();
+            case "GET /v1/subtitles" or "GET /v1/audio": return await Choices(path[4..]) is { } offered ? Ok(new { choices = offered }) : Bad($"Foyer cannot reach the {(path == "/v1/audio" ? "languages" : "subtitles")} of what is playing.", 409);
+            case "POST /v1/subtitles" or "POST /v1/audio":
+                if (b["choice"] is not JsonValue which || (string?)b["name"] is not { Length: > 0 and < 200 } called) return Bad("Send {\"choice\": its place in the list, \"name\": its name}.");
+                return await Choices(path[4..], (int)which, called) is { } after ? Ok(new { choices = after }) : Bad("That could not be changed.", 409);
+            case "GET /v1/panels": return Ok(new { panels = (await PhonePanels(false)).Select(p => p.Panel) });
+            case "POST /v1/panels":
+                var said = (string?)b["text"];
+                if (said != null && string.IsNullOrWhiteSpace(said) || said == null && b["button"] == null || said?.Length > 2000) return Bad("Send {\"id\": the panel, \"button\": one of its buttons} or \"text\" to type.");
+                return await PanelDo((string?)b["id"] ?? "", (string?)b["button"], said) ? Ok(new { panels = (await PhonePanels(false)).Select(p => p.Panel) }) : Bad("That did not go through.", 409);
             case "POST /v1/answer":
                 return await Answer((string?)b["id"] ?? "", b["choice"] is JsonValue pick ? (int)pick : null, (string?)b["pin"]) is { } not ? Bad(not, 409) : Ok();
             case "POST /v1/type":

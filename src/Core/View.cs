@@ -33,12 +33,20 @@ public class View
 
     // A page that is busy may not answer for many seconds, and must not hold up the controls or the remote.
     static readonly TimeSpan Patience = TimeSpan.FromSeconds(1.5);
+    static readonly TimeSpan Soon = TimeSpan.FromSeconds(.3);
     const string NoAnswer = "";
     readonly Dictionary<object, Task> _waiting = []; // the page and frames that have not answered the last question yet
+    readonly Dictionary<object, DateTime> _since = [];
     async Task<string> Put(object to, Func<Task<string>> ask)
     {
-        if (_waiting.TryGetValue(to, out var last) && !last.IsCompleted) return NoAnswer; // no queue of questions and presses, which would all run late
-        try { var t = ask(); _waiting[to] = t; return await t.WaitAsync(Patience); } catch { return NoAnswer; }
+        // One asked a moment ago is waited for. A page that has been silent for longer gets no queue of questions and presses, which would all run late.
+        for (var i = 0; i < 20 && _waiting.TryGetValue(to, out var last) && !last.IsCompleted; i++)
+        {
+            if (DateTime.UtcNow - _since.GetValueOrDefault(to) is var ago && ago > Soon) return NoAnswer;
+            try { await last.WaitAsync(Soon - ago + TimeSpan.FromMilliseconds(20)); } catch { }
+        }
+        if (_waiting.TryGetValue(to, out var still) && !still.IsCompleted) return NoAnswer;
+        try { var t = ask(); _waiting[to] = t; _since[to] = DateTime.UtcNow; return await t.WaitAsync(Patience); } catch { return NoAnswer; }
     }
 
     /// <summary>Runs an expression on the page and its frames; f is the page's player helper. The page comes first, and is always there.</summary>
@@ -48,7 +56,7 @@ public class View
         var result = new List<(Func<string, Task<string>>, JsonNode?)>();
         if (Core == null) return (result, false);
         static string Wrap(string e) => "(()=>{const f=window.__foyer;return f?(" + e + "):null})()";
-        foreach (var gone in _waiting.Keys.Where(k => k != Core && !Frames.Contains(k)).ToList()) _waiting.Remove(gone);
+        foreach (var gone in _waiting.Keys.Where(k => k != Core && !Frames.Contains(k)).ToList()) { _waiting.Remove(gone); _since.Remove(gone); }
         var runs = new List<Func<string, Task<string>>> { e => Put(Core, () => Core.ExecuteScriptAsync(Wrap(e))) };
         foreach (var fr in Frames.ToArray()) runs.Add(e => Put(fr, () => fr.ExecuteScriptAsync(Wrap(e))));
         var answers = await Task.WhenAll(runs.Select(r => r(expr)));

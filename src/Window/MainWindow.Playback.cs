@@ -1,3 +1,4 @@
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -51,6 +52,30 @@ public partial class MainWindow
         }
         await Task.Delay(600);
         await a.Run($"f.pinGo({i})"); // for pages that do not go on by themselves after the last digit
+        return null;
+    }
+
+    /// <summary>The page on screen that modules may have a panel for the phone in, or the one that plays.</summary>
+    async Task<View?> PanelView() => _modules.Any(m => m.Manifest.Needs.Contains("phone") && File.Exists(Path.Combine(m.Ui, "page.js"))) ? await PlayerView() ?? _active : null;
+
+    /// <summary>What modules show on the phone for that page (see phone in ui/player.js), each with the page or frame it came from.</summary>
+    async Task<List<(Func<string, Task<string>> Run, JsonObject Panel)>> PhonePanels(bool brief) => await PanelView() is not { } v ? [] :
+        [.. (await v.Ask($"f.panels({(brief ? "true" : "false")})")).SelectMany(a => (a.Value as JsonArray ?? []).OfType<JsonObject>().Select(p => (a.Run, p))).DistinctBy(p => (string?)p.p["id"])];
+
+    async Task<bool> PanelDo(string id, string? button, string? text) =>
+        (await PhonePanels(true)).FirstOrDefault(p => (string?)p.Panel["id"] == id).Run is { } run
+        && await run($"f.panelDo({JsonSerializer.Serialize(id)},{JsonSerializer.Serialize(button)},{JsonSerializer.Serialize(text)})") == "true";
+
+    /// <summary>What "subtitles" or "audio" the player offers, after choosing one if asked to. Null when it will not say.</summary>
+    async Task<JsonArray?> Choices(string kind, int? choose = null, string? name = null)
+    {
+        if (await PlayerView() is not { } v || await v.Player() is not { } p) return null;
+        if (await p.Run(choose is { } n ? $"f.choices('{kind}',{n},{JsonSerializer.Serialize(name ?? "")})" : $"f.choices('{kind}')") != "true") return null;
+        for (var i = 0; i < 80; i++) // some keep them in a menu, which has to be opened and closed
+        {
+            await Task.Delay(120);
+            if (JsonNode.Parse(await p.Run("f.choicesNow()") is { Length: > 0 } said ? said : "null") is JsonObject now && (bool?)now["busy"] == false) return now["list"] as JsonArray;
+        }
         return null;
     }
 

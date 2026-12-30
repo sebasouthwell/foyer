@@ -73,6 +73,29 @@ People see this list before they add an app.
 "Checked" means that Foyer looks for it through its own hooks and leaves the app out if it is not declared. It is not a sandbox: a module or
 extension is a program with the same access to the PC as the person running it. The other three are the author's word.
 
+## A panel on the phone
+
+A module or extension that uses `pages` and `phone` can show something on the phone's playing screen without a phone script. Its `ui/page.js`, which
+runs in every page and frame, is one object. Its `phone(page)` is asked every second or so, and gives `null` where it has nothing to show:
+
+```js
+({
+  phone(page) {
+    const box = document.querySelector('#my-chat input'); if (!box) return null;
+    return {
+      title: 'My chat', empty: 'Nothing yet.',
+      lines: [{ who: 'Sam', text: 'Hello' }, { text: 'Alex joined', quiet: true }],       // the last 60 are shown
+      buttons: [{ id: 'wave', label: '👋', name: 'Wave' }], press: id => { /* ... */ },   // up to 8; add on: true or false for a switch
+      type: { label: 'Say something', button: 'Send', max: 500 }, send: text => { /* ... */ },
+    };
+  },
+})
+```
+
+Foyer draws it, as plain text only. `press` and `send` may give `false` to say that it did not work. `page.all(selector)` also looks inside web components.
+To control a browser extension that people have added themselves, make a module whose `page.js` works on what that extension puts in the page.
+`modules/teleparty` is an example.
+
 ## Skins
 
 A skin is data: a `foyer.json` with `"kind": "skin"` and a `skin` part, plus pictures and a font beside it. It has no scripts or style sheets, so it cannot run anything, and only `.png`, `.jpg`, `.webp`, `.woff2`, `.ttf` and `font-licence.txt` are taken from an import. `skins/premiere` is a small example.

@@ -26,6 +26,11 @@
   const SITES = __FOYER_SITES__;
   const RULES = __FOYER_RULES__; // selectors from every service's foyer.json, joined
   const own = what => { for (const s of SITES) try { const r = s[what]?.(); if (r) return r; } catch { } return null; };
+  //   subtitles(page), audio(page)  the subtitles and spoken languages: { list(), set(n) }, both async: [{ name, on }], and choosing
+  //             one by its place. page has all(selector), which looks
+  //             inside web components too, until(test, ms) and wake(), which brings the player's controls up
+  //   phone(page)  for a module or extension that uses "phone": a panel for the phone remote, or null when it has nothing to show here:
+  //             { title, empty, lines: [{ who, text, quiet }], buttons: [{ id, label, name, on }], press(id), type: { label, button, max }, send(text) }
   const engine = () => own('engine'), stand = () => own('stand');
   const either = (...more) => more.filter(Boolean).join(',') || 'foyer-none';
 
@@ -153,8 +158,71 @@
     return null;
   }
   const same = id => { const q = question(); return q && q.id === id ? q : null; };
+  /* Subtitles. A service's own way comes first, then the browser's tracks, then a button that turns them on and off. */
+  const pageTools = {
+    all: sel => [...roots()].flatMap(r => [...r.querySelectorAll(sel)]),
+    async until(test, ms) { for (const end = Date.now() + ms; ;) { const r = test(); if (r) return r; if (Date.now() > end) return null; await new Promise(f => setTimeout(f, 60)); } },
+    async wake() {
+      const v = video(); if (!v) return; const b = v.getBoundingClientRect();
+      // The deepest thing over the picture, since players listen in different places, and some inside web components.
+      let e = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) || v; while (e.shadowRoot?.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) && e.shadowRoot.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) !== e) e = e.shadowRoot.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+      for (const x of [.4, .5, .6]) { const o = { bubbles: true, cancelable: true, composed: true, clientX: b.x + b.width * x, clientY: b.y + b.height * .8, movementX: 5, movementY: 5 }; e.dispatchEvent(new PointerEvent('pointermove', o)); e.dispatchEvent(new MouseEvent('mousemove', o)); await new Promise(f => setTimeout(f, 50)); }
+    },
+  };
+  function waysTo(kind) {
+    const ways = [];
+    for (const s of SITES) try { const w = s[kind]?.(pageTools); if (w) ways.push(w); } catch { }
+    if (kind !== 'subtitles') return ways;
+    const tracks = () => [...(video()?.textTracks || [])].filter(t => /^(subtitles|captions)$/.test(t.kind));
+    if (tracks().length) ways.push({
+      list: async () => [{ name: 'Off', on: tracks().every(t => t.mode !== 'showing') }, ...tracks().map((t, i) => ({ name: t.label || t.language || `Subtitles ${i + 1}`, on: t.mode === 'showing' }))],
+      set: async n => { tracks().forEach((t, i) => { t.mode = i === n - 1 ? 'showing' : 'disabled'; }); },
+    });
+    const says = b => (b.getAttribute('aria-label') || b.title || b.innerText || '').replace(/\s+/g, ' ').trim();
+    const button = () => pageTools.all('button,[role="button"],[role="switch"]').find(b => /^((turn|switch) (on|off) )?(subtitles|captions|closed captions|cc)( (on|off))?$/i.test(says(b)));
+    const isOn = b => { const a = b.getAttribute('aria-pressed') ?? b.getAttribute('aria-checked'); if (a != null) return a === 'true'; const t = says(b); return /^(turn|switch) off/i.test(t) || / on$/i.test(t) ? true : /^(turn|switch) on/i.test(t) || / off$/i.test(t) ? false : null; };
+    const found = async () => button() || (await pageTools.wake(), await pageTools.until(button, 1200));
+    ways.push({
+      list: async () => { const b = await found(); if (!b) return null; const on = isOn(b); return on == null ? [{ name: 'Turn on or off', on: false }] : [{ name: 'Off', on: !on }, { name: 'On', on }]; },
+      set: async n => { const b = await found(), on = b && isOn(b); if (b && (on == null || on !== (n === 1))) b.click(); },
+    });
+    return ways;
+  }
+  // Takes a moment, and pages are only ever asked things they can answer at once, so the answer is fetched afterwards.
+  let choices = { busy: false, list: null }; const way = {};
+  async function readChoices(kind, n, name) {
+    if (choices.busy) return; choices = { busy: true, list: null }; let list = null;
+    try {
+      if (n != null && way[kind]) { const w = way[kind], now = await w.list(); if (now?.[n]?.name === name) { await w.set(n); await new Promise(r => setTimeout(r, 250)); } list = await w.list(); }
+      else for (const w of waysTo(kind)) { list = await w.list().catch(() => null); if (list?.length) { way[kind] = w; break; } }
+    } catch { }
+    choices = { busy: false, list: list?.length ? list.slice(0, 60) : null };
+  }
+  /* Panels for the phone. What a module says is cut down to plain text here, so that a page can put nothing else on the phone. */
+  const cut = (t, n) => String(t ?? '').slice(0, n);
+  function panels() {
+    return SITES.filter(s => s.from && s.phone).map(s => { try { const p = s.phone(pageTools); return p && { id: s.from, is: p }; } catch { return null; } }).filter(Boolean);
+  }
   let asked = { at: 0, is: null };
   const api = {
+    /** Starts reading what there is to choose from, subtitles or audio, or choosing one. False where nothing plays. */
+    choices(kind, n, name) { if (stand() || !video()) return false; readChoices(kind, n, name); return true; },
+    choicesNow() { return choices; },
+    /** The panels modules have for the phone; brief is only enough to show that there is one, and what was said last. */
+    panels(brief) {
+      return panels().map(({ id, is }) => {
+        const all = (is.lines || []).slice(-60).map(l => ({ who: cut(l.who, 60), text: cut(l.text, 600), quiet: !!l.quiet }));
+        return brief ? { id, title: cut(is.title, 40), last: all.at(-1) || null, count: all.length } : { id, title: cut(is.title, 40), empty: cut(is.empty, 120), lines: all,
+          buttons: (is.buttons || []).slice(0, 8).map(b => ({ id: cut(b.id, 40), label: cut(b.label, 24), name: cut(b.name, 60), on: b.on == null ? null : !!b.on })),
+          type: is.type ? { label: cut(is.type.label, 60), button: cut(is.type.button || 'Send', 20), max: Math.min(2000, is.type.max || 500) } : null };
+      });
+    },
+    /** A press on one of a panel's buttons, or text typed for it. */
+    panelDo(id, button, text) {
+      const p = panels().find(p => p.id === id)?.is; if (!p) return false;
+      if (text != null) return !!p.type && p.send(cut(text, Math.min(2000, p.type.max || 500))) !== false;
+      return (p.buttons || []).some(b => b.id === button) && p.press(button) !== false;
+    },
     /** What the page wants to know before it goes on, if it is one of those two questions. */
     asks() {
       if (Date.now() - asked.at > 500) { const q = question(); asked = { at: Date.now(), is: q && { id: q.id, kind: q.kind, title: q.title, choices: q.choices, digits: q.digits, wrong: q.wrong } }; }

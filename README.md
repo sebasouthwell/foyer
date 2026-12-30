@@ -91,7 +91,9 @@ While the PC plays, the remote plays a silent track so that the phone shows its 
 Stop (`POST /v1/stop`) ends what is playing, closes its tab or takes the service back to its front page, and shows Foyer's home screen.
 The arrow pad (`POST /v1/key`, `POST /v1/type`) moves around Foyer's own screens and types into its search. Over a service the arrows only skip and change the volume, so they cannot press anything on a service's page.
 
-When a service asks who is watching or for a profile's PIN, `GET /v1/status` has it as `ask`, and `POST /v1/answer` with its `id` and a `choice` (counted from 0) or a `pin` answers it. The PIN is typed into the page and is not saved or logged. Like everything the phone sends, it crosses your home network unencrypted.
+When a service asks who is watching or for a profile's PIN, `GET /v1/status` has it as `ask`, and `POST /v1/answer` with its `id` and a `choice` (counted from 0) or a `pin` answers it. The PIN is typed into the page and is not saved or logged. `GET /v1/subtitles` lists the subtitles of what is playing, and `POST /v1/subtitles` with a `choice` (counted from 0) and its `name` picks one. `/v1/audio` does the same for the spoken language. `GET /v1/panels` holds what modules show on the phone, such as a chat; `POST` an `id` with a `button` or `text` to use one.
+
+Like everything the phone sends, a PIN crosses your home network unencrypted.
 To keep it as an app on an iPhone: open the `.local` address in Safari, Share, Add to Home Screen, then pair inside the app. There is no offline mode, since service workers need HTTPS.
 Codes last 60 seconds and allow five tries. Set `FOYER_REMOTE_LOOPBACK=1` when testing so nothing is exposed.
 

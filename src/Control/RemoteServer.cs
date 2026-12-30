@@ -35,7 +35,7 @@ public sealed class RemoteServer(Func<string, string, JsonObject, string?, Task<
     readonly HashSet<string> _allowed =
     [
         .. modules.SelectMany(m => m.PhoneRoutes),
-        "GET /v1/status", "GET /v1/favourites", "POST /v1/favourite", "POST /v1/forget", "POST /v1/browse", "GET /v1/options", "POST /v1/options", "GET /v1/recent", "GET /v1/episodes", "GET /v1/outputs", "POST /v1/output", "POST /v1/key", "POST /v1/answer", "POST /v1/type", "GET /v1/search", "POST /v1/play", "POST /v1/pause", "POST /v1/toggle", "POST /v1/stop",
+        "GET /v1/status", "GET /v1/favourites", "POST /v1/favourite", "POST /v1/forget", "POST /v1/browse", "GET /v1/options", "POST /v1/options", "GET /v1/recent", "GET /v1/episodes", "GET /v1/outputs", "POST /v1/output", "POST /v1/key", "POST /v1/answer", "GET /v1/subtitles", "POST /v1/subtitles", "GET /v1/audio", "POST /v1/audio", "GET /v1/panels", "POST /v1/panels", "POST /v1/type", "GET /v1/search", "POST /v1/play", "POST /v1/pause", "POST /v1/toggle", "POST /v1/stop",
         "POST /v1/skip", "POST /v1/next", "POST /v1/previous", "POST /v1/seek", "POST /v1/volume", "POST /v1/mute", "POST /v1/rate", "POST /v1/fullscreen",
         "POST /v1/home", "POST /v1/open", "POST /v1/panel",
     ];

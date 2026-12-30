@@ -1,7 +1,8 @@
 'use strict';
-/* The first visit: one circle of light opens with a welcome, then moves to each part of Foyer in turn. A module can add a
+/* The first visit: one circle of light opens with a welcome, a skin is chosen, then the light moves to each part of Foyer in turn. A module can add a
    stop with tour(): [[position, selector, title, text], ...]. */
 const STOPS = () => [
+  [0, null, 'Choose your look', 'Try a few: everything changes as you press, and so does the phone remote. You can change it whenever you like.'], // no place of its own: the skins, in the middle
   [10, '#search', 'Search everything at once', 'Type a film or a show and Foyer looks across all your services. Ctrl+K brings you here from anywhere.'],
   [20, '#rail button:not(.panel):not(.phone):not(.look):not([title=Settings])', 'Your services live here', 'Each one opens inside Foyer. Sign in once and you stay signed in. A small light marks the ones already open.'],
   [30, '#filters .seg', 'Narrow it down', 'Show only films, only TV, or what a single service has.'],
@@ -39,25 +40,38 @@ function endTour(then) {
   then?.();
 }
 function tourStep(to) {
-  if (to >= 0 && !tour.stops) tour.stops = STOPS().filter(s => tour.seen(s[1])); // asked late: by now everything is there
+  if (to >= 0 && !tour.stops) tour.stops = STOPS().filter(s => !s[1] || tour.seen(s[1])); // asked late: by now everything is there
   if (tour.stops && to >= tour.stops.length) return endTour();
   tour.at = Math.max(-1, to);
-  const hello = tour.at < 0, stop = !hello && tour.stops[tour.at], last = !hello && tour.at === tour.stops.length - 1, say = $('#tour .say');
+  const hello = tour.at < 0, stop = !hello && tour.stops[tour.at], last = !hello && tour.at === tour.stops.length - 1, say = $('#tour .say'), look = stop && !stop[1];
   const next = h('button', { class: 'btn main', onclick: () => tourStep(tour.at + 1) }, hello ? 'Show me around' : last ? 'Start watching' : 'Next');
   say.classList.toggle('hello', hello); $('#tour .spot').classList.toggle('hello', hello);
+  say.classList.toggle('looks', !!look); $('#tour .spot').classList.toggle('looks', !!look);
   say.replaceChildren(...[
     h('h2', { id: 'tourTitle' }, hello ? 'Welcome to Foyer' : stop[2]),
     h('p', {}, hello ? 'Everything you watch, in one place. Shall we turn the lights on and look around?' : stop[3]),
+    look && skinCards(),
     h('div', { class: 'go' }, next, last && h('button', { class: 'btn', onclick: () => endTour(() => openSettings('services')) }, 'Sign in to my services'),
       !hello && !last && h('button', { class: 'btn', onclick: () => tourStep(tour.at - 1) }, 'Back'), !last && h('button', { class: 'link', onclick: () => endTour() }, 'Skip')),
     !hello && h('small', {}, `${tour.at + 1} of ${tour.stops.length}`)].filter(Boolean));
   say.classList.remove('in'); tourPlace(); void say.offsetWidth; say.classList.add('in'); next.focus({ preventScroll: true });
+}
+/* A skin was put on: the cards say which. */
+function tourLook() {
+  const old = tour && $('#tour .say.looks .skins'); if (!old) return;
+  const had = old.contains(document.activeElement); old.replaceWith(skinCards()); if (had) $('#tour .skins [aria-checked=true]')?.focus();
+}
+/* Along the skins and then the buttons under them, with arrows. */
+function tourAlong(by) {
+  const all = [...document.querySelectorAll('#tour .say button')], at = all.indexOf(document.activeElement);
+  all[at < 0 ? 0 : Math.min(Math.max(at + by, 0), all.length - 1)].focus();
 }
 /* Puts the light on its target and the words where there is room: beside the rail, otherwise below or above. */
 function tourPlace() {
   const spot = $('#tour .spot'), say = $('#tour .say'), W = innerWidth, H = innerHeight;
   const put = (e, x, y, w, t) => Object.assign(e.style, { left: x + 'px', top: y + 'px', ...(w && { width: w + 'px', height: t + 'px' }) });
   if (tour.at < 0) { const d = Math.min(540, H - 40, W - 40); put(spot, (W - d) / 2, (H - d) / 2, d, d); spot.style.borderRadius = d / 2 + 'px'; Object.assign(say.style, { left: '50%', top: '50%' }); return; }
+  if (!tour.stops[tour.at][1]) { put(spot, W / 2, H / 2, 1, 1); Object.assign(say.style, { left: '50%', top: '50%' }); return; }
   const all = [...document.querySelectorAll(tour.stops[tour.at][1])].map(e => e.getBoundingClientRect()).filter(r => r.width), shelf = /shelf/.test(tour.stops[tour.at][1]);
   const some = shelf ? all.slice(0, 1) : all; if (!some.length) return;
   let l = Math.min(...some.map(r => r.left)), t = Math.min(...some.map(r => r.top)), r = Math.max(...some.map(r => r.right)), b = Math.max(...some.map(r => r.bottom));
@@ -71,6 +85,8 @@ function tourPlace() {
   put(say, x, Math.min(Math.max(shelf || side ? 24 : 76, y), H - box.height - 24));
 }
 function tourPress(e) {
+  const along = tour.stops && !tour.stops[tour.at]?.[1] && tour.at >= 0 && { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (along) { e.preventDefault(); e.stopPropagation(); return tourAlong(along); }
   const go = { Escape: () => endTour(), ArrowRight: () => tourStep(tour.at + 1), ArrowDown: () => tourStep(tour.at + 1), ArrowLeft: () => tour.at >= 0 && tourStep(tour.at - 1), ArrowUp: () => tour.at >= 0 && tourStep(tour.at - 1) }[e.key];
   if (go) { e.preventDefault(); go(); } if (go || e.key !== 'Tab') e.stopPropagation();
 }
@@ -78,6 +94,7 @@ function tourPress(e) {
 function tourKey(key) {
   if (!tour) return false;
   if (key === 'ok') document.activeElement?.closest?.('#tour') ? document.activeElement.click() : tourStep(tour.at + 1);
+  else if (tour.at >= 0 && !tour.stops[tour.at][1] && /right|down|left|up/.test(key)) tourAlong(/right|down/.test(key) ? 1 : -1);
   else if (key === 'right' || key === 'down') tourStep(tour.at + 1); else if (key === 'left' || key === 'up') tour.at >= 0 && tourStep(tour.at - 1); else endTour();
   return true;
 }

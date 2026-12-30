@@ -88,7 +88,7 @@ function draw() {
   $('#remote').classList.toggle('at-home', tab === 'home' && !searching()); if (!document.querySelector('.sheet:not([hidden]):not([inert])')) skin.follow(real() ? status?.item : staged);
   const p = real(), i = status?.item, on = p && service(p.source);
   for (const m of modules.values()) if (m.kind) $(`[data-tab=${m.kind}]`).hidden = !m.available();
-  mark(); drawAsk();
+  mark(); drawAsk(); drawPanels();
   if ($('#live').hidden === !!p) { $('#live').hidden = !p; lastLists = ''; lists(); if (tab === 'home' && !searching()) move(p ? $('#live') : $('#lists'), { opacity: [0, 1], transform: ['translateY(18px)', 'none'] }, 320); }
   const mini = !p || inView && tab === 'home' && !searching();
   if ($('#mini').hidden !== mini) { $('#mini').hidden = mini; if (!mini) move($('#mini'), { opacity: [0, 1], transform: ['translateY(100%)', 'none'] }, 280); }
@@ -106,6 +106,7 @@ function draw() {
   for (const b of document.querySelectorAll('[data-c=toggle]')) b.setAttribute('aria-label', p.playing ? 'Pause' : 'Play');
   $('#skip').hidden = $('#miniSkip').hidden = !p.canSkip;
   $('#mute use').setAttribute('href', p.muted ? '#i-mute' : '#i-sound'); $('#mute').setAttribute('aria-label', p.muted ? 'Unmute' : 'Mute'); $('#mute').disabled = !!p.audioOnly;
+  $('#subs').hidden = !!p.audioOnly;
   $('#rate b').textContent = `${+(p.rate || 1).toFixed(2)}×`; $('#rate').disabled = p.audioOnly && !p.canRate;
   for (const b of ['#rew b', '#ff b']) $(b).textContent = step();
   $('#rew').setAttribute('aria-label', `Back ${step()} seconds`); $('#ff').setAttribute('aria-label', `Forward ${step()} seconds`);
@@ -266,6 +267,52 @@ async function where() {
   draw(o); openSheet($('#sheet'));
 }
 $('#where').addEventListener('click', where);
+
+/* subtitles and spoken language, as far as the player on the PC lets them be reached */
+async function languageSheet() {
+  const b = $('#subs'); if (b.disabled) return; b.disabled = true; toast('Looking for the languages');
+  const parts = [['subtitles', 'Subtitles'], ['audio', 'Spoken language']], got = {};
+  const draw = () => $('#sheet').replaceChildren(el('button', { class: 'x', 'data-close': '', 'aria-label': 'Close' }, svg('close')), el('div', { class: 'where' }, ...parts.filter(([k]) => got[k]).flatMap(([k, name]) => [el('h2', { id: 'w-' + k }, name),
+    el('div', { role: 'radiogroup', 'aria-labelledby': 'w-' + k }, ...got[k].map((c, i) => el('button', { role: 'radio', 'aria-checked': String(c.on), onclick: async () => {
+      const all = [...$('#sheet').querySelectorAll('[role=radio]')]; for (const x of all) x.disabled = true;
+      try { got[k] = (await call('/v1/' + k, { choice: i, name: c.name })).choices; draw(); } catch (e) { if (e.message !== 'unpaired') toast(e.message); for (const x of all) x.disabled = false; } } }, el('span', {}, c.name))))])));
+  // One after the other, since some players keep both in one menu.
+  let why; for (const [k] of parts) try { got[k] = (await call('/v1/' + k)).choices; } catch (e) { why ??= e.message; }
+  if (Object.keys(got).length) { draw(); openSheet($('#sheet')); } else if (why !== 'unpaired') toast(why);
+  b.disabled = false;
+}
+$('#subs').addEventListener('click', languageSheet);
+
+/* what modules and extensions show for the page on the PC, such as a chat; see phone in ui/player.js */
+const seen = {}; let panelsDrawn = '';
+const lineOf = l => [!l.quiet && l.who && el('b', {}, l.who), l.text].filter(Boolean);
+function drawPanels() {
+  const all = status?.panels || [], now = JSON.stringify([all, seen]); if (now === panelsDrawn) return; panelsDrawn = now;
+  $('#panels').replaceChildren(...all.map(p => { const mark = JSON.stringify([p.last, p.count]); seen[p.id] ??= mark;
+    return el('button', { class: seen[p.id] === mark ? '' : 'new', onclick: () => panelSheet(p.id) }, el('span', {}, p.title, el('small', {}, ...(p.last ? lineOf(p.last).flatMap((x, i) => i ? [' ', x] : [x]) : ['Open']))), svg('chev')); }));
+}
+async function panelSheet(id) {
+  const read = async b => (b ? await call('/v1/panels', { id, ...b }) : await call('/v1/panels')).panels.find(p => p.id === id);
+  const list = el('div', { class: 'lines', role: 'log', 'aria-live': 'polite' }), rest = el('div', {}), body = el('div', { class: 'panel' }, el('h2', {}), list, rest); let drawn, form;
+  const send = async b => { try { show(await read(b)); return true; } catch (e) { if (e.message !== 'unpaired') toast(e.message); return false; } };
+  const show = p => {
+    if (!p) { list.replaceChildren(el('p', {}, 'This is no longer open on the PC.')); rest.replaceChildren(); drawn = form = null; return; }
+    body.firstChild.textContent = p.title; const now = JSON.stringify(p.lines), low = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+    if (now !== drawn) {
+      drawn = now; let who; list.replaceChildren(...(p.lines.length ? p.lines.map(l => { const same = l.who === who && !l.quiet; who = l.quiet ? null : l.who; return el('p', { class: l.quiet ? 'quiet' : '' }, !same && l.who && el('b', {}, l.who), l.quiet && l.who ? ' ' + l.text : l.text); }) : [el('p', { class: 'quiet' }, p.empty || 'Nothing here yet.')]));
+      if (low) list.scrollTop = list.scrollHeight;
+    }
+    const last = p.lines.at(-1); seen[id] = JSON.stringify([last || null, p.lines.length]);
+    // Drawn once, so that what is being typed is left alone.
+    const shape = JSON.stringify([p.buttons, p.type]); if (shape === form) return; form = shape;
+    rest.replaceChildren(...[p.buttons.length && el('div', { class: 'acts' }, ...p.buttons.map(b => el('button', { 'aria-label': b.name || b.label, ...(b.on == null ? {} : { 'aria-pressed': String(b.on) }), onclick: () => { navigator.vibrate?.(8); send({ button: b.id }); } }, b.label))),
+      p.type && el('form', { onsubmit: async e => { e.preventDefault(); const i = e.target.querySelector('input'), text = i.value.trim(); if (!text) return; i.value = ''; if (!await send({ text }) && !i.value) i.value = text; } },
+        el('input', { type: 'text', maxlength: p.type.max, placeholder: p.type.label, 'aria-label': p.type.label, autocomplete: 'off', enterkeyhint: 'send' }), el('button', { class: 'main' }, p.type.button))].filter(Boolean));
+  };
+  try { const p = await read(); $('#sheet').replaceChildren(el('button', { class: 'x', 'data-close': '', 'aria-label': 'Close' }, svg('close')), body); show(p); openSheet($('#sheet')); list.scrollTop = list.scrollHeight; } catch (e) { if (e.message !== 'unpaired') toast(e.message); return; }
+  const again = async () => { if (!body.isConnected || $('#sheet').hidden || $('#sheet').inert) return; if (!document.hidden) try { show(await read()); } catch { /* the next look tries again */ } setTimeout(again, 1200); };
+  setTimeout(again, 1200);
+}
 
 /* the skin, for the PC and this phone together */
 async function skinSheet() {

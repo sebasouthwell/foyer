@@ -4,7 +4,7 @@
   "id": "teleparty",
   "kind": "extension",
   "name": "Teleparty",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "The Teleparty extension from your own Chrome, Edge or Brave, with its panel beside the film",
   "uses": [
     "pages",

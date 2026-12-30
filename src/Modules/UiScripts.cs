@@ -23,6 +23,8 @@ public static class UiScripts
     /// <summary>player.js of services, and page.js of modules: each is one object, see ui/player.js.</summary>
     public static string PlayerSites(IEnumerable<Module> modules) => "[" + string.Join(",\n",
         Services.All.Select(s => s.Script("player.js")).OfType<string>()
-        .Concat(modules.Select(m => Path.Combine(Folder(m), "page.js")).Where(File.Exists).Select(File.ReadAllText))
-        .Select(t => t.Trim().TrimEnd(';'))) + "]";
+        .Select(t => t.Trim().TrimEnd(';'))
+        .Concat(modules.Where(m => File.Exists(Path.Combine(Folder(m), "page.js"))).Select(m => (m, Text: File.ReadAllText(Path.Combine(Folder(m), "page.js")).Trim().TrimEnd(';')))
+            // Only one that says it uses the phone gets a name here, without which its panel is not shown.
+            .Select(x => x.m.Manifest.Needs.Contains("phone") ? $"Object.assign(\n{x.Text}\n,{{from:{JsonSerializer.Serialize(x.m.Id)}}})" : x.Text))) + "]";
 }

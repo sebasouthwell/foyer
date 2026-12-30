@@ -546,7 +546,7 @@ window.chrome.webview.addEventListener('message', ({ data: m }) => {
     const sig = s => [s.region, s.hidden, meta.offers].join('|'), before = settings && sig(settings);
     settings = m.settings; services = m.services; meta = m;
     skin.change(m.skin, changed => {
-    if (changed) skin.follow(lit);
+    if (changed) skin.follow(lit); tourLook();
     if (settings.hidden.includes(only)) only = '';
     if (ownKind(kind)?.available() === false) kind = 'all';
     if (before !== sig(settings)) { popular = {}; pool.clear(); learn(fromModules('items')); }
