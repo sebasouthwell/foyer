@@ -64,7 +64,7 @@ public partial class MainWindow
         if (b is Pad.B or Pad.View) { Show(null); return; }
         if (b == Pad.Y) { await GoFull(!_isFull); return; }
         var p = await PlayerStatus();
-        var playing = p != null && (bool?)p["onScreen"] == true && ((double?)p["duration"] > 90 || p["audioOnly"] != null || (bool?)p["playing"] == true && (bool?)p["muted"] != true);
+        var playing = p != null && (bool?)p["onScreen"] == true && ((double?)p["duration"] > 90 || p["audioOnly"] != null || (bool?)p["begun"] == true || (bool?)p["playing"] == true && (bool?)p["muted"] != true);
         if (!playing || pointing && b is Pad.Up or Pad.Down)
         {
             switch (b)

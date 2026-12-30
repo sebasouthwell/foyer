@@ -116,7 +116,7 @@ const clock = s => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60
   return (hr ? hr + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
 function drawPlayer() {
   // Ignore the silent preview loops services run behind their menus.
-  const real = player && (player.duration == null || player.duration > 90 || player.playing);
+  const real = player && (player.duration == null || player.duration > 90 || player.begun || player.playing);
   $('#transport').hidden = !real;
   if (!real) return;
   $('#toggle use').setAttribute('href', player.playing ? '#i-pause' : '#i-play');

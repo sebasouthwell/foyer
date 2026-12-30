@@ -190,6 +190,32 @@ public class Catalogue
         return found;
     }
 
+    /// <summary>Finds titles by IMDb id, searching by name. Those that are not on these services are left out.</summary>
+    public async Task<List<Item>> Known(IReadOnlyList<(string Imdb, string Title)> titles, IEnumerable<Service> services, string region)
+    {
+        var list = services.Where(s => s.Packages.Length > 0).ToList();
+        if (list.Count == 0 || titles.Count == 0) return [];
+        var key = $"together:{string.Join(',', titles.Select(t => t.Imdb))}|{string.Join(',', list.Select(s => s.Id))}|{region}|{Marks}|{Words.Code}";
+        if (_cache.TryGetValue(key, out var hit) && DateTime.UtcNow - hit.At < TimeSpan.FromHours(3)) return hit.Items;
+        var packages = list.SelectMany(s => s.Packages).Concat(await MoreCodes(list, region)).ToArray();
+        var parts = await Task.WhenAll(titles.Chunk(12).Select(async some =>
+        {
+            var query = "query K($c:Country!,$p:[String!]," + string.Join(',', some.Select((_, n) => $"$q{n}:String")) + "){" +
+                string.Concat(some.Select((_, n) => $"n{n}:popularTitles(country:$c,first:4,filter:{{searchQuery:$q{n},packages:$p}}){{edges{{node{{{Fields}}}}}}}")) + "}";
+            var vars = new Dictionary<string, object> { ["c"] = region, ["p"] = packages };
+            for (var n = 0; n < some.Length; n++) vars["q" + n] = some[n].Title;
+            var data = await Ask(query, vars);
+            return some.SelectMany((_, n) => data.TryGetProperty("n" + n, out var f) && f.ValueKind == JsonValueKind.Object
+                ? f.GetProperty("edges").EnumerateArray().Select(e => Parse(e.GetProperty("node"), list)).OfType<Item>() : []).ToList();
+        }));
+        var wanted = titles.Select(t => t.Imdb).ToHashSet();
+        var items = parts.SelectMany(p => p).Where(i => i.Imdb != null && wanted.Contains(i.Imdb)).DistinctBy(i => i.Key).ToList();
+        foreach (var i in items) i.Region = region;
+        if (_cache.Count > 300) _cache.Clear();
+        _cache[key] = (DateTime.UtcNow, items);
+        return items;
+    }
+
     /// <summary>Looks up again where titles stream, for another country. Titles that are not there get an empty list.</summary>
     public async Task<Dictionary<string, List<Offer>>> OffersFor(IEnumerable<string> keys, IEnumerable<Service> services, string region)
     {

@@ -12,6 +12,7 @@ public class View
     public WebView2 Ctl = new() { DefaultBackgroundColor = System.Drawing.Color.FromArgb(12, 34, 38) };
     public readonly List<CoreWebView2Frame> Frames = [];
     public bool Loading;
+    public string? Watching; // the address at which something was last playing aloud
     public bool Held; // silenced because something else is on screen
     public bool Refused;    // a panel whose page Edge would not open, hidden until it does
     public Item? Opened;

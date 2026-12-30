@@ -61,7 +61,14 @@ public partial class MainWindow
             e.Frame.Destroyed += (_, _) => v.Frames.Remove(e.Frame);
         };
         await c.AddScriptToExecuteOnDocumentCreatedAsync(PlayerScript());
-        c.NavigationStarting += (_, _) => { v.Loading = true; StateSoon(); };
+        c.NavigationStarting += (_, e) =>
+        {
+            // An advert may also lead away from the page that plays, by way of an address of the service's own.
+            if (Watched(v) && Uri.TryCreate(e.Uri, UriKind.Absolute, out var to) && to.Scheme is "http" or "https"
+                && !v.Service!.Hosts.Concat(v.Service.CookieDomains).Any(h => Services.HostIs(to.Host, h)))
+            { e.Cancel = true; v.Loading = false; Aside(e.Uri); StateSoon(); return; }
+            v.Loading = true; StateSoon();
+        };
         c.ContentLoading += (_, _) => v.Fresh();
         c.IsMuted = v.Held;
         v.Ctl.GotFocus += (_, _) => HideNews();
@@ -100,6 +107,9 @@ public partial class MainWindow
         c.NewWindowRequested += async (_, e) =>
         {
             var target = Services.ForUrl(e.Uri);
+            // Pressing an advert, to pause it for one, opens the advertiser's page. That waits in the browser, so that what is
+            // being watched stays on screen. A window with a size of its own is a sign-in or the like, and is shown.
+            if (Watched(v) && !e.WindowFeatures.HasSize) { e.Handled = true; Aside(e.Uri); return; }
             if (v.Service != null && target == v.Service && !e.WindowFeatures.HasSize)
             { e.Handled = true; c.Navigate(e.Uri); return; }
             // Sign-in pop-ups need a real opener, so hand the new tab's page back to the caller.
@@ -119,11 +129,22 @@ public partial class MainWindow
     string SkipConfig() => JsonSerializer.Serialize(new
     { _store.Settings.SkipAds, _store.Settings.SkipIntros, _store.Settings.NextEpisode }, Store.Json);
 
-    View NewTab()
+    /// <summary>Whether this is a service on screen, still at the address where it was playing something aloud.</summary>
+    bool Watched(View v) => v.Service is { Module: null } && v == _active && v.Watching != null && v.Watching == v.Core?.Source;
+    View? _aside; // the tab for pages opened from something that plays; one is enough
+    async void Aside(string url)
+    {
+        if (!url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return;
+        if (_aside == null || !_tabs.Contains(_aside)) _aside = NewTab(false);
+        var tab = _aside;
+        try { await tab.Ready; tab.Core?.Navigate(url); Toast(Say("The page this opened is waiting in the browser")); }
+        catch (Exception e) { Store.Log("page set aside: " + e.Message); }
+    }
+    View NewTab(bool show = true)
     {
         var v = Create("tab" + ++_tabNo, null);
         _tabs.Add(v);
-        Show(v);
+        if (show) Show(v); else { v.Held = true; v.Ctl.Visibility = Visibility.Hidden; StateSoon(); }
         return v;
     }
 

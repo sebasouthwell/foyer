@@ -67,7 +67,7 @@ If Steam is set to turn the controller into a mouse on the desktop, each press c
 
 | Call | Body |
 |---|---|
-| GET `/v1/status`, `/v1/favourites`, `/v1/recent`, `/v1/episodes?q=<show key>`, `/v1/search?q=` | |
+| GET `/v1/status`, `/v1/favourites`, `/v1/recent`, `/v1/episodes?q=<show key>`, `/v1/together?q=<key>` (others in its series), `/v1/search?q=` | |
 | POST `/v1/play` `/pause` `/toggle` `/skip` `/next` `/previous` `/home` | |
 | POST `/v1/seek` | `{"by": -10}` or `{"to": 600}` (seconds) |
 | POST `/v1/volume`, `/v1/mute`, `/v1/rate` | `{"level": 0.5}`, `{"on": true}`, `{"rate": 0.75}` |

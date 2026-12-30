@@ -38,6 +38,25 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>The series and franchises of a title, with what is in them on the user's services, this title among it, oldest first.</summary>
+    async Task<object> Together(string key)
+    {
+        try
+        {
+            if (ByKey(key) is not { Imdb: { } imdb }) return new { groups = Array.Empty<object>() };
+            var groups = await _series.Together(imdb); var seen = new HashSet<string>(); var all = new List<object>();
+            foreach (var g in groups)
+            {
+                var items = await _catalogue.Known([.. g.Members.Select(m => (m.Imdb, m.Title))], Shown, _store.Settings.Region);
+                // A trilogy inside a franchise is there already.
+                items = [.. items.Where(i => seen.Add(i.Key) || i.Key == key).OrderBy(i => i.Year ?? 9999)];
+                if (items.Any(i => i.Key != key)) all.Add(new { name = g.Name, items });
+            }
+            return new { groups = all };
+        }
+        catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or System.Text.Json.JsonException) { Store.Log("together: " + e.Message); return new { groups = Array.Empty<object>(), failed = true }; }
+    }
+
     /// <summary>Popular titles, or a search, narrowed by type and service. Grouping by series can take a moment longer, so it is asked for separately.</summary>
     async Task<(int, object)> Browse(JsonObject b)
     {

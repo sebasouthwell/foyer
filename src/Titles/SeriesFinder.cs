@@ -42,7 +42,7 @@ public class SeriesFinder
         if (ids.Count == 0) return;
         // P345 IMDb id, P179 part of the series, P8345 media franchise
         var sparql = "SELECT ?imdb ?gLabel WHERE{VALUES ?imdb{" + string.Join(' ', ids.Select(i => $"\"{i}\"")) +
-            "} ?i wdt:P345 ?imdb. {?i wdt:P179 ?g} UNION {?i wdt:P8345 ?g} SERVICE wikibase:label{bd:serviceParam wikibase:language \"en\".}}";
+            "} ?i wdt:P345 ?imdb. {?i wdt:P179 ?g} UNION {?i wdt:P8345 ?g} SERVICE wikibase:label{bd:serviceParam wikibase:language \"en,mul\".}}";
         var json = await Http.GetStringAsync("https://query.wikidata.org/sparql?format=json&query=" + Uri.EscapeDataString(sparql));
         using var doc = JsonDocument.Parse(json);
         var found = ids.ToDictionary(i => i, _ => new List<string>());
@@ -60,6 +60,33 @@ public class SeriesFinder
             File.Move(tmp, FilePath, true);
         }
         finally { _writing.Release(); }
+    }
+
+    public record Member(string Imdb, string Title, int? Year);
+    public record Group(string Name, List<Member> Members);
+    readonly ConcurrentDictionary<string, (DateTime At, List<Group> Groups)> _groups = new();
+
+    /// <summary>The series and franchises a title belongs to, each with the best known of its titles, this one among them.</summary>
+    public async Task<List<Group>> Together(string imdb)
+    {
+        if (!Regex.IsMatch(imdb, @"^tt\d+$")) return [];
+        if (_groups.TryGetValue(imdb, out var hit) && DateTime.UtcNow - hit.At < TimeSpan.FromDays(1)) return hit.Groups;
+        // How many Wikipedias write about a title tells films and shows from single episodes and films about their making.
+        var sparql = "SELECT ?g ?gLabel ?imdb ?mLabel ?n ?y WHERE{{SELECT ?g ?m (SAMPLE(?x) AS ?imdb) (MAX(?s) AS ?n) (MIN(YEAR(?z)) AS ?y) WHERE{" +
+            $"?i wdt:P345 \"{imdb}\". ?i wdt:P179|wdt:P8345 ?g. ?m wdt:P179|wdt:P8345 ?g. ?m wdt:P345 ?x. ?m wikibase:sitelinks ?s. OPTIONAL{{?m wdt:P577|wdt:P580 ?z.}} FILTER(STRSTARTS(?x,\"tt\"))}}" +
+            " GROUP BY ?g ?m ORDER BY DESC(?n) LIMIT 150} SERVICE wikibase:label{bd:serviceParam wikibase:language \"en,mul\".}}";
+        using var doc = JsonDocument.Parse(await Http.GetStringAsync("https://query.wikidata.org/sparql?format=json&query=" + Uri.EscapeDataString(sparql)));
+        string? Of(JsonElement b, string k) => b.TryGetProperty(k, out var v) ? v.GetProperty("value").GetString() : null;
+        var groups = doc.RootElement.GetProperty("results").GetProperty("bindings").EnumerateArray()
+            .Select(b => (Name: Clean(Of(b, "gLabel") ?? ""), Known: int.TryParse(Of(b, "n"), out var n) ? n : 0, It: new Member(Of(b, "imdb")!, Of(b, "mLabel") ?? "", int.TryParse(Of(b, "y"), out var y) ? y : null)))
+            // The title itself always stays, however little is written about it.
+            .Where(b => b.Name != null && !Regex.IsMatch(b.It.Title, @"^(Q\d+)?$"))
+            .GroupBy(b => b.Name!, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new Group(g.Key, [.. g.OrderByDescending(b => b.It.Imdb == imdb).ThenByDescending(b => b.Known).Select(b => b.It).DistinctBy(m => m.Imdb).Take(48)]))
+            .OrderByDescending(g => g.Members.Count).Take(3).ToList();
+        if (_groups.Count > 200) _groups.Clear();
+        _groups[imdb] = (DateTime.UtcNow, groups);
+        return groups;
     }
 
     /// <summary>Drops studio line-ups and unnamed entries, and tidies "Spider-Man in film" to "Spider-Man".</summary>

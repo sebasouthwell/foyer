@@ -128,7 +128,7 @@ public partial class MainWindow
         {
             // The silent previews on a service's front page are not something to come back to.
             var s = on.Status;
-            if (s["audioOnly"] != null || (double?)s["duration"] > 90 || (bool?)s["playing"] == true && (bool?)s["muted"] != true) _playerView = _active;
+            if (s["audioOnly"] != null || (double?)s["duration"] > 90 || _active.Watching != null && _active.Watching == _active.Core?.Source || (bool?)s["playing"] == true && (bool?)s["muted"] != true) _playerView = _active;
             return _active;
         }
         // With a service on screen, the controls are for it and never for something hidden behind it.
@@ -158,6 +158,10 @@ public partial class MainWindow
     {
         var v = await PlayerView();
         if (v == null || await v.Player() is not { } p) return null;
+        if ((bool?)p.Status["playing"] == true && (bool?)p.Status["muted"] != true) v.Watching = v.Core?.Source;
+        p.Status["begun"] = v.Watching != null && v.Watching == v.Core?.Source; // so a short advert that is paused is not taken for a preview
+        if (v.Service != null && p.Status["note"] == null && (bool?)p.Status["advert"] == true && (bool?)p.Status["begun"] == true)
+            p.Status["note"] = (bool?)p.Status["playing"] == true ? Say("In adverts") : Say("In adverts, paused");
         p.Status["source"] = v.Service?.Id ?? "web";
         if (p.Status["title"] == null) p.Status["title"] = v.Opened?.Title ?? v.Core?.DocumentTitle;
         p.Status["onScreen"] = v == _active;

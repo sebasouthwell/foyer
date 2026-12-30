@@ -70,7 +70,7 @@ function picture(e, i, spare) {
 const left = i => { const m = Math.max(1, Math.round((i.duration - i.position) / 60)); return m < 90 ? say`${m} min left` : many(Math.round(m / 60), '{0} hour left', '{0} hours left'); };
 const under = i => i.finished ? say('Finished') : i.position && i.duration ? (i.position / i.duration > .93 && !ownKind(i.kind) ? say('Watched') : (i.episodeName ? i.episodeName + ', ' : '') + left(i)) : i.author || [i.kind === 'film' ? say('Film') : i.kind === 'tv' ? say('TV show') : '', i.year].filter(Boolean).join(', ');
 // Not the silent previews on a service's menus. Something paused whose length nobody knows still counts.
-const real = () => { const p = status?.player; return p && (p.audioOnly || p.playing && !p.muted || p.duration > 90 || p.duration == null && !p.muted && p.position > 0) ? p : null; };
+const real = () => { const p = status?.player; return p && (p.audioOnly || p.begun || p.playing && !p.muted || p.duration > 90 || p.duration == null && !p.muted && p.position > 0) ? p : null; };
 
 let inView = true;
 let worn, wearing = false, staged = null; // staged: the title in the large picture
@@ -107,7 +107,7 @@ function draw() {
   for (const b of document.querySelectorAll('[data-c=toggle]')) b.setAttribute('aria-label', say(p.playing ? 'Pause' : 'Play'));
   $('#skip').hidden = $('#miniSkip').hidden = !p.canSkip;
   $('#mute use').setAttribute('href', p.muted ? '#i-mute' : '#i-sound'); $('#mute').setAttribute('aria-label', say(p.muted ? 'Unmute' : 'Mute')); $('#mute').disabled = !!p.audioOnly;
-  $('#subs').hidden = !!p.audioOnly;
+  $('#subs').hidden = !!p.audioOnly; drawNear(i);
   $('#rate b').textContent = `${+(p.rate || 1).toFixed(2)}×`; $('#rate').disabled = p.audioOnly && !p.canRate;
   for (const b of ['#rew b', '#ff b']) $(b).textContent = step();
   $('#rew').setAttribute('aria-label', say`Back ${step()} seconds`); $('#ff').setAttribute('aria-label', say`Forward ${step()} seconds`);
@@ -381,16 +381,59 @@ function details(i) { skin.follow(i);
     el('div', { class: 'also' }, saveButton(i), !ownKind(i.kind) && mine.recent.some(r => r.key === i.key) && el('button', { onclick: async () => { close(); try { await call('/v1/forget', { key: i.key }); toast(say`Removed ${i.title} from the list`); await fetchMine(); redraw(); } catch (e) { toast(e.message); } } }, svg('close'), say('Remove from recent'))),
     i.text && el('p', { class: 'text' }, i.text),
     i.kind === 'tv' && /^ts\d+$/.test(i.key) && el('div', { id: 'eps' }, el('p', {}, say('Finding the episodes…'))),
+    el('div', { id: 'kin' }),
     here(o).length > 0 && el('div', { class: 'here' }, el('h3', {}, say('Watch on this phone instead')), el('div', {}, ...here(o).map(f => el('a', { href: f.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': say`Open on this phone in ${service(f.service).name}` }, icon(service(f.service)))))),
     (o.length || i.kind === 'page') && el('button', { class: 'page', onclick: () => { close(); start(i, o[0]?.service, false); } }, say('Open its page without playing'))));
   openSheet($('#sheet'));
-  if (i.kind === 'tv' && /^ts\d+$/.test(i.key)) episodes(i);
+  if (hasEpisodes(i)) episodes(i);
+  const box = $('#kin'); together(i).then(groups => box.isConnected && box.replaceChildren(...groups.map(g => el('section', {}, el('div', { class: 'eh' }, el('h3', {}, g.name), el('button', { type: 'button', onclick: () => family([g], i.key) }, say('See all'))), el('div', { class: 'row' }, ...g.items.map(x => familyTile(x, i.key))))))
+    || box.querySelectorAll('[aria-current]').forEach(t => { t.parentElement.scrollLeft = t.offsetLeft - t.parentElement.offsetLeft - 20; }));
 }
 const here = o => o.filter((f, n) => /^https:\/\//.test(f.url) && o.findIndex(x => x.service === f.service) === n);
 function saveButton(i) {
   const b = el('button', {}), draw = () => { const on = mine.saved.some(s => s.key === i.key); b.setAttribute('aria-pressed', String(on)); b.replaceChildren(svg('heart'), say(on ? 'Saved' : 'Save')); };
   b.addEventListener('click', async () => { b.disabled = true; try { const r = await call('/v1/favourite', { key: i.key }); toast(r.saved ? say`Saved ${i.title}` : say`Removed ${i.title}`); await fetchMine(); draw(); redraw(); } catch (e) { if (e.message !== 'unpaired') toast(e.message); } b.disabled = false; });
   draw(); return b;
+}
+/* what else there is around a title: its episodes, and the others in its series or franchise */
+const hasEpisodes = i => i?.kind === 'tv' && /^ts\d+$/.test(i.key), kin = new Map();
+async function together(i) {
+  if (!i || ownKind(i.kind) || !/^t[ms]\d+$/.test(i.key)) return [];
+  if (kin.has(i.key)) return kin.get(i.key);
+  const asked = call('/v1/together?q=' + encodeURIComponent(i.key)).then(r => { if (r.failed) kin.delete(i.key); return r.groups; }, () => { kin.delete(i.key); return []; });
+  kin.set(i.key, asked); return asked;
+}
+let near = '';
+function drawNear(i) {
+  const key = i?.key || '', eps = $('#showEps'), others = $('#showKin'), ep = status.player?.episode;
+  if (hasEpisodes(i)) eps.querySelector('small').textContent = ep ? say`You are on season ${ep.season}, episode ${ep.number}` : i.seasons ? many(i.seasons, '{0} season', '{0} seasons') : say('Choose another');
+  if (key === near) return; near = key;
+  eps.hidden = !hasEpisodes(i); others.hidden = true; $('#near').hidden = eps.hidden;
+  eps.onclick = () => { sheetOf(i.title, el('div', { id: 'eps' }, el('p', {}, say('Finding the episodes…')))); episodes(i).then(() => $('#eps [aria-current]')?.scrollIntoView({ block: 'center' })); };
+  together(i).then(groups => {
+    if (near !== key || !groups.length) return;
+    const g = groups[0], rest = g.items.filter(x => x.key !== key), at = g.items.findIndex(x => x.key === key);
+    // The three that come next, or the last three.
+    const three = [...g.items.slice(at + 1), ...rest.slice(-3)].filter((x, n, l) => x.poster && l.indexOf(x) === n).slice(0, 3);
+    others.querySelector('.fan').replaceChildren(...three.map(x => el('img', { src: x.poster, alt: '' })));
+    others.querySelector('strong').textContent = g.name; others.querySelector('small').textContent = many(rest.length, '{0} more to watch', '{0} more to watch');
+    others.onclick = () => family(groups, key);
+    others.hidden = $('#near').hidden = false; move(others, { opacity: [0, 1], transform: ['translateY(10px)', 'none'] }, 300);
+  });
+}
+/* a series or franchise in the order it came out, with the title one came from marked */
+const familyTile = (i, here) => { const t = tile(own(i)); if (i.key === here) { t.setAttribute('aria-current', 'true'); t.querySelector('small').textContent = onNow(i) ? say('Playing now') : say('This one'); } return t; };
+function family(groups, here) {
+  sheetOf(null, ...groups.map(g => {
+    const grid = el('div', { class: 'grid' }), draw = k => grid.replaceChildren(...g.items.filter(i => !k || i.kind === k).map(i => familyTile(i, here)));
+    const kinds = ['film', 'tv'].filter(k => g.items.some(i => i.kind === k)), tabs = kinds.length > 1 && el('div', { class: 'pills' }, ...['', ...kinds].map(k => el('button', { type: 'button', 'aria-pressed': String(!k), onclick: e => {
+      for (const b of tabs.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); draw(k); move(grid, { opacity: [0, 1], transform: ['translateY(10px)', 'none'] }); } }, k ? say(k === 'film' ? 'Films' : 'TV') : say('All'), el('small', {}, String(g.items.filter(i => !k || i.kind === k).length)))));
+    draw(''); return el('section', {}, el('h2', {}, g.name), el('p', {}, say('On your services, in the order they came out')), tabs, grid);
+  }));
+}
+function sheetOf(name, ...what) {
+  $('#sheet').replaceChildren(el('button', { class: 'round x', 'data-close': '', 'aria-label': say('Close') }, svg('close')), el('div', { class: 'in plain' }, name && el('h2', {}, name), ...what));
+  openSheet($('#sheet')); $('#sheet').scrollTop = 0;
 }
 async function episodes(i) {
   let seasons; const box = $('#eps');
@@ -401,8 +444,10 @@ async function episodes(i) {
     const b = el('button', { onclick: () => { close(); toast(say`Starting ${i.title}, episode ${e.number}`); act('open', { key: i.key, service: o.service, episode: e.id, play: true }); } },
       el('b', {}, String(e.number)), el('span', {}, el('strong', {}, e.title || say`Episode ${e.number}`), el('small', {}, [e.runtime && say`${e.runtime} min`, !o && say('not on your services')].filter(Boolean).join(', '))), o && icon(service(o.service)));
     b.disabled = !o; if (e.id === (status?.item?.key === i.key && status.player?.episode?.id || i.episode)) b.setAttribute('aria-current', 'true'); return el('li', {}, b); }));
-  const pick = el('select', { 'aria-label': say('Season'), onchange: e => { draw(seasons[e.target.value]); move(list, { opacity: [0, 1], transform: ['translateY(10px)', 'none'] }); } }, ...seasons.map((s, n) => el('option', { value: n }, s.number ? say`Season ${s.number}` : s.title || say('Specials'))));
-  box.replaceChildren(el('div', { class: 'eh' }, el('h3', {}, say('Episodes')), pick), list); const mine = status?.item?.key === i.key && status.player?.episode?.id || i.episode, at = Math.max(0, seasons.findIndex(s => s.episodes.some(e => e.id === mine))); pick.value = at; draw(seasons[at]);
+  const mine = status?.item?.key === i.key && status.player?.episode?.id || i.episode, at = Math.max(0, seasons.findIndex(s => s.episodes.some(e => e.id === mine)));
+  const pick = el('div', { class: 'pills', role: 'group', 'aria-label': say('Season') }, ...seasons.map((s, n) => el('button', { type: 'button', 'aria-pressed': String(n === at), onclick: e => {
+    for (const b of pick.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); draw(s); move(list, { opacity: [0, 1], transform: ['translateY(10px)', 'none'] }); } }, s.number ? say`Season ${s.number}` : s.title || say('Specials'))));
+  box.replaceChildren(el('h3', {}, say('Episodes')), seasons.length > 1 && pick, list); draw(seasons[at]); const b = pick.children[at]; pick.scrollLeft = b.offsetLeft - pick.offsetLeft - 20;
 }
 const icon = (s, c = '') => { const letter = () => el('span', { class: `${c} letter`, role: 'img', 'aria-label': s.name }, s.name[0]); if (!s.icon) return letter(); const i = el('img', { src: s.icon, alt: s.name, class: c }); if (s.iconBack) i.style.background = s.iconBack; i.addEventListener('error', () => i.replaceWith(letter()), { once: true }); return i; };
 const arrived = new Set(); // posters seen before do not fade in again when a list is redrawn

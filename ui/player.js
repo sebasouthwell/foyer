@@ -31,6 +31,7 @@
   //             inside web components too, until(test, ms) and wake(), which brings the player's controls up
   //   phone(page)  for a module or extension that uses "phone": a panel for the phone remote, or null when it has nothing to show here:
   //             { title, empty, lines: [{ who, text, quiet }], buttons: [{ id, label, name, on }], press(id), type: { label, button, max }, send(text) }
+  const onTitle = () => /\/(watch|play|video|iplayer\/episode|on-demand)\//.test(location.pathname) || !!document.querySelector(either(RULES.watching)); // the page of one title
   const engine = () => own('engine'), stand = () => own('stand');
   const either = (...more) => more.filter(Boolean).join(',') || 'foyer-none';
 
@@ -254,6 +255,7 @@
         playing: !v.paused && !v.ended, position: n && says('getCurrentTime') || v.currentTime,
         duration: n && says('getDuration') || (isFinite(v.duration) ? v.duration : null),
         volume: v.volume, muted: v.muted, rate: v.playbackRate, canSkip: !!findSkip(['ad', 'intro']), skipped, note: countdown(v),
+        advert: !v.muted && v.duration > 0 && v.duration <= 90 && !(n && says('getDuration') > 90) && onTitle(), // nothing else there is that short
       };
     },
     // Used when the view is put behind another screen.
@@ -297,7 +299,8 @@
       // Some, such as iPlayer, have a player ready behind the Play button, but it stays empty until that is pressed.
       const first = document.querySelector(either(RULES.playFirst));
       if (first && visible(first)) { first.click(); return 'pressed'; }
-      const v = video(), watching = /\/(watch|play|video|iplayer\/episode|on-demand)\//.test(location.pathname) || !!document.querySelector(either(RULES.watching));
+      const v = video(), watching = onTitle();
+      if (v && watching && !v.paused && !v.muted && v.currentTime > 0) return 'playing'; // an advert before it counts
       if (v && watching && (v.duration > 90 || v.duration === Infinity)) {
         if (!v.paused) return 'playing';
         const n = engine(); n ? n.play() : v.play().catch(() => {});

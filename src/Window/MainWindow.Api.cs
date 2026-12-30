@@ -90,6 +90,7 @@ public partial class MainWindow
             case "POST /v1/output":
                 return (string?)b["screen"] is null && (string?)b["sound"] is null ? Bad("Send {\"screen\": id} or {\"sound\": id}.") : ChooseOutput((string?)b["screen"], (string?)b["sound"]) is { } no ? Bad(no) : Ok(OutputList());
             case "GET /v1/episodes": return Ok(new { seasons = await _catalogue.Seasons(q ?? "", Shown, _store.Settings.Region) });
+            case "GET /v1/together": return Ok(await Together(q ?? ""));
             case "GET /v1/recent": return Ok(new { items = _store.Recent });
             case "GET /v1/favourites": return Ok(new { items = _store.Favourites });
             case "POST /v1/favourite":

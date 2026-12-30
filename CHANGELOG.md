@@ -2,6 +2,14 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.0.8
+
+- Pressing an advert, on ITVX for example, no longer replaces what you are watching with the advertiser’s page. That page waits in a browser tab instead.
+- Pausing during an advert no longer hides the controls on the PC and the phone.
+- The phone says when adverts are playing.
+- On the phone, under what is playing: a button for the episodes of the show, and one for the other titles in its series or franchise, such as the Marvel Cinematic Universe, that are on your services. A title’s own page lists those too.
+- A title that starts with an advert is no longer given a second press on Play.
+
 ## 1.0.7
 
 - ITVX: Foyer no longer mistakes "Watch ad-free" for the Play button, on ITVX or any other service.
