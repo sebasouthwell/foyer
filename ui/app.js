@@ -54,7 +54,7 @@ const ownPanel = id => ['phone', 'skins', 'extensions'].includes(id) || !!module
 /* Who is there and what they are doing, while people watch together. */
 let pillKey = '';
 function drawPill() {
-  const [id, p] = [...modules].map(([id, m]) => [id, m.pill?.()]).find(x => x[1]) || [], key = JSON.stringify([p, state.panel === id]); if (key === pillKey) return; pillKey = key;
+  const [id, p] = [...modules].map(([id, m]) => [id, m.pill?.()]).filter(x => x[1]).sort((a, b) => !!b[1].first - !!a[1].first)[0] || [], key = JSON.stringify([p, state.panel === id]); if (key === pillKey) return; pillKey = key;
   const b = $('#pill'); b.hidden = !p; if (!p) return;
   b.replaceChildren(h('span', { class: 'faces' }, p.people.slice(0, 3).map(n => h('i', {}, [...n][0].toUpperCase()))), h('span', { class: 'says' }, p.text), p.news && h('span', { class: 'live' }) || '');
   b.classList.toggle('wait', !!p.wait); b.title = p.text; b.setAttribute('aria-label', p.news ? say`${p.text}. New messages` : p.text); b.setAttribute('aria-pressed', String(state.panel === id)); b.onclick = () => modules.get(id).pressed();
@@ -529,7 +529,7 @@ function drawSettings(top) {
     toggle(say('Press “Skip ad”'), say('Only when the service offers it. Ads without a skip button play as normal.'), 'skipAds'),
     toggle(say('Press “Skip intro” and “Skip recap”'), null, 'skipIntros'),
     toggle(say('Press “Next episode” at the end'), say('In the last two and a half minutes, so credits scenes may be cut off'), 'nextEpisode')],
-    [60, extensionLines(change)],
+    [60, extraLines()], [60, extensionLines(change)],
     [80, h('h2', {}, say('Search')),
     toggle(say('Group films and shows by series'), say('Looks up the titles in your results on Wikidata'), 'groupSeries')],
     [90, h('h2', {}, say('What you watch')),
@@ -591,6 +591,7 @@ window.chrome.webview.addEventListener('message', ({ data: m }) => {
   else if (m.type === 'module') modules.get(m.id)?.receive?.(m.data);
   else if (m.type === 'choose') { clearSearch(); picked = true; learn([m.item]); light(m.item); if (hasEpisodes(m.item)) { showEpisodes(m.item); epi.want = m.season; epi.wantEpisode = m.episode; } else { chosen = m.item.key; drawShelves(); $('#shelves').scrollTop = 0; } }
   else if (m.type === 'import') imported(m);
+  else if (m.type === 'plug') plug(m);
   else if (m.type === 'pointing') { document.body.classList.toggle('pointing', m.on); if ($('#hints')) hints(true); }
   else if (m.type === 'pad') { if (m.here) controllerKey(m.key); else if (!tourKey(m.key)) pad(m.key); }
   else if (m.type === 'extension') extensionNews(m);

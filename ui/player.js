@@ -381,7 +381,7 @@
     },
     // Fills the screen with the player itself where the page shows it small. False if it fills the page already, or cannot.
     async full() {
-      const v = video(); if (!v || window !== top) return false;
+      const v = video(); if (!v || window !== top || api.covered) return false; // covered: a module has put something over the page, and the picture is part of that
       if (document.fullscreenElement) return true;
       const size = e => e.getBoundingClientRect(), b = size(v);
       if (b.width >= innerWidth * .95 && b.height >= innerHeight * .9 || b.width < 200) return false;
@@ -398,6 +398,7 @@
     // Once the window has its new size: whether the picture really has all of it. Some players keep the size they had on the
     // page, or measure the window while it is still growing.
     async fill() {
+      if (api.covered) return true;
       const wait = ms => new Promise(r => setTimeout(r, ms)), up = e => e.parentElement || e.getRootNode().host;
       for (let i = 0, was = ''; i < 20; i++) { const now = innerWidth + 'x' + innerHeight; if (now === was) break; was = now; await wait(120); }
       const v = video(); if (!v || window !== top) return false;

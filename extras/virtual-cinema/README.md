@@ -1,0 +1,14 @@
+# Virtual cinema
+
+An optional extra: a small 3D cinema with a lobby, a screen and an arena, where people from a Watch together party walk around as characters, sit down and watch. It is not part of Foyer's installer. Foyer downloads it from its own release when someone presses **Get it** in Settings > Extras.
+
+- `ui/rules.js`: what is solid, how people move, the seats, what a foam dart hits. No side effects.
+- `ui/world.js`, `ui/people.js`: everything there is to see. It is all made in code, so there are no pictures or models in here.
+- `ui/cinema.js`: one person's view, keys and mouse. `Cinema.open(options)` gives `{ step(news), stop() }`.
+- `ui/pc.js`: when it shows, and what goes through the party.
+- `VirtualCinema.cs`: passes news between Foyer's window and the page that plays.
+- `ui/three.js`: [three.js](https://threejs.org) 0.188.0 (MIT, `ui/three-licence.txt`), only what `three-entry.js` lists. Made again with `npx esbuild three-entry.js --bundle --minify --format=iife --global-name=THREE --target=chrome120 --legal-comments=inline --outfile=ui/three.js`.
+
+**How a film gets onto the screen.** It is not copied. The cinema is drawn over the page that plays, with an opening where its screen is, and the page is moved and turned with CSS until it fits behind that opening. So each person watches on their own account, and protected films work. Windows shows protected pictures in a way that cannot lean, so those stay upright behind the opening and only the edges follow the view.
+
+**What goes to the others**: where you are and look, your character and colour, sitting, darts and hits, through the party's own connection. Chat and emoji are those of the party.

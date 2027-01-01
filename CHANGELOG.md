@@ -2,6 +2,13 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.3.0
+
+- **New, and optional**: a virtual cinema. Walk around a 3D cinema as a robot, a cat or one of four others, sit down, and watch on its screen. With friends from a Watch together party you see each other in there, what people say and their emoji float over their heads, and there is an arena with foam blasters. The host can put those away. Play, pause and the time are on a bar under the screen: look at it and click. It works alone too, with targets to practise on. It is not part of the download of Foyer: press Get it in Settings > Extras (about 0.2 MB).
+- Films are not copied onto the screen. The page itself is shown behind it, so everyone keeps watching on their own account.
+- **New**: the Gallery skin. Every film and show hangs in a picture frame under a small lamp.
+- For makers of skins and modules: `framed` hangs titles in frames; a module can send data to the same module of others in a party, and run scripts on the page on screen.
+
 ## 1.2.0
 
 - **New**: links that start with `foyer://` show a film, a show or an episode in Foyer, ready to press Play. On a JustWatch page, put `foyer` in place of `https` in the address.

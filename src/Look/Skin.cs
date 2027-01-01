@@ -26,6 +26,8 @@ public class Skin
     public string[] Antique { get; set; } = [];
     /// <summary>Kinds of title whose covers hang frozen under a sigil, until they are pointed at.</summary>
     public string[] Held { get; set; } = [];
+    /// <summary>Kinds of title that hang like paintings, each in a frame of its own.</summary>
+    public string[] Framed { get; set; } = [];
     /// <summary>What changes while a title of that genre is being looked at.</summary>
     public Dictionary<string, Mood> Genres { get; set; } = [];
 
@@ -69,7 +71,7 @@ public class Skin
             if (e.Colour != null && !Palette.IsColour(e.Colour)) return $"the colour of the effect {e.Kind} must be written like #1a2b3c";
             if (e.Amount is < 0 or > 1 || e.Speed is < 0 or > 1) return $"\"amount\" and \"speed\" of the effect {e.Kind} must be from 0 to 1";
         }
-        foreach (var (what, kinds) in new[] { ("antique", Antique), ("held", Held) })
+        foreach (var (what, kinds) in new[] { ("antique", Antique), ("held", Held), ("framed", Framed) })
             if (kinds.Length > 5 || kinds.Any(a => !Regex.IsMatch(a, "^[a-z]{1,20}$"))) return $"\"{what}\" must be up to five kinds of title, in small letters";
         foreach (var (g, m) in Genres)
         {

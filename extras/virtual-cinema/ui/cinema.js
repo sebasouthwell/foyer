@@ -1,0 +1,203 @@
+'use strict';
+/* The cinema itself: one person's view, their keys and mouse, and everyone else. It runs in Foyer's own window while nothing plays,
+   and over the page that plays once something does. There the page becomes the cinema screen: it is turned in space with CSS and
+   seen through an opening in this drawing, so a film is never copied and protected ones work too.
+   Cinema.open(o) gives { step(news), stop() }. step is called some 20 times a second with what others did, and answers with what
+   this person did; it is all plain data, since the two sides may be different pages. */
+const Cinema = (() => {
+  const T = THREE, R = CinemaRules, CHEERS = ['😂', '😍', '😮', '😢', '👏', '🔥', '🍿', '💀'], FULL = 5;
+  const CSS = `:host{all:initial;position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;padding:0;border:0;background:none;overflow:hidden;display:block;font:16px/1.4 "Segoe UI",system-ui,sans-serif;color:#fff;user-select:none;z-index:50}
+    *{box-sizing:border-box}canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:0}[hidden]{display:none!important}
+    .aim{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fffc;box-shadow:0 0 0 1.5px #0007}.aim.armed{width:26px;height:26px;margin:-13px;background:none;border:2px solid #fffd;box-shadow:0 0 0 1px #0006,inset 0 0 0 1px #0006}.aim.hit{border-color:var(--bulb);transform:scale(1.4)}
+    .hint{position:absolute;left:50%;bottom:7%;transform:translateX(-50%);background:#0a0c12d9;border-radius:10px;padding:8px 16px;font-size:18px;white-space:nowrap}kbd{font:600 .86em "Segoe UI",system-ui,sans-serif;background:#fff;color:#15171d;border-radius:5px;padding:1px 8px;margin-right:6px}
+    .lines{position:absolute;left:24px;bottom:7%;width:min(34%,420px);display:flex;flex-direction:column;gap:6px;align-items:flex-start}.lines p{margin:0;background:#0a0c12d9;border-radius:10px;padding:6px 12px;overflow-wrap:anywhere;font-size:17px;transition:opacity .4s}.lines b{color:var(--bulb);margin-right:6px}
+    .life{position:absolute;right:26px;bottom:7%;display:flex;gap:7px}.life i{width:15px;height:24px;border-radius:8px 8px 4px 4px;background:#fff3}.life i.on{background:var(--bulb)}
+    .hurt{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 130px 30px #ff8a2b}
+    .score{position:absolute;left:50%;top:12%;transform:translateX(-50%);min-width:300px;background:#0a0c12e6;border-radius:14px;padding:16px 22px}.score h2{margin:0 0 8px;font-size:18px}.score div{display:flex;justify-content:space-between;gap:30px;padding:4px 0}
+    form{position:absolute;left:24px;bottom:5%;display:flex;gap:8px;width:min(46%,520px)}input{flex:1;font:inherit;font-size:18px;color:#fff;background:#0a0c12f2;border:2px solid var(--bulb);border-radius:10px;padding:9px 14px;outline:0;user-select:text}
+    .menu{position:absolute;inset:0;display:grid;place-items:center;background:#05070bb3;overflow:auto;padding:16px}.card{width:min(620px,100%);background:var(--night);border-radius:18px;padding:26px 30px;box-shadow:0 20px 70px #000a;color:var(--paper)}
+    h1{font:700 27px/1.2 Georgia,serif;margin:0 0 4px}.card p{margin:0 0 18px;color:var(--mist)}.acts{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px}button{font:600 16px "Segoe UI",system-ui,sans-serif;color:var(--paper);background:var(--velvet);border:0;border-radius:10px;padding:11px 18px;cursor:pointer}button.main{background:var(--bulb);color:var(--night)}button:hover{filter:brightness(1.13)}button:focus-visible,input:focus-visible{outline:3px solid var(--paper);outline-offset:2px}
+    .range{position:absolute;top:22px;left:50%;transform:translateX(-50%);padding:9px 16px;border-radius:12px;background:#000a;color:var(--paper);font-weight:600;white-space:nowrap}.aim.on{background:var(--bulb);border-color:var(--bulb)}
+    dl{display:grid;grid-template-columns:repeat(2,auto 1fr);gap:7px 12px;margin:0;font-size:15px;align-items:baseline;color:var(--mist)}dt{text-align:right}dt kbd{margin:0}dd{margin:0}@media(max-width:620px){dl{grid-template-columns:auto 1fr}}`;
+  const el = (tag, o = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(o)) if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v != null && v !== false) e.setAttribute(k, v === true ? '' : v); e.append(...kids.flat().filter(k => k != null && k !== false)); return e; };
+
+  function open(o) {
+    const w = s => o.words[s] ?? s, root = document.documentElement, me = { ...R.person(o.at || R.SPAWNS[Math.floor(Math.random() * R.SPAWNS.length)]), yaw: o.at?.yaw ?? 0, pitch: o.at?.pitch ?? 0, seat: R.seats[o.at?.seat] ? o.at.seat : -1, armed: false, life: FULL, down: 0, hurtAt: 0 };
+    let over = false, news = { people: [], darts: true }, acts = [], out = {}, film = !!o.page, last = performance.now(), time = 0, zoom = o.at?.seat >= 0 ? 1 : 0, fov = 62, behind = !!o.behind, shotAt = 0, typing = false, free = false, flat = true, lookAt = 0, eye = me.y, tired = 0, ratio = Math.min(devicePixelRatio || 1, 1.5), frames = 0, took = 0;
+    const others = new Map(), darts = [], scores = new Map(Object.entries(o.scores || {}).map(([k, v]) => [+k, v])), keys = new Set();
+
+    /* ---- the drawing and what lies over it ---- */
+    const box = el('div', { 'data-foyer': 'cinema' }), sh = box.attachShadow({ mode: 'open' }), sheet = new CSSStyleSheet(); sheet.replaceSync(CSS); sh.adoptedStyleSheets = [sheet];
+    for (const [k, v] of Object.entries(o.colours)) box.style.setProperty('--' + k, v);
+    const canvas = el('canvas', { tabindex: 0, 'aria-label': w('The cinema') }), aim = el('div', { class: 'aim' }), hint = el('div', { class: 'hint', hidden: true }), lines = el('div', { class: 'lines', role: 'log', 'aria-live': 'polite' }), life = el('div', { class: 'life', hidden: true }), hurt = el('div', { class: 'hurt' }), score = el('div', { class: 'score', hidden: true }), range = el('div', { class: 'range', hidden: true }), menu = el('div', { class: 'menu' });
+    const input = el('input', { maxlength: 300, placeholder: w('Message'), 'aria-label': w('Message'), autocomplete: 'off' }), form = el('form', { hidden: true }, input); sh.append(canvas, hurt, aim, hint, range, lines, life, score, form, menu);
+    if (o.page) { box.popover = 'manual'; root.append(box); box.showPopover(); } else document.body.append(box);
+    const gl = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' }); gl.toneMapping = T.ACESFilmicToneMapping; gl.toneMappingExposure = 1.15;
+    const world = CinemaWorld.make(o.colours, { screen: w('Screen'), lobby: w('Lobby'), arena: w('Arena') }), scene = world.scene, cam = new T.PerspectiveCamera(62, 1, .05, 90); cam.rotation.order = 'YXZ'; scene.add(cam);
+    const opening = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'void main(){gl_FragColor=vec4(0.);}', blending: T.NoBlending })), S = R.SCREEN; opening.position.set(S.x, S.y, S.z + .04); scene.add(opening); opening.scale.set(S.w, S.h, 1);
+    const board = document.createElement('canvas'); board.width = 1280; board.height = 720; const boardMap = new T.CanvasTexture(board); boardMap.colorSpace = T.SRGBColorSpace; const poster = new T.Mesh(new T.PlaneGeometry(S.w, S.h), new T.MeshBasicMaterial({ map: boardMap, toneMapped: false })); poster.position.copy(opening.position); scene.add(poster);
+    /* ---- the controls under the screen ---- */
+    const B = R.BAR, desk = document.createElement('canvas'); desk.width = 1600; desk.height = 160; const deskMap = new T.CanvasTexture(desk); deskMap.colorSpace = T.SRGBColorSpace; const bar = new T.Mesh(new T.PlaneGeometry(B.w, B.h), new T.MeshBasicMaterial({ map: deskMap, toneMapped: false })); bar.position.set(B.x, B.y, B.z); scene.add(bar);
+    const KEYS = { back: [30, 190], play: [210, 370], on: [390, 550], track: [610, 1280] }, clock = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
+    let over3 = null, deskKey = '', spot = { x: 0, y: 0 }, guess = null, heardAt = 0; const ray = new T.Vector3();
+    const runs = () => guess && guess.until > time ? guess.playing : !!news.playing, where = () => Math.min(news.dur || 0, (news.pos || 0) + (runs() ? time - heardAt : 0));
+    function pointAt() { // what of the controls is being looked at, or is under the mouse when that is free
+      const at = locked() || !free ? { x: 0, y: 0 } : spot; ray.set(at.x, at.y, .5).unproject(cam).sub(cam.position).normalize(); const near = R.pointed(cam.position, ray, .15), hit = near && R.pointed(cam.position, ray); let k = null;
+      if (hit) { const x = hit.u * 1600; k = !film ? 'choose' : Object.keys(KEYS).find(k => x >= KEYS[k][0] - 10 && x <= KEYS[k][1] + 10 && (k !== 'track' || news.dur > 0)) || null; } over3 = k && { k, u: hit.u }; return !!near;
+    }
+    function press() {
+      const k = over3?.k; if (!k) return false; sound('click'); if (k === 'choose') out.go = 'browse'; else if (k === 'play') { const now = !runs(); news.pos = where(); heardAt = time; guess = { playing: now, until: time + 2 }; out.play = true; } else if (k === 'track') out.to = Math.round(Math.max(0, Math.min(1, (over3.u * 1600 - KEYS.track[0]) / (KEYS.track[1] - KEYS.track[0]))) * news.dur); else out.by = (out.by || 0) + (k === 'on' ? 10 : -10); return true;
+    }
+    function drawDesk() {
+      const c = o.colours, on = over3?.k, now = where(), key = [film, on, on === 'track' ? over3.u.toFixed(3) : '', runs(), Math.floor(now), news.dur].join(); if (key === deskKey) return; deskKey = key; const g = desk.getContext('2d'); g.fillStyle = world.mix(c.night, '#000000', .45); g.fillRect(0, 0, 1600, 160); g.fillStyle = c.bulb; g.fillRect(0, 0, 1600, 4); g.textBaseline = 'middle'; g.font = '600 54px "Segoe UI",system-ui,sans-serif';
+      if (!film) { g.fillStyle = on ? c.bulb : c.velvet; g.beginPath(); g.roundRect(380, 24, 840, 116, 58); g.fill(); g.fillStyle = on ? c.night : c.paper; g.textAlign = 'center'; g.fillText(w('Choose something to watch'), 800, 84, 780); deskMap.needsUpdate = true; return; }
+      for (const k of ['back', 'play', 'on']) { const [a, b] = KEYS[k], x = (a + b) / 2; g.fillStyle = on === k ? c.bulb : k === 'play' ? c.seam : c.velvet; g.beginPath(); g.roundRect(a, 18, b - a, 126, 63); g.fill(); g.fillStyle = on === k ? c.night : c.paper;
+        if (k !== 'play') { g.textAlign = 'center'; g.fillText(k === 'on' ? '+10' : '−10', x, 84); } else if (runs()) { g.fillRect(x - 27, 48, 18, 66); g.fillRect(x + 9, 48, 18, 66); } else { g.beginPath(); g.moveTo(x - 20, 44); g.lineTo(x - 20, 118); g.lineTo(x + 38, 81); g.fill(); } }
+      if (news.dur > 0) { const [a, b] = KEYS.track, t = now / news.dur; g.fillStyle = c.seam; g.beginPath(); g.roundRect(a, 72, b - a, 18, 9); g.fill(); g.fillStyle = c.bulb; g.beginPath(); g.roundRect(a, 72, Math.max(18, (b - a) * t), 18, 9); g.fill(); g.beginPath(); g.arc(a + (b - a) * t, 81, 20, 0, 7); g.fill();
+        g.fillStyle = c.paper; g.textAlign = 'left'; const to = on === 'track' ? Math.max(0, Math.min(1, (over3.u * 1600 - a) / (b - a))) * news.dur : now; g.fillText(clock(to) + ' / ' + clock(news.dur), 1320, 84, 265); } deskMap.needsUpdate = true;
+    }
+
+    /* ---- practice in the arena, with nobody else needed: one target is lit, and hitting it lights another ---- */
+    const face = world.paint(256, 256, g => { ['#f4efe4', '#d8493f', '#f4efe4', '#d8493f', '#ffd35c'].forEach((c, i) => { g.fillStyle = c; g.beginPath(); g.arc(128, 128, 126 - i * 25, 0, 7); g.fill(); }); }), goals = R.TARGETS.map(t => { const m = new T.Mesh(new T.CircleGeometry(.6, 32), new T.MeshBasicMaterial({ map: face, toneMapped: false })); m.position.set(t.x, t.y, t.z); m.rotation.y = t.turn; scene.add(m); return m; });
+    let goal = 0, round = null, best = 0, told2 = ''; const fill = (s, ...v) => w(s).replace(/\{(\d)\}/g, (_, n) => v[n]);
+    function scored() { if (!round) round = { hits: 0, ends: time + 30 }; round.hits++; goals[goal].scale.setScalar(1.5); goal = (goal + 1 + Math.floor(Math.random() * (goals.length - 1))) % goals.length; sound('hit'); }
+    function practice(dt) {
+      goals.forEach((m, i) => { m.visible = !!news.darts; m.material.color.setScalar(i === goal ? 1 : .22); m.scale.setScalar(m.scale.x + ((i === goal ? 1 + .05 * Math.sin(time * 5) : .8) - m.scale.x) * Math.min(1, dt * 8)); });
+      if (round && !round.done && time > round.ends) { best = Math.max(best, round.hits); round.done = time + 6; } if (round?.done && time > round.done) round = null;
+      const text = !round ? '' : round.done ? fill('{0} hits in 30 seconds. Your best: {1}', round.hits, best) : fill('{0} hits, {1} seconds left', round.hits, Math.ceil(round.ends - time)); if (text !== told2) { told2 = text; range.textContent = text; range.hidden = !text; }
+    }
+    let said = null; function announce() { // what is on the screen while nothing plays
+      const text = [news.film || w('Nothing is playing yet'), news.note || w('Press M and choose something to watch')].join('\n'); if (text === said) return; said = text; const g = board.getContext('2d'), [a, b] = text.split('\n'), c = o.colours; g.fillStyle = world.mix(c.night, '#000000', .3); g.fillRect(0, 0, 1280, 720); const s = g.createRadialGradient(640, 330, 20, 640, 330, 760); s.addColorStop(0, c.velvet); s.addColorStop(1, '#0000'); g.fillStyle = s; g.fillRect(0, 0, 1280, 720);
+      g.textAlign = 'center'; g.fillStyle = c.bulb; g.font = '700 74px Georgia,serif'; g.fillText(a, 640, 350, 1120); g.fillStyle = c.paper; g.font = '34px "Segoe UI",system-ui,sans-serif'; g.fillText(b, 640, 430, 1120); g.fillStyle = c.bulb; for (let i = 0; i < 32; i++) for (const y of [34, 686]) { g.globalAlpha = .55 + .45 * (i % 2); g.beginPath(); g.arc(20 + i * 40, y, 6, 0, 7); g.fill(); } g.globalAlpha = 1; boardMap.needsUpdate = true; }
+    let mine = CinemaPeople.make(scene, null, o.look, world.glow), held = CinemaPeople.blaster(mine.look.colour); held.scale.setScalar(.46); cam.add(held); held.visible = false;
+
+    /* ---- the page as the cinema screen ---- */
+    const before = root.getAttribute('style'), SETS = { 'transform-origin': '0 0', width: '100vw', height: '100vh', margin: '0', 'max-width': 'none', overflow: 'hidden', transition: 'none', animation: 'none' }; let region = null, was = '';
+    if (o.page) { for (const [k, v] of Object.entries(SETS)) root.style.setProperty(k, v, 'important'); scrollTo(0, 0); if (window.__foyer) window.__foyer.covered = true; }
+    const video = () => { let best = null, most = 0; const look = r => { for (const e of r.querySelectorAll('*')) { if (e.shadowRoot && e !== box) look(e.shadowRoot); if (e.localName !== 'video') continue; const b = e.getBoundingClientRect(), a = b.width * b.height * (e.paused ? 1 : 2); if (a > most) { most = a; best = e; } } }; look(document); return best; };
+    function measure() { // where the picture is on the page when that is not turned. Done within one frame, so nobody sees it.
+      if (document.fullscreenElement && document.fullscreenElement !== root) { document.exitFullscreen().catch(() => { }); out.full = true; }
+      root.style.setProperty('transform', 'none', 'important'); const v = video(), b = v?.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+      region = b && b.width > 200 && b.height > 100 ? { x: Math.max(0, b.x), y: Math.max(0, b.y), w: Math.min(W, b.right) - Math.max(0, b.x), h: Math.min(H, b.bottom) - Math.max(0, b.y) } : { x: 0, y: 0, w: W, h: H }; if (region.w < 100 || region.h < 60) region = { x: 0, y: 0, w: W, h: H };
+      // Windows shows protected pictures by another way, which cannot lean. Those stay square to the viewer behind the opening.
+      flat = !v || !!v.mediaKeys; root.style.setProperty('transform', was || 'none', 'important');
+      const k = Math.min(S.w / region.w, S.h / region.h); opening.scale.set(region.w * k, region.h * k, 1);
+    }
+    const M = new T.Matrix4(), at = new T.Matrix4(), V = new T.Vector4();
+    function turn(W, H) {
+      const r = region, sw = opening.scale.x, sh2 = opening.scale.y, x0 = opening.position.x, y0 = opening.position.y, z0 = opening.position.z; M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); let css;
+      if (!flat) {
+        at.set(sw / r.w, 0, 0, x0 - sw / 2 - r.x * sw / r.w, 0, -sh2 / r.h, 0, y0 + sh2 / 2 + r.y * sh2 / r.h, 0, 0, 1, z0, 0, 0, 0, 1); M.multiply(at); const e = M.elements, X = i => (e[i] + e[i + 3]) * W / 2, Y = i => (e[i + 3] - e[i + 1]) * H / 2;
+        css = `matrix3d(${[X(0), Y(0), 0, e[3], X(4), Y(4), 0, e[7], 0, 0, 1, 0, X(12), Y(12), 0, e[15]].map(n => +n.toPrecision(9)).join()})`;
+      } else {
+        // The smallest upright rectangle around what can be seen of the opening.
+        let p = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([a, b]) => { V.set(x0 + a * sw / 2, y0 + b * sh2 / 2, z0, 1).applyMatrix4(M); return [V.x, V.y, V.w]; }); const q = []; p.forEach((a, i) => { const b = p[(i + 1) % 4], E = .1; if (a[2] > E) q.push(a); if (a[2] > E !== b[2] > E) { const t = (E - a[2]) / (b[2] - a[2]); q.push(a.map((n, j) => n + (b[j] - n) * t)); } });
+        if (!q.length) return; const lim = n => Math.max(-4, Math.min(4, n)), xs = q.map(a => (lim(a[0] / a[2]) + 1) * W / 2), ys = q.map(a => (1 - lim(a[1] / a[2])) * H / 2), L = Math.min(...xs), U = Math.min(...ys), kx = Math.max(.01, (Math.max(...xs) - L) / r.w), ky = Math.max(.01, (Math.max(...ys) - U) / r.h);
+        css = `matrix(${[kx, 0, 0, ky, L - r.x * kx, U - r.y * ky].map(n => +n.toFixed(5)).join()})`;
+      }
+      if (css !== was) root.style.setProperty('transform', was = css, 'important');
+    }
+
+    /* ---- sounds, made here and quiet ---- */
+    let ac = null; const wake = () => { try { ac ||= new AudioContext(); ac.resume(); } catch { } };
+    function sound(kind, from) {
+      if (!ac || ac.state !== 'running' || o.quiet) return; const far = from ? Math.hypot(from.x - me.x, from.y - me.y, from.z - me.z) : 0, loud = .16 / (1 + far * far / 30); if (loud < .004) return; const t = ac.currentTime, g = ac.createGain(); g.connect(ac.destination);
+      const [type, a, b, long, k] = { dart: ['square', 480, 90, .09, .7], hit: ['sine', 900, 1500, .12, 1], got: ['sine', 420, 170, .18, 1.2], down: ['triangle', 500, 70, .6, 1.3], sit: ['sine', 130, 70, .14, .9], step: ['sine', 95, 45, .06, .55], click: ['triangle', 620, 420, .05, .5] }[kind]; const s = ac.createOscillator(); s.type = type; s.frequency.setValueAtTime(a, t); s.frequency.exponentialRampToValueAtTime(b, t + long); g.gain.setValueAtTime(loud * k, t); g.gain.exponentialRampToValueAtTime(.0005, t + long); s.connect(g); s.start(t); s.stop(t + long);
+    }
+
+    /* ---- keys and mouse ---- */
+    const locked = () => document.pointerLockElement === box || sh.pointerLockElement === canvas, busy = () => !menu.hidden || typing;
+    async function grab() { wake(); menu.hidden = true; canvas.focus({ preventScroll: true }); try { await canvas.requestPointerLock(); free = false; } catch { free = true; } } // without it, dragging turns the view
+    function pause() { keys.clear(); menu.hidden = false; drawMenu(); if (locked()) document.exitPointerLock(); menu.querySelector('button')?.focus(); }
+    function drawMenu() {
+      const b = (text, go, c) => el('button', { type: 'button', class: c, onclick: go }, text), leave = go => { out.go = go; }, k = (key, text) => [el('dt', {}, el('kbd', {}, key)), el('dd', {}, text)];
+      menu.replaceChildren(el('div', { class: 'card', role: 'dialog', 'aria-label': w('The cinema') }, el('h1', {}, w('The cinema')), el('p', {}, news.people.length ? news.people.map(p => p.name).join(', ') : w('You have the place to yourself.')),
+        el('div', { class: 'acts' }, b(w('Walk around'), grab, 'main'), b(w('Choose something to watch'), () => leave('browse')), o.page && b(w('Show the page itself'), () => leave('page')), news.host !== false && b(news.darts ? w('Put the foam blasters away') : w('Hand out foam blasters'), () => { out.darts = !news.darts; news.darts = !news.darts; drawMenu(); }), b(w('Leave the cinema'), () => leave('leave'))),
+        el('dl', {}, k('W A S D', w('Walk')), k(w('Mouse'), w('Look around')), k('E', w('Sit down or stand up')), k(w('Shift'), w('Run')), k(w('Space'), w('Jump')), k('F', w('Foam blaster')), k('T', w('Talk')), k('1 – 8', CHEERS.slice(0, 4).join(' ') + ' …'), k('K', w('Play or pause')), k(w('Click'), w('Press the controls under the screen')), k('V', w('See yourself')), k('Tab', w('Who is here')), k('M', w('This menu')))));
+    }
+    const talk = on => { typing = on; form.hidden = !on; if (on) { keys.clear(); document.exitPointerLock(); input.value = ''; input.focus(); } else grab(); };
+    form.addEventListener('submit', e => { e.preventDefault(); const t = input.value.trim(); if (t) { out.say = t; mine.say(t, time); } talk(false); });
+    function sit() {
+      if (me.down) return; const taken = [...others.values()].map(p => p.to?.seat ?? -1);
+      if (me.seat >= 0) { Object.assign(me, R.beside(me.seat), { vx: 0, vz: 0, vy: 0, ground: true, seat: -1 }); zoom = 0; } else { const n = R.seatNear(me, taken); if (n < 0) return; const s = R.seats[n]; Object.assign(me, { x: s.x, y: s.y, z: s.z, seat: n, armed: false, vx: 0, vz: 0, yaw: Math.atan2(s.x - S.x, s.z - S.z), pitch: 0 }); me.pitch = Math.atan2(S.y - s.y - 1.2, Math.hypot(s.x - S.x, s.z - S.z)); zoom = 1; } sound('sit');
+    }
+    function shoot() {
+      if (!me.armed || me.down || me.seat >= 0 || time - shotAt < .26 || !news.darts) return; shotAt = time; const d = new T.Vector3(0, 0, -1).applyQuaternion(cam.getWorldQuaternion(new T.Quaternion())), a = { x: me.x, y: me.y + R.EYE - .06, z: me.z };
+      launch(a, d, news.me ?? -1); acts.push({ k: 'dart', o: [a.x, a.y, a.z].map(n => +n.toFixed(2)), d: [d.x, d.y, d.z].map(n => +n.toFixed(3)) }); sound('dart');
+    }
+    function launch(a, d, by) { const m = CinemaPeople.foam(), it = R.dart(a, d, by); scene.add(m); darts.push({ it, m }); if (darts.length > 60) { const x = darts.shift(); scene.remove(x.m); CinemaPeople.gone(x.m); } }
+    const DO = { KeyE: sit, KeyF: () => { if (news.darts && me.seat < 0 && !me.down) me.armed = !me.armed; }, KeyT: () => talk(true), KeyM: pause, KeyK: () => { out.play = true; }, KeyV: () => { behind = !behind; } };
+    /* On a page of a service these keys must not reach its player, where Space would pause the film. */
+    function key(e) {
+      if (over || !o.page && sh.activeElement == null) return; const down = e.type === 'keydown'; if (/^F\d+$/.test(e.key) || e.ctrlKey || e.altKey || e.metaKey) return; e.stopImmediatePropagation();
+      if (typing) { if (down && e.key === 'Escape') { e.preventDefault(); talk(false); } return; } if (!menu.hidden) { if (down && e.code === 'KeyM') grab(); return; }
+      if (e.code === 'Escape') { if (down && free) pause(); return; } e.preventDefault(); if (e.code === 'Tab') { score.hidden = !down; if (down) drawScore(); return; } if (!down) { keys.delete(e.code); return; } if (e.repeat) return; wake(); keys.add(e.code); DO[e.code]?.(); const n = /^Digit([1-8])$/.exec(e.code); if (n) { const c = CHEERS[n[1] - 1]; if (time - tired > .35) { tired = time; out.cheer = c; mine.cheer(c); } }
+    }
+    for (const t of ['keydown', 'keyup', 'keypress']) addEventListener(t, key, true);
+    const look = (x, y) => { const k = .0021 * fov / 62; me.yaw -= x * k; me.pitch = Math.max(-1.5, Math.min(1.5, me.pitch - y * k)); };
+    const move = e => { const b = canvas.getBoundingClientRect(); spot = { x: (e.clientX - b.left) / b.width * 2 - 1, y: 1 - (e.clientY - b.top) / b.height * 2 }; if (locked()) look(e.movementX, e.movementY); else if (free && e.buttons & 1 && !busy()) look(-e.movementX * 1.6, -e.movementY * 1.6); };
+    const lock = () => { if (!locked() && !typing && !over && menu.hidden && !free) pause(); }, blur = () => keys.clear();
+    for (const t of ['pointermove', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'contextmenu', 'wheel']) box.addEventListener(t, e => e.stopPropagation(), { passive: true }); canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('pointerdown', e => { wake(); if (busy()) return; if (locked() || free) { if (e.button === 0) { if (free) { move(e); pointAt(); } if (!press()) shoot(); } } else grab(); }); canvas.addEventListener('wheel', e => { if (me.seat >= 0) zoom = Math.max(-.6, Math.min(1.35, zoom - Math.sign(e.deltaY) * .12)); }, { passive: true }); canvas.addEventListener('contextmenu', e => e.preventDefault());
+    document.addEventListener('pointerlockchange', lock); addEventListener('blur', blur);
+
+    /* ---- what others did ---- */
+    const nameOf = id => id === news.me ? w('You') : others.get(id)?.name || w('Someone'), vec = a => Array.isArray(a) && a.length === 3 && a.every(n => Number.isFinite(n) && Math.abs(n) < 100) ? { x: a[0], y: a[1], z: a[2] } : null;
+    function line(who, text) { const p = el('p', {}, who && el('b', {}, who), String(text).slice(0, 300)); lines.append(p); while (lines.children.length > 5) lines.firstChild.remove(); setTimeout(() => { p.style.opacity = 0; setTimeout(() => p.remove(), 450); }, 8000); }
+    function heard(id, a) {
+      const p = others.get(id); if (!p || !a) return;
+      if (a.k === 'dart' && news.darts) { const from = vec(a.o), d = vec(a.d); if (from && d && Math.abs(Math.hypot(d.x, d.y, d.z) - 1) < .05 && Math.hypot(from.x - p.now.x, from.z - p.now.z) < 4 && time - p.shot > .12) { p.shot = time; launch(from, d, id); sound('dart', from); } }
+      else if (a.k === 'hit' && a.to === news.me && news.darts && !me.down && me.seat < 0 && time - p.struck > .12) { p.struck = time; me.hurtAt = time; me.life--; hurt.animate([{ opacity: .75 }, { opacity: 0 }], 380); sound('got'); if (me.life <= 0) { me.down = 3.2; me.armed = false; acts.push({ k: 'down', by: id }); fell(news.me, id); } }
+      else if (a.k === 'down') fell(id, a.by);
+    }
+    function fell(who, by) { scores.set(by, (scores.get(by) || 0) + 1); line('', `${nameOf(by)} → ${nameOf(who)}`); sound('down', who === news.me ? null : others.get(who)?.now); if (!score.hidden) drawScore(); }
+    const drawScore = () => score.replaceChildren(el('h2', {}, w('Who is here')), ...[{ id: news.me, name: w('You') }, ...news.people].map(p => el('div', {}, el('span', {}, p.name), el('b', {}, String(scores.get(p.id) || 0)))));
+    function step(n) {
+      if (n.pos != null && (!news.playing || Math.abs(n.pos - where()) > 1.2 || n.playing !== news.playing)) { news.pos = n.pos; heardAt = time; } delete n.pos;
+      const had = JSON.stringify([news.people.map(p => p.name), news.darts, news.host]); news = { ...news, ...n }; if (!news.darts) me.armed = false; film = !!o.page; announce();
+      const here = new Set(news.people.map(p => p.id)); for (const [id, p] of others) if (!here.has(id)) { p.it.away(); others.delete(id); }
+      for (const p of news.people) { let x = others.get(p.id); const look = CinemaPeople.tidy(p.look), same = JSON.stringify(look); if (x && (x.same !== same || x.name !== p.name)) { x.it.away(); others.delete(p.id); x = null; } if (!x) { x = { name: p.name, same, it: CinemaPeople.make(scene, p.name, look, world.glow), now: null, to: null, shot: 0, struck: 0 }; x.it.show(false); others.set(p.id, x); } }
+      for (const [id, a] of Object.entries(n.at || {})) { const p = others.get(+id), s = R.unpack(a); if (!p || !s) continue; p.to = s; p.since = time; if (!p.now || Math.hypot(s.x - p.now.x, s.y - p.now.y, s.z - p.now.z) > 5) p.now = { ...s, pace: 0 }; if (s.seat >= 0 && s.seat === me.seat && +id < news.me) sit(); }
+      for (const [id, a] of n.acts || []) heard(id, a);
+      for (const l of n.lines || []) { const p = others.get(l.id); if (l.cheer) p?.it.cheer(l.text); else { if (p) p.it.say(l.text, time); line(l.who, l.text); } } n.lines = n.acts = n.at = undefined; news.lines = news.acts = news.at = undefined;
+      if (!menu.hidden && had !== JSON.stringify([news.people.map(p => p.name), news.darts, news.host])) drawMenu();
+      const flags = (me.seat >= 0 ? R.SIT : 0) | (me.armed ? R.ARMED : 0) | (me.down ? R.DOWN : 0), r = { ...out, at: R.pack({ ...me, flags }), acts, behind, scores: Object.fromEntries(scores) }; out = {}; acts = []; return r;
+    }
+
+    /* ---- every frame ---- */
+    const size = () => { const b = o.page ? { left: 0, top: 0, width: innerWidth, height: innerHeight } : o.area(); if (!o.page) Object.assign(box.style, { left: b.left + 'px', top: b.top + 'px', right: 'auto', bottom: 'auto', width: b.width + 'px', height: b.height + 'px' }); return [Math.max(2, b.width), Math.max(2, b.height)]; };
+    let sized = '';
+    function frame(now) {
+      if (over) return; requestAnimationFrame(frame); const dt = Math.min(.1, (now - last) / 1000); last = now; time += dt; const [W, H] = size(), key = `${W}x${H}x${ratio}`; if (key !== sized) { sized = key; gl.setPixelRatio(ratio); gl.setSize(W, H, false); cam.aspect = W / H; lookAt = 0; }
+      if (o.page && now - lookAt > 2000) { lookAt = now; measure(); }
+      const f = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0), s = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0), sin = Math.sin(me.yaw), cos = Math.cos(me.yaw), still = busy() || me.down;
+      if (me.down && (me.down -= dt) <= 0) Object.assign(me, R.person(R.SPAWNS[Math.floor(Math.random() * R.SPAWNS.length)]), { down: 0, life: FULL, yaw: 0, pitch: 0 });
+      if (me.life < FULL && !me.down && time - me.hurtAt > 7) { me.life = FULL; }
+      if (me.seat < 0) R.walk(me, still ? { x: 0, z: 0 } : { x: s * cos - f * sin, z: -s * sin - f * cos, run: keys.has('ShiftLeft') || keys.has('ShiftRight'), jump: keys.has('Space') }, dt); else if (!still && (f || s)) sit();
+      const pace = me.seat < 0 ? Math.hypot(me.vx, me.vz) : 0; if (pace > 1 && me.ground && (frame.gone = (frame.gone || 0) + pace * dt) > 1.7) { frame.gone = 0; sound('step'); }
+      // Steps are smoothed for the eye.
+      eye += (me.y - eye) * (Math.abs(me.y - eye) > 1.2 ? 1 : 1 - Math.exp(-dt * 14)); const tall = me.down ? .5 : me.seat >= 0 ? 1.2 : R.EYE; cam.position.set(me.x, eye + tall, me.z); cam.rotation.set(me.pitch, me.yaw, me.down ? .5 : 0);
+      if (behind) { const back = new T.Vector3(0, 0, 1).applyEuler(cam.rotation), a = { x: me.x, y: eye + tall + .25, z: me.z }, b = { x: a.x + back.x * 3, y: a.y + back.y * 3, z: a.z + back.z * 3 }; let t = 1; for (const q of R.solids) { if (q.look === 'none') continue; const m = R.meets(a, b, q, .12); if (m != null && m < t) t = m; } cam.position.set(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t); }
+      const far = Math.hypot(me.x - S.x, me.z - S.z), fill = 2 * Math.atan(Math.max(opening.scale.y / 2, opening.scale.x / 2 / (W / H)) * 1.24 / far) * 180 / Math.PI, want = me.seat >= 0 && !behind ? Math.max(14, Math.min(85, 62 + (fill - 62) * zoom)) : 62; fov += (want - fov) * (1 - Math.exp(-dt * 7)); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+      mine.show(behind); mine.update({ ...me, y: eye, pace, flags: (me.seat >= 0 ? R.SIT : 0) | (me.armed ? R.ARMED : 0) | (me.down ? R.DOWN : 0) }, dt, time); if (!behind) mine.show(false);
+      held.visible = me.armed && !behind && !me.down; const kick = Math.max(0, 1 - (time - shotAt) * 7); held.position.set(.15, -.125 + Math.sin(time * 9) * Math.min(1, pace / 4) * .008, -.34 + kick * .05); held.rotation.x = kick * .12;
+      for (const p of others.values()) { const t = p.to; if (!t) continue; const q = p.now, k = 1 - Math.exp(-dt * 11), x = q.x, z = q.z; for (const a of ['x', 'y', 'z', 'pitch']) q[a] += (t[a] - q[a]) * k; q.yaw += Math.atan2(Math.sin(t.yaw - q.yaw), Math.cos(t.yaw - q.yaw)) * k; q.flags = t.flags; q.pace += (Math.hypot(q.x - x, q.z - z) / Math.max(dt, .001) - q.pace) * Math.min(1, dt * 8); p.it.show(true); p.it.update(q, dt, time); }
+      const marks = [...others].filter(([, p]) => p.now).map(([id, p]) => ({ id, x: p.now.x, y: p.now.y, z: p.now.z, safe: !!(p.now.flags & (R.SIT | R.DOWN)) })); if (news.me != null) marks.push({ id: news.me, x: me.x, y: me.y, z: me.z, safe: me.seat >= 0 });
+      for (let i = darts.length - 1; i >= 0; i--) { const d = darts[i]; if (!d.stuck) { const h = R.fly(d.it, dt, marks); if (h?.wall) { d.stuck = time + 8; if (d.it.by === (news.me ?? -1) && !round?.done && R.struck(d.it, goal)) { d.stuck = 1e-9; scored(); } } else if (h) { if (d.it.by === news.me) { acts.push({ k: 'hit', to: h.person }); aim.classList.add('hit'); setTimeout(() => aim.classList.remove('hit'), 130); } others.get(h.person)?.it.hit(); sound('hit', d.it); d.stuck = 1e-9; } d.m.position.set(d.it.x, d.it.y, d.it.z); d.m.lookAt(d.it.x - d.it.vx, d.it.y - d.it.vy, d.it.z - d.it.vz); } if (d.stuck && time > d.stuck || d.it.age > 5) { scene.remove(d.m); CinemaPeople.gone(d.m); darts.splice(i, 1); } }
+      opening.visible = film; poster.visible = !film; world.tick(dt, film && news.playing, time); if (film && region) turn(W, H); gl.render(scene, cam);
+      const near = !busy() && !me.down && !(me.armed && me.z > 9) ? pointAt() : (over3 = null, false); drawDesk(); practice(dt); canvas.style.cursor = free && over3 ? 'pointer' : ''; aim.classList.toggle('on', !!over3);
+      aim.hidden = busy() || (free ? me.seat >= 0 : me.seat >= 0 && !near) || behind && !me.armed; aim.classList.toggle('armed', me.armed); life.hidden = !me.armed && me.life === FULL; if (life.dataset.n !== String(me.life)) { life.dataset.n = me.life; life.replaceChildren(...Array.from({ length: FULL }, (_, i) => el('i', { class: i < me.life ? 'on' : '' }))); }
+      if (!busy() && me.seat < 0 && !me.down) { const n = R.seatNear(me, [...others.values()].map(p => p.to?.seat ?? -1)); tell(n >= 0 ? 'sit' : ''); } else tell(me.seat >= 0 && !busy() && time - (frame.satAt ||= time) < 5 ? 'up' : ''); if (me.seat < 0) frame.satAt = 0;
+      // A slower PC gets fewer pixels instead of fewer pictures a second.
+      took += dt; if (++frames === 90) { const a = took / frames; if (a > 1 / 42 && ratio > .6) ratio = Math.max(.6, ratio * .85); frames = took = 0; }
+    }
+    let told = ''; function tell(k) { if (k === told) return; told = k; hint.hidden = !k; if (k) hint.replaceChildren(el('kbd', {}, 'E'), k === 'sit' ? w('Sit down') : w('Stand up')); }
+    function stop() {
+      if (over) return; over = true; if (locked()) document.exitPointerLock(); for (const t of ['keydown', 'keyup', 'keypress']) removeEventListener(t, key, true); document.removeEventListener('pointerlockchange', lock); removeEventListener('blur', blur); box.remove(); scene.traverse(x => { x.geometry?.dispose(); for (const m of [x.material].flat()) { m?.map?.dispose(); m?.dispose(); } }); gl.dispose(); gl.forceContextLoss(); ac?.close();
+      if (o.page) { before == null ? root.removeAttribute('style') : root.setAttribute('style', before); if (window.__foyer) window.__foyer.covered = false; dispatchEvent(new Event('resize')); }
+    }
+    announce(); if (o.walking) { menu.hidden = true; canvas.focus({ preventScroll: true }); free = true; grab(); } else { drawMenu(); menu.querySelector('button').focus({ preventScroll: true }); } requestAnimationFrame(frame);
+    return { step, stop, test: { me, others, world, cam, darts, opening, get ratio() { return ratio; }, get flat() { return flat; }, set flat(v) { flat = v; }, sit, shoot, grab, keys, sh, get region() { return region; }, gl } };
+  }
+  return { open };
+})();

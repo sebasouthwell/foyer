@@ -30,9 +30,11 @@ public static class Imports
 
     /// <summary>What is in place. Those added or removed since Foyer started take effect the next time.</summary>
     public static List<Import> All { get; private set; } = Read();
-    static readonly string AtStart = Mark();
+    static string AtStart = Mark();
+    /// <summary>What was just added is in use already, so it needs no restart.</summary>
+    public static void InUse(string before) { if (before == AtStart) AtStart = Mark(); }
     public static bool NeedsRestart => Mark() != AtStart;
-    static string Mark() => string.Join('|', All.Where(i => i.Apps.Any(a => a.Kind != "skin")).Select(i => i.Id + i.Commit).Order()); // skins need no restart
+    public static string Mark() => string.Join('|', All.Where(i => i.Apps.Any(a => a.Kind != "skin")).Select(i => i.Id + i.Commit).Order()); // skins need no restart
 
     static List<Import> Read()
     {
@@ -123,6 +125,9 @@ public static class Imports
         if (new FileInfo(file).Length > MaxZip) throw new InvalidDataException(Say("That file is too big to be made for Foyer."));
         return Unzip(new MemoryStream(File.ReadAllBytes(file)), Id(Path.GetFileNameWithoutExtension(file)), "", Path.GetFileName(file), false);
     });
+
+    /// <summary>An extra of Foyer's own, whose fingerprint has been checked.</summary>
+    internal static Import LookAtOwn(MemoryStream zip, string id) => Unzip(zip, id, "", "Foyer", false);
 
     static Import Unzip(MemoryStream file, string id, string url, string from, bool github)
     {

@@ -1,0 +1,39 @@
+{
+  "$schema": "../../docs/foyer.schema.json",
+  "foyer": 1,
+  "id": "gallery",
+  "kind": "skin",
+  "name": "Gallery",
+  "version": "1.0.0",
+  "needs": "1.3.0",
+  "description": "A museum after hours: everything framed, lit and labelled",
+  "skin": {
+    "colours": {
+      "night": "#211b1a",
+      "wall": "#2f2725",
+      "velvet": "#4a3b36",
+      "seam": "#6a564c",
+      "paper": "#f7f1e6",
+      "mist": "#c6b6a4",
+      "bulb": "#dcb565"
+    },
+    "text": "Foyer",
+    "lettering": "plain",
+    "capitals": true,
+    "spacing": 0.16,
+    "font": "letters.woff2",
+    "icon": "icon.png",
+    "framed": [
+      "film",
+      "tv"
+    ],
+    "effects": [
+      {
+        "kind": "dust",
+        "colour": "#ffe9bd",
+        "amount": 0.28,
+        "speed": 0.2
+      }
+    ]
+  }
+}

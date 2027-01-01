@@ -80,6 +80,7 @@ public partial class MainWindow : IHost
         return null;
     }
     async Task IHost.OpenPage(string url) { if (Services.IsWeb(url)) await OpenUrl(url); }
+    async Task<JsonNode?> IHost.OnPage(Module from, string script) => from.Manifest.Needs.Contains("pages") && _active is { } v ? await v.Fetch(script) : null;
     List<string>? _only;
     /// <summary>The services that searches and lists look in: those shown, or fewer while something narrows them.</summary>
     IEnumerable<Service> Searched => _only == null ? Shown : Shown.Where(s => s.Module != null || _only.Contains(s.Id));

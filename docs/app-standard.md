@@ -100,6 +100,12 @@ To control a browser extension that people have added themselves, make a module 
 
 A module can have a button in the side menu and a panel beside the page: `OwnPanel` in its class says so, and `panel` in `pc.js` draws it. On the phone, `card()` gives something to show under what plays and on the home screen. `PictureSites` names other places the phone may load pictures from. `modules/watch-together` is an example.
 
+## Data between people in a party
+
+In `pc.js`, `modules.get('watch-together').channel('<id>', { receive(from, data), changed(), line(chat) })` lets a module talk to the same module of others in the party. It gives `{ send(data, quick), close(), ids, me, can }`. Data goes only to those who opened the same channel. `quick` is for what is out of date a moment later, and may get lost. At most 90 messages a second and 4000 characters each are passed on. What arrives was written by someone else's PC, so check it. From Foyer 1.3.0.
+
+To run a script on the page on screen, C# uses `Host.OnPage(this, script)`, and the app has `pages` in `uses`. `extras/virtual-cinema` does both.
+
 ## Skins
 
 A skin is data: a `foyer.json` with `"kind": "skin"` and a `skin` part, plus pictures and a font beside it. It has no scripts or style sheets, so it cannot run anything, and only `.png`, `.jpg`, `.webp`, `.woff2`, `.ttf` and `font-licence.txt` are taken from an import. `skins/premiere` is a small example.
@@ -112,6 +118,7 @@ A skin is data: a `foyer.json` with `"kind": "skin"` and a `skin` part, plus pic
 | `effects` | Up to six: `mist`, `embers`, `dust`, `rain`, `snow`, `lightning`, `sigils`, `glitch`, `shatter`, each with `colour`, `amount` and `speed` (0 to 1) |
 | `dim` | How far posters sink into the dark until pointed at, 0 to 0.6 |
 | `antique` | Kinds of title to show as old bound volumes |
+| `framed` | Kinds of title that hang in picture frames, each under a small lamp with a plate below (`film`, `tv`). From Foyer 1.3.0 |
 | `held` | Kinds of title whose covers hang frozen in crystal, each under a sigil of its own, until pointed at |
 | `genres` | A `colour` and `effect` while a title of that genre is looked at: `horror`, `thriller`, `science-fiction`, `fantasy`, `crime`, `romance`, `history`, `documentary`, `family`, `comedy`, `action`, `drama` |
 

@@ -141,8 +141,8 @@ button{transition:background-color .15s,transform .15s}.keys button,.quad button
 #eps li button{border-radius:14px}#eps li [aria-current]{background:color-mix(in srgb, var(--bulb) 12%, transparent);margin:0 -12px;width:calc(100% + 24px);padding-left:12px;padding-right:12px}
 /* The skin's layers, for a phone: blending over the whole page, or a filter on every poster, would have it all drawn again for each frame. */
 body #effects{mix-blend-mode:normal}
-.tile:not([data-old],[data-held]) .art{isolation:isolate}.tile:not([data-old],[data-held]) .art>img:not(.badge){filter:none;transition:none}.tile:not([data-old],[data-held]) .art>:is(.badge,i,.words){z-index:1}
-.tile:not([data-old],[data-held]) .art::after{content:"";position:absolute;inset:0;background:#000;opacity:calc(1 - var(--dim,1));pointer-events:none}.tile:not([data-old],[data-held]):active .art::after{opacity:0}
+.tile:not([data-old],[data-held],[data-framed]) .art{isolation:isolate}.tile:not([data-old],[data-held],[data-framed]) .art>img:not(.badge){filter:none;transition:none}.tile:not([data-old],[data-held],[data-framed]) .art>:is(.badge,i,.words){z-index:1}
+.tile:not([data-old],[data-held],[data-framed]) .art::after{content:"";position:absolute;inset:0;background:#000;opacity:calc(1 - var(--dim,1));pointer-events:none}.tile:not([data-old],[data-held],[data-framed]):active .art::after{opacity:0}
 /* Scrolling: nothing here may be blurred, masked or laid out again while the page moves. The small player lies over the end of the
    list and takes no room of its own, so the list keeps its height when it comes and goes. */
 #scroll{padding-bottom:98px}#mini{z-index:4;height:70px;margin-top:-78px}#nav{z-index:4}

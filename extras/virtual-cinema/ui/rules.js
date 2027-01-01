@@ -1,0 +1,119 @@
+'use strict';
+/* The cinema without any picture: what is solid, where the seats are, how people move and what a dart hits. No side effects, so that
+   it can be tested by itself. Metres; y is up and the screen is at the far end, towards -z. */
+const CinemaRules = (() => {
+  const box = (x0, x1, y0, y1, z0, z1, look, extra) => ({ x0, x1, y0, y1, z0, z1, look, ...extra });
+  const UP = 2.7, ROWS = 7, DEEP = 1.6, FIRST = -4, STEP = .45;   // UP: how high the back row and the other rooms are
+  const SCREEN = { x: 0, y: 4.55, z: -13.72, w: 12.6, h: 7.0875 };
+  const BAR = { x: 0, y: .71, z: -12.36, w: 5.8, h: .58 }; // the controls, on the front of the stage under the screen
+  /* For practice, on the walls of the arena; turn is the way each one faces. */
+  const TARGETS = [[35.94, 5.3, 12, -1], [35.94, 4.7, 26, -1], [18, 5.5, 8.06, 0], [29, 4.9, 8.06, 0], [20, 5.1, 29.94, 2], [31, 5.6, 29.94, 2]].map(([x, y, z, q]) => ({ x, y, z, turn: q * Math.PI / 2 }));
+  /* Where a look from p along d meets the controls: 0 to 1 from the left and from the top, or null. near takes in what is around them too. */
+  const pointed = (p, d, near = 0) => { if (d.z > -.01 || p.z < BAR.z || p.z > 9.9) return null; const t = (BAR.z - p.z) / d.z, u = (p.x + d.x * t - BAR.x) / BAR.w + .5, v = .5 - (p.y + d.y * t - BAR.y) / BAR.h; return u >= -near && u <= 1 + near && v >= -near * 3 && v <= 1 + near * 3 ? { u, v } : null; };
+  const struck = (d, n) => { const t = TARGETS[n]; return Math.hypot(d.x - t.x, d.y - t.y, d.z - t.z) < .72; };
+
+  const solids = [
+    // ---- the auditorium: x -9..9, z -14..10 ----
+    box(-9, 9, -1, 0, -14, FIRST + DEEP, 'carpet'),
+    ...Array.from({ length: ROWS - 1 }, (_, i) => box(-9, 9, -1, STEP * (i + 1), FIRST + DEEP * (i + 1), i === ROWS - 2 ? 10 : FIRST + DEEP * (i + 2), 'carpet')),
+    box(-9.4, -9, -1, 10, -14, 10, 'drape'), box(9, 9.4, -1, 10, -14, 10, 'drape'), box(-9.4, 9.4, -1, 10, -14.4, -14, 'black'),
+    box(-9.4, 9.4, 10, 10.3, -14.4, 10.4, 'black'),
+    box(-7, 7, 0, .7, -14, -12.4, 'stage'),
+    // the wall behind the last row, with a door at each side
+    box(-9.4, -8.3, UP, 10, 10, 10.4, 'drape'), box(-6.3, 6.3, UP, 10, 10, 10.4, 'drape'), box(8.3, 9.4, UP, 10, 10, 10.4, 'drape'),
+    box(-8.3, -6.3, UP + 2.7, 10, 10, 10.4, 'drape'), box(6.3, 8.3, UP + 2.7, 10, 10, 10.4, 'drape'),
+    // ---- the lobby: x -12..12, z 10.4..25 ----
+    box(-12, 12, UP - .5, UP, 10, 25, 'marble'), box(-12, 12, UP + 4.8, UP + 5.1, 10.4, 25, 'plaster'),
+    box(-12.4, -12, UP, UP + 4.8, 10, 25.4, 'panel'), box(-12.4, 12.4, UP, UP + 4.8, 25, 25.4, 'panel'),
+    box(-12.4, -9.4, UP, UP + 4.8, 10, 10.4, 'panel'), box(9.4, 12.4, UP, UP + 4.8, 10, 10.4, 'panel'),
+    box(12, 12.4, UP, UP + 4.8, 10, 16, 'panel'), box(12, 12.4, UP, UP + 4.8, 19, 25.4, 'panel'), box(12, 12.4, UP + 3, UP + 4.8, 16, 19, 'panel'),
+    box(-3.6, 3.6, UP, UP + 1.1, 21, 21.9, 'counter'), box(-3.6, -2.7, UP, UP + 1.1, 21.9, 24, 'counter'), box(2.7, 3.6, UP, UP + 1.1, 21.9, 24, 'counter'), box(-2.6, 2.6, UP, UP + 2.2, 24.3, 25, 'shelf'),
+    box(-11.2, -10.2, UP, UP + .48, 13, 16, 'sofa'), box(-11.7, -11.2, UP, UP + 1, 13, 16, 'sofa'), box(-9.3, -8.3, UP, UP + .4, 14, 15, 'table'),
+    ...[19.2, 20.7, 22.2].map(z => box(-11.9, -11, UP, UP + 1.9, z, z + .9, 'arcade')),
+    // ---- the arena: x 12.4..36, z 8..30 ----
+    box(12, 36, UP - .5, UP, 8, 30, 'court'), box(12.4, 36, UP + 7, UP + 7.3, 8, 30, 'black'),
+    box(12.4, 36.4, UP, UP + 7, 7.6, 8, 'brick'), box(12.4, 36.4, UP, UP + 7, 30, 30.4, 'brick'), box(36, 36.4, UP, UP + 7, 8, 30, 'brick'),
+    box(12, 12.4, UP, UP + 7, 7.6, 10, 'brick'), box(12, 12.4, UP, UP + 7, 25.4, 30.4, 'brick'), box(12, 12.4, UP + 4.8, UP + 7, 10, 25.4, 'brick'),
+    // somewhere to hide: a raised middle with steps, and crates around it
+    box(21, 27, UP, UP + 1.5, 16.5, 21.5, 'deck'), box(20, 21, UP, UP + 1, 17.5, 20.5, 'deck'), box(19, 20, UP, UP + .5, 17.5, 20.5, 'deck'), box(27, 28, UP, UP + 1, 17.5, 20.5, 'deck'), box(28, 29, UP, UP + .5, 17.5, 20.5, 'deck'),
+    box(23, 25, UP + 1.5, UP + 2.5, 18.6, 19.4, 'crate'),
+    ...[[15.5, 11], [15.5, 26], [32, 11], [32, 26], [23.3, 10.5], [23.3, 26.4], [33.4, 18.5]].map(([x, z], i) => box(x, x + 1.4, UP, UP + 1.4, z, z + 1.4, 'crate', { tint: i })),
+    ...[[16.9, 11.2], [30.6, 26.2], [24.7, 26.4]].map(([x, z], i) => box(x, x + 1.1, UP, UP + 1, z, z + 1.1, 'crate', { tint: i + 3 })),
+    ...[[18.5, 14], [29.3, 14], [18.5, 23.6], [29.3, 23.6]].map(([x, z]) => box(x, x + 2.4, UP, UP + 1.25, z, z + .35, 'barrier')),
+  ];
+  /* Each row is one solid, so that people walk along it and not through it. */
+  const seats = [];
+  for (let r = 0; r < ROWS; r++) {
+    const floor = STEP * r, z = FIRST + DEEP * r + 1.1;
+    for (let n = 0; n < 12; n++) seats.push({ x: -6.05 + n * 1.1, y: floor, z });
+    solids.push(box(-6.65, 6.65, floor, floor + .62, z - .25, z + .3, 'none'), box(-6.65, 6.65, floor, floor + 1.02, z + .25, z + .42, 'none'));
+  }
+
+  const SIZE = .3, TALL = 1.72, LIFT = .52, EYE = 1.58;
+  const over = (p, s, r = SIZE) => p.x + r > s.x0 && p.x - r < s.x1 && p.z + r > s.z0 && p.z - r < s.z1;
+  const clear = (p, y) => !solids.some(s => over(p, s) && y + .001 < s.y1 && y + TALL > s.y0);
+  /* The highest thing a person could be standing on here, no more than a step above their feet. */
+  const ground = (p, reach = LIFT) => { let y = -9; for (const s of solids) if (s.y1 <= p.y + reach + .001 && s.y1 > y && over(p, s)) y = s.y1; return y; };
+
+  const person = at => ({ x: at.x, y: at.y, z: at.z, vx: 0, vy: 0, vz: 0, ground: true });
+  /* go: { x, z } along the floor, each -1..1 and already turned to where the person faces; run, jump. */
+  function walk(p, go, dt) {
+    for (let left = Math.min(dt, .25); left > 1e-6; left -= .02) tread(p, go, Math.min(left, .02)); return p;
+  }
+  function tread(p, go, dt) {
+    const most = Math.hypot(go.x, go.z) || 1, pace = (go.run ? 5.6 : 3.3) / Math.max(1, most), grip = 1 - Math.exp(-dt * (p.ground ? 12 : 3));
+    p.vx += (go.x * pace - p.vx) * grip; p.vz += (go.z * pace - p.vz) * grip;
+    if (go.jump && p.ground) { p.vy = 5; p.ground = false; }
+    for (const a of ['x', 'z']) {
+      const was = p[a], y = p.y; p[a] += p['v' + a] * dt; if (clear(p, p.y)) continue;
+      const up = ground(p); if (up > p.y && p.vy <= .5 && clear(p, up)) { p.y = up; p.ground = true; p.vy = 0; } else { p[a] = was; p.y = y; p['v' + a] = 0; }
+    }
+    const floor = ground(p, .05);
+    if (p.ground && p.vy <= 0) { const down = ground(p, .05); if (p.y - down <= LIFT) p.y = down; else p.ground = false; }
+    if (!p.ground) {
+      p.vy -= 14 * dt; const y = p.y + p.vy * dt;
+      if (p.vy <= 0 && y <= floor) { p.y = floor; p.vy = 0; p.ground = true; } else if (p.vy > 0 && !clear(p, y)) p.vy = 0; else p.y = y;
+    }
+    if (p.y < -5) Object.assign(p, person(SPAWNS[0])); // nobody should ever fall out, but if they do
+  }
+
+  /* When a line from a to b first meets a box, 0..1, or null. */
+  function meets(a, b, s, grow = 0) {
+    let t0 = 0, t1 = 1;
+    for (const k of ['x', 'y', 'z']) {
+      const lo = s[k + '0'] - grow, hi = s[k + '1'] + grow, d = b[k] - a[k];
+      if (Math.abs(d) < 1e-9) { if (a[k] < lo || a[k] > hi) return null; continue; }
+      let n = (lo - a[k]) / d, f = (hi - a[k]) / d; if (n > f) [n, f] = [f, n]; t0 = Math.max(t0, n); t1 = Math.min(t1, f); if (t0 > t1) return null;
+    }
+    return t0;
+  }
+  const PACE = 30, DROP = 3.5;
+  const dart = (from, way, by) => ({ x: from.x, y: from.y, z: from.z, vx: way.x * PACE, vy: way.y * PACE, vz: way.z * PACE, by, age: 0 });
+  /* Moves a dart. Gives { person } or { wall: true } once it has hit something, with the dart left there. people: [{ id, x, y, z, safe }] */
+  function fly(d, dt, people) {
+    const from = { x: d.x, y: d.y, z: d.z }; d.age += dt; d.vy -= DROP * dt; const to = { x: d.x + d.vx * dt, y: d.y + d.vy * dt, z: d.z + d.vz * dt };
+    let first = 2, what = null;
+    for (const s of solids) { const t = meets(from, to, s); if (t != null && t < first) { first = t; what = { wall: true }; } }
+    for (const p of people) { if (p.safe || p.id === d.by) continue; const t = meets(from, to, { x0: p.x - .34, x1: p.x + .34, y0: p.y, y1: p.y + 1.8, z0: p.z - .34, z1: p.z + .34 }); if (t != null && t < first) { first = t; what = { person: p.id }; } }
+    const t = Math.min(1, first); for (const k of ['x', 'y', 'z']) d[k] = from[k] + (to[k] - from[k]) * t; return what;
+  }
+
+  const SPAWNS = [[0, 14], [-4, 13.5], [4, 13.5], [-6.5, 18], [6.5, 18], [-2, 17], [2, 17], [8, 13], [-7, 12]].map(([x, z]) => ({ x, y: UP, z, yaw: 0 }));
+  /* The free seat closest to where someone is, if it is within reach. taken: numbers of seats. */
+  function seatNear(p, taken, reach = 1.5) {
+    let best = -1, far = reach; seats.forEach((s, i) => { if (taken.includes(i) || Math.abs(s.y - p.y) > .7) return; const d = Math.hypot(s.x - p.x, s.z - p.z); if (d < far) { far = d; best = i; } }); return best;
+  }
+  /* Where to stand after a seat: in front of it. */
+  const beside = n => { const s = seats[n]; return { x: s.x, y: s.y, z: s.z - .62 }; };
+
+  /* What goes to the others about a person, and back. Anything odd from outside becomes null. */
+  const SIT = 1, ARMED = 2, DOWN = 4, AWAY = 8;
+  const pack = p => [Math.round(p.x * 100), Math.round(p.y * 100), Math.round(p.z * 100), Math.round(p.yaw * 100), Math.round(p.pitch * 100), p.flags | 0, p.seat ?? -1];
+  function unpack(a) {
+    if (!Array.isArray(a) || a.length !== 7 || !a.every(n => Number.isFinite(n) && Math.abs(n) < 1e5)) return null;
+    const keep = (n, lo, hi) => Math.min(hi, Math.max(lo, n / 100)), seat = Math.round(a[6]);
+    return { x: keep(a[0], -40, 40), y: keep(a[1], -6, 12), z: keep(a[2], -40, 40), yaw: a[3] / 100, pitch: keep(a[4], -1.6, 1.6), flags: a[5] & 15, seat: seats[seat] ? seat : -1 };
+  }
+  return { solids, seats, SCREEN, BAR, TARGETS, pointed, struck, SPAWNS, UP, EYE, TALL, SIT, ARMED, DOWN, AWAY, person, walk, clear, ground, meets, dart, fly, seatNear, beside, pack, unpack };
+})();
+if (typeof module === 'object') module.exports = CinemaRules;

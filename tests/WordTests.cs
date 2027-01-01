@@ -22,7 +22,7 @@ public class WordTests
     static string Home(string file)
     {
         var at = Path.GetRelativePath(Root, file).Split(Path.DirectorySeparatorChar);
-        return at.Length > 2 && at[0] is "modules" or "services" or "skins" && Directory.Exists(Path.Combine(Root, at[0], at[1], "languages")) ? Path.Combine(at[0], at[1]) : "";
+        return at.Length > 2 && at[0] is "modules" or "services" or "skins" or "extras" && Directory.Exists(Path.Combine(Root, at[0], at[1], "languages")) ? Path.Combine(at[0], at[1]) : "";
     }
 
     static readonly Dictionary<string, SortedSet<string>> Texts = Collect();
@@ -31,8 +31,8 @@ public class WordTests
         var all = new Dictionary<string, SortedSet<string>> { [""] = new(StringComparer.Ordinal) };
         void Add(string file, string key) { var home = Home(file); if (!all.TryGetValue(home, out var set)) all[home] = set = new(StringComparer.Ordinal); set.Add(key); }
         IEnumerable<string> In(string folder, string kind) => Directory.Exists(Path.Combine(Root, folder)) ? Directory.GetFiles(Path.Combine(Root, folder), kind, SearchOption.AllDirectories).Where(f => !Regex.IsMatch(f, @"[\\/](bin|obj)[\\/]")) : [];
-        foreach (var f in In("ui", "*.js").Concat(In("modules", "*.js")).Concat(In("services", "*.js")).Concat(In("src", "*.cs")).Concat(In("modules", "*.cs")))
-            if (Path.GetFileName(f) is not ("words.js" or "Words.cs")) foreach (var k in Calls(File.ReadAllText(f), f.EndsWith(".cs"))) Add(f, k);
+        foreach (var f in In("ui", "*.js").Concat(In("modules", "*.js")).Concat(In("services", "*.js")).Concat(In("src", "*.cs")).Concat(In("modules", "*.cs")).Concat(In("extras", "*.js")).Concat(In("extras", "*.cs")))
+            if (Path.GetFileName(f) is not ("words.js" or "Words.cs" or "three.js")) foreach (var k in Calls(File.ReadAllText(f), f.EndsWith(".cs"))) Add(f, k);
         foreach (var f in In("ui", "*.html"))
         {
             var t = Regex.Replace(File.ReadAllText(f), @"<!--.*?-->|<head>.*?</head>|<(script|style|kbd)\b.*?</\1>", "", RegexOptions.Singleline);
@@ -45,6 +45,8 @@ public class WordTests
             if (j.TryGetProperty("description", out var d)) Add(f, d.GetString()!);
             if (j.TryGetProperty("service", out var s) && s.TryGetProperty("signOutNote", out var n)) Add(f, n.GetString()!);
         }
+        // An extra is offered before it is there with words of its own.
+        foreach (var f in In("extras", "foyer.json")) foreach (var k in new[] { "name", "description" }) all[""].Add(JsonDocument.Parse(File.ReadAllText(f)).RootElement.GetProperty(k).GetString()!);
         foreach (var (says, _) in Manifest.Uses.Values) all[""].Add(says);
         foreach (var (home, set) in all) if (home != "") set.ExceptWith(all[""]);
         return all;

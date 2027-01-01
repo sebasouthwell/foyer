@@ -88,22 +88,32 @@ public abstract class Module
     public static List<Module> FindAll()
     {
         var all = new List<Module>();
-        void Take(string dir, Func<Assembly> code, string ui, string? from)
-        {
-            try
-            {
-                var it = Manifest.Read(dir);
-                if (all.Any(x => x.Id == it.Id)) throw new InvalidDataException("there is one already");
-                if (it.Settings.Keys.FirstOrDefault(k => all.Any(x => x.Settings.ContainsKey(k))) is { } k) throw new InvalidDataException($"another module has the setting {k}");
-                all.Add(it.Start(code(), ui, from));
-            }
-            catch (Exception e) { Imports.Trouble[Path.GetFileName(dir)] = e is InvalidDataException ? e.Message : Say("It may be made for another version of Foyer."); Store.Log($"module {Path.GetFileName(dir)} left out: {e.Message}{(e is InvalidDataException ? "" : " It may be made for another version of Foyer.")}"); }
-        }
-        foreach (var dir in OwnFolders) Take(dir, () => typeof(Module).Assembly, Path.Combine(AppContext.BaseDirectory, "ui", "modules", Path.GetFileName(dir)), null);
-        // Read into memory first, so that the file can be removed or replaced while Foyer runs.
-        foreach (var dir in Imports.Folders("modules"))
-            if (Directory.GetFiles(dir, "*.dll") is [var dll]) Take(dir, () => Assembly.Load(File.ReadAllBytes(dll)), Path.Combine(dir, "ui"), Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(dir))));
+        foreach (var dir in OwnFolders) Take(all, dir, () => typeof(Module).Assembly, Path.Combine(AppContext.BaseDirectory, "ui", "modules", Path.GetFileName(dir)), null);
+        foreach (var dir in Imports.Folders("modules")) TakeAdded(all, dir);
         return [.. all.OrderBy(m => m.Id, StringComparer.Ordinal)];
+    }
+    /// <summary>One that was added while Foyer runs, or null if it cannot be used.</summary>
+    public static Module? Late(string id, IEnumerable<Module> there)
+    {
+        var all = there.ToList(); var had = all.Count;
+        if (Imports.Folders("modules").FirstOrDefault(d => Path.GetFileName(d) == id) is { } dir) TakeAdded(all, dir);
+        return all.Count > had ? all[^1] : null;
+    }
+    // Read into memory first, so that the file can be removed or replaced while Foyer runs.
+    static void TakeAdded(List<Module> all, string dir)
+    {
+        if (Directory.GetFiles(dir, "*.dll") is [var dll]) Take(all, dir, () => Assembly.Load(File.ReadAllBytes(dll)), Path.Combine(dir, "ui"), Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(dir))));
+    }
+    static void Take(List<Module> all, string dir, Func<Assembly> code, string ui, string? from)
+    {
+        try
+        {
+            var it = Manifest.Read(dir);
+            if (all.Any(x => x.Id == it.Id)) throw new InvalidDataException("there is one already");
+            if (it.Settings.Keys.FirstOrDefault(k => all.Any(x => x.Settings.ContainsKey(k))) is { } k) throw new InvalidDataException($"another module has the setting {k}");
+            all.Add(it.Start(code(), ui, from));
+        }
+        catch (Exception e) { Imports.Trouble[Path.GetFileName(dir)] = e is InvalidDataException ? e.Message : Say("It may be made for another version of Foyer."); Store.Log($"module {Path.GetFileName(dir)} left out: {e.Message}{(e is InvalidDataException ? "" : " It may be made for another version of Foyer.")}"); }
     }
 }
 
@@ -137,6 +147,9 @@ public interface IHost
     Task<string?> Start(Item item);
     /// <summary>Opens a page in the browser. Only for an address that the person has agreed to.</summary>
     Task OpenPage(string url);
+    /// <summary>Runs an expression on the page on screen, as if a person had pressed something there, and gives its value. Null when Foyer's own screens show, or when
+    /// it fails. Needs "pages" in uses.</summary>
+    Task<JsonNode?> OnPage(Module from, string script);
     /// <summary>Searches and lists only these services until called with null.</summary>
     void Narrow(IReadOnlyCollection<string>? services);
     /// <summary>Shows a short text over the page on screen for a few seconds.</summary>

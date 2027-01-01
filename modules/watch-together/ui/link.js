@@ -74,8 +74,10 @@ const partyLink = (() => {
     let over = false; const stop = () => { if (over) return; over = true; clearTimeout(lost); try { ch.close(); } catch { } pc.close(); on.close?.(); }; let lost;
     ch.onmessage = e => { if (typeof e.data !== 'string' || e.data.length > 20000) return; let m; try { m = JSON.parse(e.data); } catch { return; } if (m && typeof m === 'object') on.message?.(m); };
     ch.onclose = stop;
+    // A second way for what is out of date a moment later, such as where someone stands: what gets lost is not sent again. An older Foyer does not open it and hears nothing of it.
+    let quick = null; try { quick = pc.createDataChannel('quick', { negotiated: true, id: 100, ordered: false, maxRetransmits: 0 }); quick.onmessage = ch.onmessage; } catch { }
     pc.addEventListener('connectionstatechange', () => { clearTimeout(lost); if (pc.connectionState === 'failed') stop(); else if (pc.connectionState === 'disconnected') lost = setTimeout(stop, 12000); });
-    return { send(o) { if (!over && ch.readyState === 'open' && ch.bufferedAmount < 1e6) ch.send(JSON.stringify(o)); }, close() { setTimeout(stop, 150); }, get open() { return !over && ch.readyState === 'open'; } };
+    return { send(o) { if (!over && ch.readyState === 'open' && ch.bufferedAmount < 1e6) ch.send(JSON.stringify(o)); }, quick(o) { if (!over && quick?.readyState === 'open' && quick.bufferedAmount < 1e5) quick.send(JSON.stringify(o)); }, close() { setTimeout(stop, 150); }, get open() { return !over && ch.readyState === 'open'; } };
   }
 
   /* host: goes on answering offers until closed. arrive(connection, on) is told of each one; full() says when there is no room. */

@@ -29,6 +29,10 @@ if (-not ($Publish -and (Test-Path $setup) -and (Test-Path "$Out\foyer"))) {
     New-Item -ItemType Directory -Force $Out | Out-Null
     Run 'Making the public copy' { powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\export-public.ps1" -Out "$Out\foyer" -NoBuild }
     $work = "$Out\work"; New-Item -ItemType Directory -Force $work | Out-Null
+    # The optional extras, built from the public copy. extras.json with their fingerprints goes into Foyer, and the files go beside the installer.
+    Run 'Packing the extras' { powershell -NoProfile -ExecutionPolicy Bypass -File "$Out\foyer\tools\pack-extras.ps1" -Out "$Out\extras" -Json "$Out\foyer\extras.json" }
+    . "$PSScriptRoot\private-words.ps1"
+    Expand-Archive "$Out\extras\*.zip" "$work\extras"; $found = @(Find-PrivateWords $root "$work\extras" @('*.dll', '*.js', '*.json')); if ($found) { $found; throw 'Private words are in the extras, see above.' }
     # The public copy has to pass, not only this one. Its build output goes elsewhere, so that none of it is published.
     Run 'Testing' { dotnet test "$Out\foyer\tests" -nologo -v q --artifacts-path "$work\tests" }
     # With .NET inside, so that there is nothing else to install.
@@ -74,5 +78,5 @@ Run 'Adding the files' { git -C $git add -A }
 git -C $git -c "user.name=$login" -c "user.email=$id+$login@users.noreply.github.com" commit -q -m ("Foyer $version`n`n$Credits".Trim())
 # With gh's sign-in, and not whatever git may have kept.
 Run 'Pushing' { git -C $git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -q origin HEAD }
-Run 'Making the release' { gh release create "v$version" $setup --repo $repo --target (git -C $git rev-parse HEAD) --title "Foyer $version" --notes-file "$Out\notes.md" }
+Run 'Making the release' { gh release create "v$version" $setup @(Get-ChildItem "$Out\extras\*.zip" | ForEach-Object FullName) --repo $repo --target (git -C $git rev-parse HEAD) --title "Foyer $version" --notes-file "$Out\notes.md" }
 "Published: $url/releases/tag/v$version"

@@ -12,6 +12,7 @@ built-in browser, a phone remote and a local playback API. Built with .NET 8, WP
 - **Episode lists** in Foyer itself, saved titles, and what you were watching.
 - **A phone remote** on your home network: play, search, volume, and arrow buttons for moving around.
 - **Watch together** with friends who have Foyer, with chat on the PC and the phone. No account or server: see below.
+- **A virtual cinema**, if you want it: a 3D place to walk around in with your party and watch on its screen. It is a separate small download.
 - **Skins** for the PC and the phone together, and game controller support.
 - **Browser extensions** from Chrome or Edge, with their menus beside the page.
 
@@ -37,6 +38,11 @@ A short tour runs the first time it opens. It asks for your language, which skin
 Press the people button in the side menu, start a party and send a friend the code. What the host opens then opens for everyone, on their own account, and playing, pausing and skipping are shared. Joining, people say which of the host's services they have, and search then shows what all have. A video on another website can be shared as well, after a question on both sides. Whoever leaves keeps watching.
 
 The PCs connect to each other, so the people you invite can see your internet address. Public [Nostr](https://nostr.com) relays run by volunteers (`nos.lol` first, others as spares) help them find each other, and a server of Cloudflare's (`stun.cloudflare.com`) tells each PC its own address. They see your address too, but not your chat or what you watch, which never pass through them. Some strict networks allow no direct connection. GIFs need a free GIPHY key of your own.
+
+## Virtual cinema
+An optional extra, which Foyer downloads only when you press **Get it** in Settings > Extras. Press the seat in the side menu and go in: there is a lobby, a screen with seats, and an arena with foam blasters. What you open in Foyer plays on the screen. The bar under it has play, pause, 10 seconds back or on, and the time: look at it and click. You can go in alone, and the arena has targets for practice. If you are in a Watch together party, everyone in it who has the extra can come in, and you see each other walk, sit, wave emoji and talk. M shows the keys.
+
+It needs a graphics card that can draw in 3D. Films with copy protection cannot lean with the view, so they stay upright behind the screen's edges. How it works is in [extras/virtual-cinema](extras/virtual-cinema/README.md).
 
 ## Keys
 | Key | Does |
@@ -127,6 +133,7 @@ Codes last 60 seconds and allow five tries. Set `FOYER_REMOTE_LOOPBACK=1` when t
 | `src/Titles` | The film and TV catalogue, grouping by series, which country the PC appears to be in |
 | `src/Control` | Local API, phone remote, screens and sound |
 | `src/Window` | The main window, one file for each job: `Views`, `Opening`, `Playback`, `Layout`, `Search`, `Watching`, `Panels`, `Settings`, `Messages`, `Api`, `Country`, `Outputs`, and `Host`, the only one that deals with modules |
+| `extras/` | Optional parts that are not in the installer. `tools/pack-extras.ps1` packs them for a release |
 | `languages/` | Every text Foyer shows, one file for each language |
 | `ui/` | Foyer's own screens. `app.js` the main one, `welcome.js` the tour, `phone-panel.js`, `modules.js` the hooks for modules, `player.js` runs in every page that is opened, `remote/` the phone page |
 

@@ -4,7 +4,7 @@
   "id": "watch-together",
   "kind": "module",
   "name": "Watch together",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Play, pause and chat with friends who have Foyer, each on their own account",
   "uses": [
     "phone",

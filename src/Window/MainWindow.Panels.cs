@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using Microsoft.Web.WebView2.Core;
 namespace Foyer;
@@ -67,6 +68,28 @@ public partial class MainWindow
         }
         catch (Exception e) when (e is System.IO.IOException or System.IO.InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
         { Post(new { type = "extension", error = e is System.IO.InvalidDataException ? e.Message : Say("That could not be read.") }); }
+    }
+
+    /// <summary>Downloads an extra and starts it at once. A newer version of one that runs already waits for the next start.</summary>
+    async Task GetExtra(string id)
+    {
+        var before = Imports.Mark();
+        try { await Extras.Get(id, PushSettings); }
+        catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or InvalidDataException)
+        { Store.Log($"extra {id}: {e.Message}"); Toast(e is InvalidDataException ? e.Message : Say("It could not be downloaded. Check the internet connection and try again.")); return; }
+        if (_modules.Any(m => m.Id == id) || Module.Late(id, _modules) is not { } it) { PushSettings(); return; }
+        it.Host = this;
+        _store.Fill(it.Settings);
+        _modules = [.. _modules, it];
+        Imports.InUse(before);
+        Words.Use(_store.Settings.Language);
+        var c = _shell.CoreWebView2;
+        c.RemoveScriptToExecuteOnDocumentCreated(_list);
+        _list = await c.AddScriptToExecuteOnDocumentCreatedAsync(UiScripts.List(_modules, "pc.js"));
+        try { it.Start(); } catch (Exception e) { Store.Log($"module {it.Id}: {e}"); }
+        PushSettings();
+        Post(new { type = "plug", id, list = UiScripts.List(_modules, "pc.js"), from = $"https://{UiScripts.ImportsHost}/{it.From}/modules/{id}/ui/" });
+        Toast(Say($"{it.Manifest.Name} is ready"));
     }
 
     async Task AddExtension(string id)

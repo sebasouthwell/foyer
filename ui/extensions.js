@@ -31,6 +31,15 @@ function drawExtensions() {
 /** What came back from looking: a list from the browsers, one extension, or why not. */
 const extensionNews = m => addingTry({ busy: false, error: m.error || '', list: m.list || (m.found || m.error ? adding.list : null), found: m.found || null }) || (m.found || m.error) && $('#settings .import, #settings [role=alert]')?.scrollIntoView({ block: 'nearest' });
 
+/* Parts of Foyer that are downloaded only when someone wants them. A module may put the offer for one on its own screen too: null once it is here. */
+const sized = n => n < 1e6 ? say`${Math.max(1, Math.round(n / 1024))} KB` : say`${(n / 1048576).toLocaleString(locale, { maximumFractionDigits: 1 })} MB`;
+const extraButton = x => h('button', { class: 'btn main', disabled: x.getting, onclick: () => send('extraGet', { id: x.id }) }, x.getting ? say('Downloading…') : x.newer ? say`Update to ${x.version}` : say`Get it (${sized(x.size)})`);
+const extraOffer = id => { const x = (meta.extras || []).find(x => x.id === id); return x && !x.have ? extraButton(x) : null; };
+function extraLines() {
+  const all = meta.extras || []; if (!all.length) return [];
+  return [h('h2', {}, say('Optional extras')), h('p', {}, say('Made for Foyer, and downloaded from its page on GitHub only when you ask for them.')), ...all.map(x => h('div', { class: 'line' }, h('span', { class: 'what' }, say(x.name), h('small', {}, x.description), x.have && h('small', {}, x.on ? say`Version ${x.have} is here` : say('Close Foyer and open it again to finish.'))),
+    (!x.have || x.newer) && extraButton(x), x.have && h('button', { class: 'btn', onclick: () => send('importRemove', { id: '_foyer.' + x.id }) }, say('Remove'))))];
+}
 function extensionLines(change) {
   const mine = extensions().filter(x => x.added), f = adding.found, find = adding.find.toLowerCase();
   const look = o => { addingTry({ busy: true, error: '', found: null }); send('extensionLook', o); };

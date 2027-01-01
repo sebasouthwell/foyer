@@ -8,6 +8,7 @@
 | `WatchedTests.cs` | Which addresses may not replace a page that is playing something |
 | `PairingTests.cs` | The phone remote: codes, wrong codes, refusals, and that nothing answers before pairing |
 | `ImportTests.cs` | Apps added from GitHub or a file: how they may be packed, and what is refused |
+| `ExtrasTests.cs` | The list of optional extras, and the virtual cinema's rules: walls, steps, seats and darts |
 | `WordTests.cs` | That every text is in `languages/en.json`, French is complete, and `{0}` is where it should be. `tools/words.ps1` brings the files up to date |
 | `PageTests.cs` | Buttons, players, episodes, profile questions and rows on the pages in `pages/` |
 

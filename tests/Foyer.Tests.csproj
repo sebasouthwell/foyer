@@ -17,7 +17,8 @@
     <!-- Drives the Edge that Windows has, for the saved pages. It downloads no browser. -->
     <PackageReference Include="Microsoft.Playwright" Version="1.49.0" />
     <ProjectReference Include="..\Foyer.csproj" />
-    <Content Include="party.js;pages/**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="party.js;cinema.js;pages/**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\extras\virtual-cinema\ui\rules.js" Link="extras\virtual-cinema\rules.js" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup><AssemblyMetadata Include="Source" Value="$(MSBuildProjectDirectory)\.." /></ItemGroup>
 </Project>

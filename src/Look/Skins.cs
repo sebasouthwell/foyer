@@ -8,7 +8,7 @@ namespace Foyer;
 public static class Skins
 {
     /// <summary>What the screens need to dress themselves: ui/skin.js, on the PC and the phone.</summary>
-    public record Dress(string Id, string Text, string Lettering, bool Capitals, double Spacing, string? Font, string? Logo, double Dim, Dictionary<string, string> Colours, Skin.Effect[] Effects, string[] Antique, string[] Held, Dictionary<string, Skin.Mood> Genres);
+    public record Dress(string Id, string Text, string Lettering, bool Capitals, double Spacing, string? Font, string? Logo, double Dim, Dictionary<string, string> Colours, Skin.Effect[] Effects, string[] Antique, string[] Held, string[] Framed, Dictionary<string, Skin.Mood> Genres);
 
     static readonly Skin Plain = new()
     {
@@ -40,7 +40,7 @@ public static class Skins
         Skin.Effect[] effects = !look.Effects ? [] : look.Effect == "" ? s.Effects : s.Effects.Where(e => e.Kind == look.Effect).Take(1).ToArray() is { Length: 1 } own ? own : [new() { Kind = look.Effect, Amount = .6 }];
         // An effect in the skin's own colour follows when the user picks another accent.
         if (look.Bulb != "") effects = [.. effects.Select(e => new Skin.Effect { Kind = e.Kind, Amount = e.Amount, Speed = e.Speed, Colour = colours["bulb"] })];
-        Now = new(it?.Id ?? "", look.Text != "" ? look.Text : s.Text ?? "Foyer", look.Lettering != "" ? look.Lettering : s.Lettering, s.Capitals, s.Spacing, s.Font, look.Text != "" ? null : s.Logo, s.Dim, colours, effects, s.Antique, s.Held,
+        Now = new(it?.Id ?? "", look.Text != "" ? look.Text : s.Text ?? "Foyer", look.Lettering != "" ? look.Lettering : s.Lettering, s.Capitals, s.Spacing, s.Font, look.Text != "" ? null : s.Logo, s.Dim, colours, effects, s.Antique, s.Held, s.Framed,
             // An accent the user chose stays, whatever the genre.
             look.Bulb != "" ? [] : look.Effects && look.Effect == "" ? s.Genres : s.Genres.ToDictionary(g => g.Key, g => new Skin.Mood { Colour = g.Value.Colour }));
         // Drawn here, on the window's thread, and not when a phone asks.

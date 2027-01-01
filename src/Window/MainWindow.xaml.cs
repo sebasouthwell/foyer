@@ -181,7 +181,7 @@ public partial class MainWindow : Window
             try { await FromShell(JsonNode.Parse(e.WebMessageAsJson)!.AsObject()); }
             catch (Exception x) { Store.Log(x.ToString()); Toast(Say($"That did not work: {x.Message}")); }
         };
-        await c.AddScriptToExecuteOnDocumentCreatedAsync(UiScripts.List(_modules, "pc.js"));
+        _list = await c.AddScriptToExecuteOnDocumentCreatedAsync(UiScripts.List(_modules, "pc.js"));
         c.Navigate(ShellOrigin + "index.html");
         _store.Save(); // keeps the API token made on first run
         StartApi();
@@ -200,6 +200,7 @@ public partial class MainWindow : Window
         _tick.Start();
     }
 
+    string _list = ""; // the script that names the modules for Foyer's own screens
     Task _extensions = Task.CompletedTask;
     async Task LoadExtensions()
     {

@@ -1,5 +1,5 @@
 <#
-Makes a repository folder out of modules and services, for others to add with Settings > Add from GitHub. It builds each
+Makes a repository folder out of modules, services, skins and extras, for others to add with Settings > Add from GitHub. It builds each
 module's .dll, checks it against docs\app-standard.md and for private words, and publishes nothing.
 
   powershell -File tools\pack-module.ps1 -Out C:\somewhere\foyer-lists -Take service-lists
@@ -14,19 +14,20 @@ $Take = @($Take | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() 
 $try = Join-Path ([IO.Path]::GetTempPath()) ('foyer-pack-' + [guid]::NewGuid().ToString('N'))
 try {
     # Foyer without these modules, for them to be built against.
-    & "$PSScriptRoot\export-public.ps1" -Out "$try\foyer" -Without ($Take -join ',') -NoBuild | Out-Null
+    & "$PSScriptRoot\export-public.ps1" -Out "$try\foyer" -Without (@($Take | Where-Object { -not (Test-Path "$root\extras\$_") }) -join ',') -NoBuild | Out-Null
     dotnet build "$try\foyer\Foyer.csproj" -c Release -nologo -v q -o "$try\built" | Where-Object { $_ -match 'error' }
     if ($LASTEXITCODE) { throw 'Foyer itself did not build.' }
     foreach ($id in $Take) {
-        $kind = if (Test-Path "$root\modules\$id") { 'modules' } elseif (Test-Path "$root\services\$id") { 'services' } elseif (Test-Path "$root\skins\$id") { 'skins' } else { throw "There is no module, service or skin called '$id'." }
+        $from = 'modules'; $kind = if (Test-Path "$root\modules\$id") { 'modules' } elseif (Test-Path "$root\extras\$id") { $from = 'extras'; 'modules' } elseif (Test-Path "$root\services\$id") { 'services' } elseif (Test-Path "$root\skins\$id") { 'skins' } else { throw "There is no module, service or skin called '$id'." }
         New-Item -ItemType Directory -Force "$Out\$kind" | Out-Null
-        Copy-Item "$root\$kind\$id" "$Out\$kind\$id" -Recurse
+        if ($kind -ne 'modules') { $from = $kind }
+        Copy-Item "$root\$from\$id" "$Out\$kind\$id" -Recurse
         if ($kind -ne 'modules') { continue }
         New-Item -ItemType Directory -Force "$try\$id" | Out-Null
         @"
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0-windows</TargetFramework><UseWPF>true</UseWPF><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
 <AssemblyName>foyer-$id</AssemblyName><EnableDefaultCompileItems>false</EnableDefaultCompileItems><DebugType>none</DebugType><Deterministic>true</Deterministic><PathMap>$root=/foyer,$try=/build</PathMap></PropertyGroup>
-<ItemGroup><Using Include="Foyer.Words" Static="true" /><Compile Include="$root\modules\$id\**\*.cs" /><Reference Include="$try\built\Foyer.dll" Private="false" /><FrameworkReference Include="Microsoft.AspNetCore.App" />
+<ItemGroup><Using Include="Foyer.Words" Static="true" /><Compile Include="$root\$from\$id\**\*.cs" /><Reference Include="$try\built\Foyer.dll" Private="false" /><FrameworkReference Include="Microsoft.AspNetCore.App" />
 <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" /></ItemGroup></Project>
 "@ | Set-Content "$try\$id\$id.csproj" -Encoding utf8
         dotnet build "$try\$id\$id.csproj" -c Release -nologo -v q -o "$try\$id\out" | Where-Object { $_ -match 'error' }

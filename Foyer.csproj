@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <!-- The one place the version is written. tools/release.ps1 makes a release of it. -->
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <!-- What built modules are tied to. It stays the same from one release to the next, so that they keep working after an
          update. Raise it only together with Manifest.Standard, when old modules really would break. -->
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
@@ -23,7 +23,7 @@
     <!-- Keeps the folder it was built in, and so the name of whoever built it, out of the program. -->
     <PathMap>$(MSBuildProjectDirectory)=/foyer</PathMap>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <DefaultItemExcludes>$(DefaultItemExcludes);dist/**;tools/**;tests/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);dist/**;tools/**;tests/**;extras/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="Repository" Value="$(RepositoryUrl)" />
@@ -39,6 +39,8 @@
     <Content Include="ui/**;services/**;skins/**;languages/**;modules/*/foyer.json;modules/*/languages/**" CopyToOutputDirectory="PreserveNewest" />
     <!-- Each module's screens, beside Foyer's own. A module that is not there simply adds nothing. -->
     <Content Include="modules/*/ui/**" Link="ui/modules/$([System.String]::Copy('%(RecursiveDir)').Replace('\ui\','\'))%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The extras that come with this release, written by tools/release.ps1. -->
+    <Content Include="extras.json" Condition="Exists('extras.json')" CopyToOutputDirectory="PreserveNewest" />
     <!-- Private first values for settings, for this PC only: see README. Never part of a public copy. -->
     <Content Include="local.json" Condition="Exists('local.json')" CopyToOutputDirectory="PreserveNewest" />
     <Resource Include="foyer.ico" />

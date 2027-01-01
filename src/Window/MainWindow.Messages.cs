@@ -22,7 +22,7 @@ public partial class MainWindow
         remoteAddresses = _store.Settings.Remote && RemoteServer.Addresses(_store.Settings.RemotePort) is { Count: > 0 } at ? at.Prepend(RemoteServer.ByName(_store.Settings.RemotePort)).Select(Address) : [],
         apiError = _store.Settings.Api ? _api.Error : null,
         services = Services.All.Select(s => ForScreen(s)), dataDir = Store.DataDir,
-        imports = Imports.All, skin = Skins.Now, skins = Skins.List(), importsRestart = Imports.NeedsRestart, importNews = Imports.News, importTrouble = Imports.Trouble,
+        imports = Imports.All, skin = Skins.Now, skins = Skins.List(), importsRestart = Imports.NeedsRestart, extras = Extras.List(_modules), importNews = Imports.News, importTrouble = Imports.Trouble,
     });
 
     static object ForScreen(Service s, string pictures = "https://foyer-pictures.example") => new { s.Id, Name = Say(s.Name), icon = Icons.For(s, pictures), ownIcon = Icons.IsOwn(s.Id), iconBack = Icons.IsOwn(s.Id) ? null : s.IconBack, search = s.Search != "", s.Module, wholeShow = s.WholeShow, note = s.SignOutNote };
@@ -118,6 +118,7 @@ public partial class MainWindow
                 break;
             case "iconReset" when Services.Get(S("id")) is { } its: Icons.Forget(its); PushSettings(); break;
             case "importAdd": Imports.Add(S("id") ?? "", S("commit") ?? ""); DressUp(false); PushSettings(); break;
+            case "extraGet": await GetExtra(S("id") ?? ""); break;
             case "importRemove": Imports.Remove(S("id") ?? ""); DressUp(true); PushSettings(); break;
             case "removeDevice": _store.Settings.Devices = [.. _store.Settings.Devices.Where(d => d.Id != S("id"))]; _store.Save(); PushSettings(); break;
             case "forget": _store.Recent.RemoveAll(r => r.Key == S("key")); _store.Save(); foreach (var v in Views) v.Playing = null; PushLibrary(); break;

@@ -13,6 +13,7 @@ const skin = (() => {
     ['romance', /roman/i, /\b(falls? in love|love story|romance|romantic|wedding)/i], ['history', /histor|war|western/i, /\b(century|world war|empire|victorian|histor)/i],
     ['documentary', /document|reality|sport/i, /\b(documentary|true story of)/i], ['family', /kid|family|animat/i, /\b(for children|family film)/i], ['comedy', /comed/i, /\b(comedy|hilarious)/i],
     ['action', /action/i, /\b(battle|assassin|mercenar|mission)/i], ['thriller', /myster|thriller/i, null], ['drama', /drama/i, null]];
+  const FRAMES = ['gilt', 'wood', 'mount', 'gilt', 'silver', 'wood', 'gilt'];
   const MIND = /\b(psycholog|psychotic|psychopath|paranoi|sanity|insan|delusion|hallucinat|obsess|gasligh|amnesia|unravel|unhinged|asylum|manipulat|twisted)/i;
   function genre(i) {
     if (!i) return '';
@@ -36,6 +37,7 @@ const skin = (() => {
   /* An old binding for the kinds of title the skin names, in a leather that suits the story. */
   function bind(el, item) {
     if (item.genres?.length && heard.size < 3000) heard.set(item.title, item);
+    if (now?.framed?.includes(item.kind)) { let n = 0; for (const c of item.title || '') n = n * 31 + c.codePointAt(0) >>> 0; el.dataset.framed = FRAMES[n % FRAMES.length]; } // a title keeps its frame
     if (now?.held.includes(item.kind)) queueMicrotask(() => hold(el, item)); // the caller is still building the cover
     if (!now?.antique.includes(item.kind)) return;
     el.dataset.old = ''; const c = now.genres?.[genre(item)]?.colour; if (c) el.style.setProperty('--leather', c);
@@ -91,7 +93,7 @@ const skin = (() => {
     now = d; sig = JSON.stringify(d); mood = '';
     for (const [k, v] of Object.entries(d.colours)) root.style.setProperty('--' + k, v);
     root.style.setProperty('--dim', 1 - d.dim);
-    root.dataset.lettering = d.lettering; root.dataset.skin = d.id;
+    root.dataset.lettering = d.lettering; root.dataset.skin = d.id; root.toggleAttribute('data-hung', !!d.framed?.length);
     if (font) document.fonts.delete(font); font = null;
     if (d.font) { const f = font = new FontFace('Skin', `url("${at(d.font)}")`, { weight: '100 900' }); document.fonts.add(f); f.load().catch(() => {}); }
     root.style.setProperty('--head', d.font ? 'Skin, Bricolage' : 'Bricolage');
