@@ -28,7 +28,7 @@ public partial class MainWindow
     {
         _handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
         var started = DateTime.UtcNow; var had = 0;
-        _controllers = new Controllers(() => GetForegroundWindow() == _handle) { On = _store.Settings.Controller };
+        _controllers = new Controllers(() => _padOwner == null && GetForegroundWindow() == _handle) { On = _store.Settings.Controller };
         _controllers.Changed += now => Dispatcher.BeginInvoke(() =>
         {
             // One that was on already is no news.
@@ -38,7 +38,7 @@ public partial class MainWindow
         });
         _controllers.Pressed += (b, held) => Dispatcher.BeginInvoke(async () =>
         {
-            if (held && _padBusy) return;
+            if (held && _padBusy || _padOwner != null) return;
             _padBusy = true;
             try { await PadPress(b, held); } catch (Exception e) { Store.Log("controller: " + e.Message); } finally { _padBusy = false; }
         });

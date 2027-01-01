@@ -128,6 +128,9 @@ public sealed class RemoteServer(Func<string, string, JsonObject, string?, Task<
         if (r.Method == "POST" && (r.Headers.Origin.ToString() is { Length: > 0 } o && o != $"{r.Scheme}://{r.Host}" || r.ContentType?.StartsWith("application/json") != true))
         { c.Response.StatusCode = 403; return; }
 
+        var taker = r.Method == "PUT" ? modules.FirstOrDefault(m => m.UploadPath == path) : null;
+        if (r.Method == "PUT" && (taker == null || r.Headers.Origin.ToString() is { Length: > 0 } w && w != $"{r.Scheme}://{r.Host}")) { c.Response.StatusCode = 403; return; }
+
         if (r.Method == "GET" && !path.StartsWith("/v1/") && !IsPicture(path)) { await File(c, path); return; }
 
         JsonObject body = [];
@@ -147,6 +150,14 @@ public sealed class RemoteServer(Func<string, string, JsonObject, string?, Task<
             var token = r.Cookies["foyer"];
             var known = token == null ? null : devices().Find(d => CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(d.Hash), Encoding.ASCII.GetBytes(Hash(token))));
             if (known == null) { await Reply(c, 401, new { error = Say("Ask for control first.") }); return; }
+            if (taker != null)
+            {
+                if (c.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } most) most.MaxRequestBodySize = 4 * 1024 * 1024 + 1024; // only for a known phone
+                if (!long.TryParse(r.Query["at"], out var at) || at < 0) { await Reply(c, 400, new { error = "Bad request." }); return; }
+                var (done, said) = await taker.Upload(r.Query["id"].ToString(), at, r.Body, c.RequestAborted);
+                await Reply(c, done, said);
+                return;
+            }
             if (r.Method == "GET" && IsPicture(path))
             {
                 if (await picture(path) is not { } pic) { c.Response.StatusCode = 404; return; }
@@ -160,6 +171,8 @@ public sealed class RemoteServer(Func<string, string, JsonObject, string?, Task<
             await Reply(c, code, result);
         }
         catch (Exception e) when (e is InvalidOperationException or FormatException or JsonException) { await Reply(c, 400, new { error = "A value has the wrong type." }); }
+        catch (Exception) when (c.RequestAborted.IsCancellationRequested) { } // the phone went away
+        catch (BadHttpRequestException) { if (!c.Response.HasStarted) await Reply(c, 400, new { error = "Bad request." }); }
         catch (Exception e) { Store.Log("remote: " + e); if (!c.Response.HasStarted) await Reply(c, 500, new { error = Say("That did not work.") }); }
     }
 

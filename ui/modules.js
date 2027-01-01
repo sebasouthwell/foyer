@@ -40,7 +40,7 @@ const inOrder = parts => parts.filter(p => p && p[1]).sort((a, b) => a[0] - b[0]
 function plug({ id, from }) {
   if (modules.has(id)) return; (window.foyerImported ||= {})[id] = from; (window.foyerModules ||= []).push(id);
   const load = (src, done) => { const s = document.createElement('script'); s.onload = s.onerror = done; s.src = src; document.head.append(s); };
-  load('https://foyer-skins.example/words.js?' + Date.now(), () => { Object.assign(words.words, window.foyerWords?.words); load(from + 'pc.js', () => { drawRail(); drawModulePanels(); drawSettings(); }); });
+  load('https://foyer-skins.example/words.js?' + Date.now(), () => { Object.assign(words.words, window.foyerWords?.words); load(from + 'pc.js', () => { drawRail(); drawModulePanels(); drawSettings(); tourMore(); }); });
 }
 /* window.foyerModules names the modules that have this script. */
 const loadModules = script => Promise.all((window.foyerModules || []).map(id => new Promise(done => {

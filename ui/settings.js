@@ -27,7 +27,7 @@ const ALSO = Object.fromEntries([
 /** Goes to Settings, on the tab named. */
 function openSettings(tab) { setView.find = ''; if (tab) setView.tab = tab; send('screen', { id: 'settings' }); if (state.active === 'settings') drawSettings(); }
 /** When Settings opens: where the dot on the rail points, if there is one. */
-function settingsOpened() { setView.find = ''; if (newer()) setView.tab = 'about'; else if (extraNewer()) setView.tab = 'extras'; else if (extraNews()) setView.tab = 'added'; }
+function settingsOpened() { setView.find = ''; if (newer() || extraNewer()) setView.tab = 'about'; else if (extraNews()) setView.tab = 'added'; }
 
 if (sessionStorage.tab) { setView.tab = sessionStorage.tab; delete sessionStorage.tab; } // after a change of language
 const bare = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); // so that accents need not be typed
@@ -45,7 +45,7 @@ function layOutSettings(parts) {
   const tabs = TABS.filter(t => all.some(p => p.tab === t[0]));
   if (!tabs.some(t => t[0] === setView.tab)) setView.tab = tabs[0][0];
   // Drawn only when they differ, so that the one in use keeps the focus.
-  const nav = root.querySelector('nav'), dot = { about: !!newer(), extras: !!extraNewer(), added: extraNews() }, mark = JSON.stringify([tabs, dot, seek.length ? '' : setView.tab]);
+  const nav = root.querySelector('nav'), dot = { about: !!newer() || !!extraNewer(), extras: !!extraNewer(), added: extraNews() }, mark = JSON.stringify([tabs, dot, seek.length ? '' : setView.tab]);
   if (nav.dataset.mark !== mark) {
     const had = nav.contains(document.activeElement);
     nav.replaceChildren(...tabs.map(([id, name]) => h('button', { role: 'tab', id: 'tab-' + id, 'aria-selected': String(!seek.length && id === setView.tab), tabindex: id === setView.tab ? '0' : '-1', onclick: () => setTab(id) }, name, dot[id] && h('i', { class: 'live', title: say('Something new') }))));

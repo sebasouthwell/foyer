@@ -59,10 +59,12 @@ public partial class MainWindow : IHost
         var v = player == null ? null : _playerView;
         if (v is { Service: null, Core: { } tab }) return new { player, page = new { url = tab.Source, title = tab.DocumentTitle } };
         if (v?.Service is not { Module: null }) v = null;
-        var i = v?.Playing ?? (v?.Episode != null ? v.EpisodeShow : null) ?? v?.Opened;
+        // Nothing plays yet, but it was asked for a moment ago.
+        if (player == null && _active is { Service.Module: null, Opened: { } coming } next && DateTime.UtcNow - next.Starting < TimeSpan.FromSeconds(30)) return new { player, opening = new { coming.Key, coming.Title } };
+        var (i, sure) = v?.Now(((double?)player?["duration"] ?? 0) > 90) ?? default;
         // A video that is in no catalogue has only its address.
         if (i == null && v is { Service: { VideoIn: not null } s, Core: { } at } && s.Video(at.Source) != null) return new { player, service = s.Id, page = new { url = Service.Place(s, at.Source), title = PageTitle(v), picture = s.PictureOf(at.Source) } };
-        return new { player, service = v?.Service?.Id, item = i is { Kind: "film" or "tv" } ? new { i.Key, i.Kind, i.Title, i.Year, i.Poster } : null };
+        return new { player, service = v?.Service?.Id, place = v?.Here, sure, item = i is { Kind: "film" or "tv" } ? new { i.Key, i.Kind, i.Title, i.Year, i.Poster } : null };
     }
     async Task<string?> IHost.Open(Item item, string service, string? episode, bool play)
     {
@@ -87,6 +89,8 @@ public partial class MainWindow : IHost
     /// <summary>The services that searches and lists look in: those shown, or fewer while something narrows them.</summary>
     IEnumerable<Service> Searched => _only == null ? Shown : Shown.Where(s => s.Module != null || _only.Contains(s.Id));
     void IHost.Narrow(IReadOnlyCollection<string>? services) { _only = services?.ToList(); PushSettings(); }
+    volatile Module? _padOwner;
+    void IHost.OwnController(Module by, bool on) { if (on) _padOwner = by; else if (_padOwner == by) _padOwner = null; }
     async Task IHost.Over(string? who, string text)
     {
         if (_active?.Core is { } c) try { await c.ExecuteScriptAsync($"window.__foyer?.over?.({JsonSerializer.Serialize(who ?? "")},{JsonSerializer.Serialize(text)})"); } catch (Exception e) { Store.Log("over: " + e.Message); }

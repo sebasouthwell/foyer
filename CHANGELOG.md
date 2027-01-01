@@ -2,6 +2,26 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.6.0
+
+- **New**: show your own videos. In Watch together, Add a video from this PC opens a preview first; look through it, then play it or add it to Up next. In a party it plays for everyone, straight from your PC to theirs. Everyone needs this version.
+- **New**: videos from your phone, too. On the phone remote press Watch together, Up next, Show a video from this phone. You see it there first. Then it is copied to your PC and plays there, for the party as well. The copy is deleted when it is no longer needed.
+- **Protect videos from your PC**, on unless you turn it off: friends get no download button, the video is kept only in memory on their side, and their Foyer asks Windows to leave its window out of screenshots and recordings. This makes copying hard, not impossible.
+- **YouTube adverts**: when YouTube offers its Skip button, Foyer presses it by itself, like on other services. Press “Skip ad” in Settings > Skipping turns it on or off.
+- **YouTube is smoother**: Foyer checks its pages in a fraction of the time it took.
+- **Fixed in parties**: joining while you were watching something yourself no longer moves everyone to your place. When the host opens something else, the others see at once that it is coming, and Foyer no longer takes the new film for the one before.
+- **A controller works in the virtual cinema**, menu and arcade machines included. M, or the menu button, shows which button does what.
+- **Crouch** with X in the cinema. Darts go over your head.
+- **A bar for what is in your hands** in the cinema: 1 to 4 or the mouse wheel. B and a number sends an emoji.
+- **Fixed in the cinema**: a popcorn bucket that somebody takes is gone from the counter for everyone, and the empty bucket they leave behind is always seen.
+- The cinema draws less while you sit still, which leaves more of the graphics card for the film.
+- **Updates in one place**: Settings > About also shows the version of the virtual cinema, with its Update button, and the bell leads there when it has a newer one.
+- **The welcome tour shows the virtual cinema** to those who have it, also when it is added during the tour (virtual cinema 1.5.0).
+- **Curtains**: they open before a film begins, and the film waits for them. They close when it has been paused for a while and when it is over. Press play, and they open first.
+- **Drinks**: go through the gate, look at a tap and press E to fill a cup. Q drinks, and in your seat R puts it in the holder. The others see it too.
+- The cup holders are part of the armrests now.
+- The popcorn in the machine is as small as the popcorn in the buckets, and it pops: kernels leap out of the kettle onto the heap.
+
 ## 1.5.2
 
 - **Virtual cinema 1.4.0**: in a party, everyone sees the game that somebody plays on a machine in the lobby, with their name and score. Press E at it to lean in and watch. One person plays at a machine at a time.

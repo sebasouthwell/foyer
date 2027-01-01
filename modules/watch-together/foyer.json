@@ -4,7 +4,7 @@
   "id": "watch-together",
   "kind": "module",
   "name": "Watch together",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Play, pause and chat with friends who have Foyer, each on their own account",
   "uses": [
     "phone",
@@ -20,6 +20,7 @@
     "togetherShare": true,
     "togetherWait": true,
     "togetherFloat": true,
+    "togetherProtect": true,
     "togetherRelays": "",
     "togetherGiphy": ""
   }

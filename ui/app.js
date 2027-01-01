@@ -555,7 +555,7 @@ function drawSettings(top) {
     [45, controllerLines(s, toggle)],
     [50, h('h2', {}, say('Skipping')),
     h('p', {}, say('Foyer presses the service’s own button when one appears on screen.')),
-    toggle(say('Press “Skip ad”'), say('Only when the service offers it. Ads without a skip button play as normal. YouTube wants a person to press it, so there press Skip here or on the phone.'), 'skipAds'),
+    toggle(say('Press “Skip ad”'), say('Only when the service offers it. Ads without a skip button play as normal.'), 'skipAds'),
     toggle(say('Press “Skip intro” and “Skip recap”'), null, 'skipIntros'),
     toggle(say('Press “Next episode” at the end'), say('In the last two and a half minutes, so credits scenes may be cut off'), 'nextEpisode')],
     [60, extraLines()], [60, extensionLines(change)],

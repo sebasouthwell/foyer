@@ -76,6 +76,12 @@ function tourStep(to) {
     !hello && !tour.question && h('small', {}, say`${tour.at + 1} of ${tour.stops.length}`)].filter(Boolean));
   box.classList.remove('in'); tourPlace(); void box.offsetWidth; box.classList.add('in'); (tour.question ? box.querySelector('.go .btn') : next).focus({ preventScroll: true });
 }
+/* A module came while the tour is on: its stop joins those still to come. */
+function tourMore() {
+  if (!tour?.stops || tour.question) return; if (tour.at < 0) { tour.stops = null; return; }
+  const here = tour.stops[tour.at][2], all = STOPS().filter(s => !s[1] || tour.seen(s[1])), at = all.findIndex(s => s[2] === here); if (at < 0) return;
+  tour.stops = all; tour.at = at; $('#tour .say > small').textContent = say`${at + 1} of ${all.length}`;
+}
 /* Something was chosen: the cards say so, and the one that was pressed keeps the focus. */
 function tourLook() {
   const old = tour && $('#tour .say.looks .choose'); if (!old) return;

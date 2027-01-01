@@ -76,6 +76,11 @@ public sealed class PageTests : IClassFixture<PageTests.Edge>
         {
             await Pressed(); Assert.True((bool?)await Js("f.skipKey()")); Is("real", await Js("document.activeElement.dataset.is")); Assert.Equal("", await Pressed());
             await page.Keyboard.PressAsync("Enter"); Is("real", await Pressed()); Assert.Equal(0, (int?)await Js("window.keys ?? 0"));
+            // By itself too, unless it is turned off or somebody is writing; once, and then the keyboard goes back.
+            await Js("(document.activeElement.blur(), f.configure({ skipAds: false }), 1)"); Assert.False((bool?)await Js("f.skipKey(true)"));
+            await Js("(f.configure({ skipAds: true }), document.body.insertAdjacentHTML('beforeend', '<input id=writing>'), document.querySelector('#writing').focus(), 1)"); Assert.False((bool?)await Js("f.skipKey(true)"));
+            await Js("(document.querySelector('#writing').remove(), 1)"); Assert.True((bool?)await Js("f.skipKey(true)")); await page.Keyboard.PressAsync("Enter"); Is("real", await Pressed()); Assert.False((bool?)await Js("f.skipKey(true)"));
+            await page.WaitForTimeoutAsync(600); Assert.Equal("BODY", (string?)await Js("document.activeElement.tagName"));
         }
         if (want.ContainsKey("note")) Is("note", await Js("f.status()?.note"));
         if (want.ContainsKey("skip")) { await Js("f.command('skip')"); var hit = await Pressed(); Is("skip", hit == "" ? null : hit); }

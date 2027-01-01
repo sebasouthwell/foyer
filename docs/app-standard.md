@@ -106,6 +106,10 @@ In `pc.js`, `modules.get('watch-together').channel('<id>', { receive(from, data)
 
 To run a script on the page on screen, C# uses `Host.OnPage(this, script)`, and the app has `pages` in `uses`. `extras/virtual-cinema` does both.
 
+## Files from the phone, and controllers
+
+`UploadPath` names a path where a paired phone may `PUT` a file in pieces of up to 4 MB; each arrives in `Upload`. `Host.OwnController(this, true)` keeps Foyer from acting on a game controller while a module reads it itself; give it back with `false`. Both are there from Foyer 1.6.0.
+
 ## Skins
 
 A skin is data: a `foyer.json` with `"kind": "skin"` and a `skin` part, plus pictures and a font beside it. It has no scripts or style sheets, so it cannot run anything, and only `.png`, `.jpg`, `.webp`, `.woff2`, `.ttf` and `font-licence.txt` are taken from an import. `skins/premiere` is a small example.

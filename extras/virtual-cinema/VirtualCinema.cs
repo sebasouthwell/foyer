@@ -10,7 +10,7 @@ namespace Foyer;
 public class VirtualCinema : Module
 {
     readonly DispatcherTimer _look = new() { Interval = TimeSpan.FromSeconds(1) }, _beat = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(45) };
-    static readonly string[] Parts = ["three.js", "rules.js", "surface.js", "picture.js", "popcorn.js", "games.js", "world.js", "people.js", "cinema.js"];
+    static readonly string[] Parts = ["three.js", "rules.js", "surface.js", "picture.js", "popcorn.js", "drinks.js", "games.js", "world.js", "people.js", "pads.js", "cinema.js"];
     string _code = "", _news = "{}";
     bool _looking, _busy; int _silent, _turn;
 
@@ -68,6 +68,7 @@ public class VirtualCinema : Module
                 var open = await Host.OnPage(this, $"(()=>{{window.__foyerCinema?.stop();{_code}\n;Object.defineProperty(window,'__foyerCinema',{{configurable:true,value:Cinema.open({m["o"]?.ToJsonString() ?? "{}"})}});return true}})()");
                 if (open is JsonValue v && v.TryGetValue<bool>(out var yes) && yes) _beat.Start(); else { Store.Log("cinema: it could not open over this page"); Host.Send(this, new { gone = true, failed = true }); }
                 break;
+            case "pad": Host.OwnController(this, (bool?)m["on"] == true); break; // it reads the controller itself, as sticks have to be smooth
             case "poster": await Poster((string?)m["url"]); break;
             case "news": if (_beat.IsEnabled && m["n"] is JsonObject n) _news = n.ToJsonString(); break;
             case "quit": _turn++; _beat.Stop(); await Host.OnPage(this, "window.__foyerCinema?.stop(),delete window.__foyerCinema"); break;

@@ -76,6 +76,9 @@ public abstract class Module
     /// <summary>Those of the Routes that a paired phone may use as well.</summary>
     public virtual string[] PhoneRoutes => [];
     public virtual Task<(int, object)> Api(string route, JsonObject body, string? q) => Task.FromResult<(int, object)>((404, new { error = "No such command." }));
+    /// <summary>Where a paired phone may PUT a file in pieces, as {UploadPath}?id=…&at=…, each at most 4 MB. Not called on the window's thread.</summary>
+    public virtual string? UploadPath => null;
+    public virtual Task<(int, object)> Upload(string id, long at, System.IO.Stream from, System.Threading.CancellationToken gone) => Task.FromResult<(int, object)>((404, new { error = "No such command." }));
     /// <summary>First part of the address of pictures only the module can fetch: /{PicturePath}/{name}.</summary>
     public virtual string? PicturePath => null;
     public virtual Task<(string Type, byte[] Bytes)?> Picture(string name) => Task.FromResult<(string, byte[])?>(null);
@@ -152,6 +155,8 @@ public interface IHost
     Task<JsonNode?> OnPage(Module from, string script);
     /// <summary>Searches and lists only these services until called with null.</summary>
     void Narrow(IReadOnlyCollection<string>? services);
+    /// <summary>While on, Foyer leaves game controllers to this module, whose part of the screen reads them itself.</summary>
+    void OwnController(Module by, bool on);
     /// <summary>Shows a short text over the page on screen for a few seconds.</summary>
     Task Over(string? who, string text);
 }

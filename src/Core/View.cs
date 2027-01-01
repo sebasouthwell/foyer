@@ -17,7 +17,32 @@ public class View
     internal static bool Keeps(Service? s, string? watching, string? now) => s is { Module: null } && watching != null && watching == now; // the address at which something was last playing aloud
     public bool Held; // silenced because something else is on screen
     public bool Refused;    // a panel whose page Edge would not open, hidden until it does
-    public Item? Opened;
+    Item? _opened;
+    /// <summary>What Foyer was last asked to open here. It counts for the address it led to (see Now).</summary>
+    public Item? Opened { get => _opened; set { _opened = value; _openedAt = null; _openedFrom = Here; } }
+    string? _openedAt, _openedFrom;
+    /// <summary>Set while something that should play is on its way.</summary>
+    public DateTime Starting;
+    /// <summary>The address without what follows ? and #.</summary>
+    public string? Here => Core?.Source.Split('?', '#')[0];
+    // What the page that plays says it is, asked for as soon as the address changes (see Recognise in MainWindow.Watching.cs).
+    public string? NamedUrl; public Item? Named; public int NamedTurn; public bool Naming;
+    /// <summary>
+    /// The title that plays here. What was recognised counts only at the address where it was, so a new film never goes by the name of the last one.
+    /// Sure is false while there is only what was opened before, and the page has moved on since.
+    /// </summary>
+    public (Item? Item, bool Sure) Now(bool film)
+    {
+        var at = Here;
+        if (film && _openedAt == null && at != _openedFrom) _openedAt = at;
+        return Which(at, (Playing, PlayingUrl), (Episode == null ? null : EpisodeShow, EpisodeUrl), (Named, NamedUrl), (Opened, _openedAt));
+    }
+    /// <summary>The first that belongs to this address, or else the last, which then is not sure.</summary>
+    internal static (Item? Item, bool Sure) Which(string? at, params (Item? Item, string? Url)[] found)
+    {
+        foreach (var (item, url) in found) if (item != null && url != null && url == at) return (item, true);
+        return (found[^1].Item, false);
+    }
     // What is playing here, once it has been recognised (see Track in MainWindow).
     public string? PlayingUrl;
     public int PlayingFor;

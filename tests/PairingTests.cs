@@ -130,4 +130,26 @@ public sealed class PairingTests : IAsyncLifetime
         Assert.False(open.ContainsKey("url")); Assert.Equal("netflix", (string?)open["service"]);
         Assert.Equal(HttpStatusCode.NotFound, (await phone.GetAsync("/skins/..%2f..%2flibrary.json/x")).StatusCode);
     }
+
+    sealed class Taker : Module
+    {
+        public readonly List<(string Id, long At, int Length)> Got = [];
+        public override string? UploadPath => "/v1/video";
+        public override async Task<(int, object)> Upload(string id, long at, System.IO.Stream from, CancellationToken gone) { var m = new System.IO.MemoryStream(); await from.CopyToAsync(m, gone); Got.Add((id, at, (int)m.Length)); return (200, new { at = at + m.Length }); }
+    }
+    [Fact]
+    public async Task Only_a_paired_phone_may_send_a_file_and_only_in_pieces()
+    {
+        var taker = new Taker(); var port = FreePort(); string? code = null; var devices = new List<RemoteDevice>();
+        using var server = new RemoteServer((_, _, _, _) => Task.FromResult<(int, object)>((200, new { })), (c, _, _, _) => code = c, () => devices, [taker], _ => Task.FromResult<(string, byte[])?>(null), d => { devices.Add(d); return Task.CompletedTask; });
+        await server.Start(port); using var phone = new HttpClient(new HttpClientHandler { CookieContainer = new() }) { BaseAddress = new($"http://127.0.0.1:{port}") };
+        async Task<HttpStatusCode> Put(int size, string path = "/v1/video?id=ab&at=5", string? origin = null)
+        { using var q = new HttpRequestMessage(HttpMethod.Put, path) { Content = new ByteArrayContent(new byte[size]) }; if (origin != null) q.Headers.Add("Origin", origin); try { using var r = await phone.SendAsync(q); return r.StatusCode; } catch (HttpRequestException) { return HttpStatusCode.RequestEntityTooLarge; } }
+        Assert.Equal(HttpStatusCode.Unauthorized, await Put(10)); Assert.Empty(taker.Got);
+        var id = await Ask(phone); await Post(phone, "/pair/finish", new { id, code });
+        Assert.Equal(HttpStatusCode.OK, await Put(4 * 1024 * 1024)); Assert.Equal(("ab", 5L, 4 * 1024 * 1024), taker.Got.Single());
+        Assert.Equal(HttpStatusCode.Forbidden, await Put(10, origin: "http://evil.example")); Assert.Equal(HttpStatusCode.Forbidden, await Put(10, "/v1/other?id=a&at=0")); Assert.Equal(HttpStatusCode.BadRequest, await Put(10, "/v1/video?id=a&at=-1"));
+        Assert.NotEqual(HttpStatusCode.OK, await Put(9 * 1024 * 1024)); Assert.Single(taker.Got);
+        await server.Stop();
+    }
 }

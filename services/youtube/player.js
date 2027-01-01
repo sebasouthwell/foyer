@@ -3,7 +3,9 @@
   here: () => /(^|\.)youtube\.com$/.test(location.hostname),
   player() { return this.here() ? document.querySelector('#movie_player') : null; },
   advert() { const p = this.player(); return p ? p.classList.contains('ad-showing') : null; },
-  // It takes no notice of a script that presses Skip, only of a person.
+  // Its pages are long, so they are only searched for a Skip button while an advert plays. It has none for intros.
+  noSkip() { return this.advert() === false; },
+  // It takes no notice of a script that presses Skip, only of a key or the mouse.
   realPress() { return this.here(); },
   // No button on its pages starts "the" video: "Watch later" and the names of other videos only look like one.
   noPlayButton() { return this.here(); },

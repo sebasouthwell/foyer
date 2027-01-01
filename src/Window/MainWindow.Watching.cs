@@ -27,6 +27,23 @@ public partial class MainWindow
         return (null, names, page);
     }
 
+    /// <summary>
+    /// Called about once a second for what plays. Finds out its title as soon as the page has moved on to something else, for the remote and for
+    /// parties. Nothing is noted down: that is Track, which waits until it has really been watched.
+    /// </summary>
+    async Task Recognise(View v, JsonObject status)
+    {
+        if (v.Service is not { Module: null, VideoIn: null } || v.Naming || ((double?)status["duration"] ?? 0) < 240) return;
+        var url = v.Here;
+        if (url != v.NamedUrl) { v.NamedUrl = url; v.Named = null; v.NamedTurn = 0; }
+        if (v.Named != null || v.NamedTurn > 60 || v.NamedTurn++ % (v.NamedTurn < 12 ? 2 : 8) != 0) return;
+        if (v.Now(true).Sure) return;
+        v.Naming = true;
+        try { var item = (await Identify(v)).Item; if (item != null && v.Here == url && v.NamedUrl == url) { v.Named = item; StateSoon(); } }
+        catch (Exception e) { Store.Log("recognise: " + e.Message); }
+        finally { v.Naming = false; }
+    }
+
     async Task SavePage()
     {
         if (_active is not { } v || v.Core == null) { Toast(Say("Open something first, then save it")); return; }

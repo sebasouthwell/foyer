@@ -117,7 +117,7 @@ public partial class MainWindow
         if (_playerView == v) _playerView = null;
         if (_last == v) _last = null;
         if (v.Service == null) CloseTab(v);
-        else { v.Opened = v.Playing = v.EpisodeShow = null; v.Episode = null; v.Wanted = null; v.Core?.Navigate(v.Service.Home); }
+        else { v.Opened = v.Playing = v.EpisodeShow = v.Named = null; v.Episode = null; v.Wanted = null; v.Core?.Navigate(v.Service.Home); }
         StateSoon();
         return true;
     }
@@ -145,9 +145,10 @@ public partial class MainWindow
         try
         {
             var status = await PlayerStatus();
+            if (_store.Settings.SkipAds && (bool?)status?["realPress"] == true && (bool?)status["canSkip"] == true && ((bool?)status["onScreen"] == true ? _active : _playerView) is { } ads) await PressSkip(ads, true);
             if (status != null) SendHelpers();
             Post(new { type = "player", player = status });
-            if (status != null && _playerView is { Service: not null } on) await FollowEpisode(on, status);
+            if (status != null && _playerView is { Service: not null } on) { _ = Recognise(on, status); await FollowEpisode(on, status); }
             if (status != null && _active?.Service != null && _playerView == _active) await Track(_active, status);
         }
         catch (Exception e) { Store.Log("poll: " + e.Message); }
@@ -163,7 +164,7 @@ public partial class MainWindow
         if (v.Service != null && p.Status["note"] == null && (bool?)p.Status["advert"] == true && (bool?)p.Status["begun"] == true)
             p.Status["note"] = (bool?)p.Status["playing"] == true ? Say("In adverts") : Say("In adverts, paused");
         p.Status["source"] = v.Service?.Id ?? "web";
-        if (p.Status["title"] == null) p.Status["title"] = v.Opened?.Title ?? PageTitle(v);
+        if (p.Status["title"] == null) p.Status["title"] = v.Now(((double?)p.Status["duration"] ?? 0) > 90).Item?.Title ?? PageTitle(v);
         p.Status["onScreen"] = v == _active;
         if (v.Episode is { } e && v.Core?.Source.Split('?', '#')[0] == v.EpisodeUrl)
             p.Status["episode"] = JsonSerializer.SerializeToNode(new { e.Id, e.Season, e.Number, e.Title, kind = v.EpisodeShow?.Kind, show = v.EpisodeShow?.Title, previous = e.Previous != null, next = e.Next != null }, Store.Json);
@@ -173,10 +174,10 @@ public partial class MainWindow
     /// <summary>What the page calls itself, for a service's own videos without its name or a count of news before it.</summary>
     static string? PageTitle(View v) => v is { Service: { VideoIn: not null } s, Core: { } c } ? System.Text.RegularExpressions.Regex.Replace(c.DocumentTitle, $@"^\(\d+\+?\)\s+|\s+-\s+{System.Text.RegularExpressions.Regex.Escape(s.Name)}$", "") : v.Core?.DocumentTitle;
 
-    /// <summary>For a site that only takes Skip from a person: somebody just pressed it here or on the phone, so it is passed on as a key.</summary>
-    static async Task<bool> PressSkip(View v)
+    /// <summary>For a site that only takes Skip from a person: it is pressed as a key. own: because of the setting, not because somebody just pressed Skip here or on the phone.</summary>
+    static async Task<bool> PressSkip(View v, bool own = false)
     {
-        if (v.Core == null || (await v.Ask("f.skipKey()"))[0].Value is not JsonValue ready || !ready.TryGetValue<bool>(out var yes) || !yes) return false;
+        if (v.Core == null || (await v.Ask(own ? "f.skipKey(true)" : "f.skipKey()"))[0].Value is not JsonValue ready || !ready.TryGetValue<bool>(out var yes) || !yes) return false;
         await v.Core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", "{\"type\":\"keyDown\",\"key\":\"Enter\",\"code\":\"Enter\",\"windowsVirtualKeyCode\":13,\"text\":\"\\r\"}");
         await v.Core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", "{\"type\":\"keyUp\",\"key\":\"Enter\",\"code\":\"Enter\",\"windowsVirtualKeyCode\":13}");
         return true;

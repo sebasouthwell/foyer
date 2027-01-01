@@ -5,13 +5,19 @@
   const cfg = __FOYER_CFG__;
 
   // Disney+ builds its player from web components, so look inside open shadow roots too.
-  function* roots(root = document) {
-    yield root;
-    for (const el of root.querySelectorAll('*')) if (el.shadowRoot) yield* roots(el.shadowRoot);
-  }
+  // Going through a whole page takes time the video needs, so which ones there are is looked up again only after a while.
+  let known_ = [document], rootsAt = -1e9;
+  const inside = function* (root) { yield root; for (const el of root.querySelectorAll('*')) if (el.shadowRoot) yield* inside(el.shadowRoot); };
+  const roots = fresh => { const now = performance.now(); if (fresh || now - rootsAt > 1500 || known_.some(r => r.host && !r.host.isConnected)) { known_ = [...inside(document)]; rootsAt = now; } return known_; };
+  let main = null;
   const video = () => {
+    // The one that fills most of the window and plays is not looked for again.
+    if (main?.isConnected && !main.paused && main.readyState > 1) { const b = main.getBoundingClientRect(); if (b.width * b.height > innerWidth * innerHeight * .5) return main; }
+    return main = biggest() || (roots().length < 2 ? biggest(true) : null);
+  };
+  const biggest = fresh => {
     let best = null, area = 0;
-    for (const r of roots()) for (const v of r.querySelectorAll('video')) {
+    for (const r of roots(fresh)) for (const v of r.querySelectorAll('video')) {
       const b = v.getBoundingClientRect();
       const a = (b.width * b.height + 1) * (v.readyState > 0 ? 4 : 1) * (v.paused ? 1 : 2);
       if (a > area) { area = a; best = v; }
@@ -29,7 +35,8 @@
   const says = what => { for (const s of SITES) try { const r = s[what]?.(); if (r != null) return r; } catch { } return null; };
   const own = what => { for (const s of SITES) try { const r = s[what]?.(); if (r) return r; } catch { } return null; };
   //   advert()  whether an advert plays, for a site that can tell for certain
-  //   realPress()  true where the site only takes its Skip button from a person: then it is pressed when somebody asks, as a key, and never by itself
+  //   realPress()  true where the site only takes its Skip button from a person: then Foyer presses it as a key, see skipKey
+  //   noSkip()  true while the page has no Skip button for certain, which saves looking for one
   //   noPlayButton()  true where no button on the page starts what it is about
   //   subtitles(page), audio(page)  the subtitles and spoken languages: { list(), set(n) }, both async: [{ name, on }], and choosing
   //             one by its place. page has all(selector), which looks
@@ -99,8 +106,11 @@
   }
   // A known button can also say something else (Prime reuses one class), so its text decides when it matches.
   function findSkip(kinds) {
+    if (says('noSkip') && !kinds.includes('next')) return null;
     for (const r of roots()) {
       for (const el of r.querySelectorAll('button,[role="button"],a')) {
+        // Only reading what is shown makes the browser lay out the page, so most buttons are passed over by their plain text.
+        if (!/skip|next|episode/i.test(el.textContent + ' ' + (el.getAttribute('aria-label') || ''))) continue;
         const t = label(el);
         if (t.length > 40) continue;
         for (const k of kinds) if (TEXT[k].test(t) && visible(el)) return { el, kind: k };
@@ -232,7 +242,7 @@
   }
   let asked = { at: 0, is: null };
   // That Enter is for the button alone: neither the player nor anything a module has put over the page should act on it.
-  let skipTill = 0;
+  let skipTill = 0, ownAt = 0;
   for (const t of ['keydown', 'keypress', 'keyup']) addEventListener(t, e => { if (e.key === 'Enter' && Date.now() < skipTill) e.stopImmediatePropagation(); }, true);
   const api = {
     /** Starts reading what there is to choose from, subtitles or audio, or choosing one. False where nothing plays. */
@@ -283,7 +293,7 @@
       const is = {
         playing: !v.paused && !v.ended, position: n && told('getCurrentTime') || v.currentTime,
         duration: n && told('getDuration') || (isFinite(v.duration) ? v.duration : null),
-        volume: v.volume, muted: v.muted, rate: v.playbackRate, canSkip: !!findSkip(['ad', 'intro']), skipped, note: null,
+        volume: v.volume, muted: v.muted, rate: v.playbackRate, canSkip: !!findSkip(['ad', 'intro']), skipped, note: null, realPress: says('realPress') === true,
         advert: advert(v, n && told('getDuration') > 90),
       };
       if (says('advert') !== false) is.note = countdown(v); // otherwise it could only be something said in the subtitles
@@ -299,11 +309,15 @@
       for (const m of stopped) if (m.isConnected && m.paused) m.play().catch(() => {});
       stopped.clear();
     },
-    /** Where Skip has to be pressed for real: puts the keyboard on the button, and answers true once Enter will press it. */
-    skipKey() {
+    /** Where Skip has to be pressed for real: puts the keyboard on the button, and answers true once Enter will press it. own: nobody asked, it is the setting that wants it. */
+    skipKey(own) {
       if (!says('realPress') || stand()) return false;
+      const was = document.activeElement;
+      // By itself it never takes the keyboard from somebody who writes, and it gives the button time to work.
+      if (own && (!cfg.skipAds || held || Date.now() - ownAt < 2500 || was?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(was?.tagName))) return false;
       const b = findSkip(['ad'])?.el; if (!b) return false;
       b.focus({ preventScroll: true }); if (document.activeElement !== b) return false;
+      if (own) { ownAt = Date.now(); skipped++; setTimeout(() => { if (document.activeElement === b || document.activeElement === document.body) { b.blur(); if (was?.isConnected && was !== document.body) was.focus({ preventScroll: true }); } }, 500); }
       skipTill = Date.now() + 800; return true;
     },
     command(name, x) {

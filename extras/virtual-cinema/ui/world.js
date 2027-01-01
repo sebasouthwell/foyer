@@ -17,16 +17,17 @@ const CinemaWorld = (() => {
   }
   /* Sideways it only goes away from the screen, so that it never hangs over the film. */
   /* Cloth that hangs moves a little all the time, and more where somebody brushes past: gust is for the left and the right of the screen. */
-  const air = { uT: { value: 0 }, uGust: { value: new T.Vector2() } };
+  const air = { uT: { value: 0 }, uGust: { value: new T.Vector2() }, uShut: { value: 0 } };
   function hanging(mat) {
     mat.onBeforeCompile = s => { Object.assign(s.uniforms, air);
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-        uniform float uT;uniform vec2 uGust;
+        uniform float uT;uniform vec2 uGust;uniform float uShut;
+        float wide(){return mix(1.,4.82,uShut);}
         float low(vec3 p){float l=clamp((9.-p.y)/8.7,0.,1.);return l*sqrt(l);}
         float gust(vec3 p){return p.x<0.?uGust.x:uGust.y;}
         float sway(vec3 p){return low(p)*(sin(p.x*2.2+uT*.8+p.y*.35)*.1+sin(p.x*5.1-uT*1.35+p.y*.8)*.035)*(1.+gust(p)*1.3);}`)
-        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal=normalize(objectNormal-vec3((sway(position+vec3(.05,0.,0.))-sway(position-vec3(.05,0.,0.)))*10.,0.,0.));')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.z+=sway(position);transformed.x+=sign(position.x)*low(position)*(1.+sin(uT*.7+position.y*.55))*.09*(1.+gust(position)*.8);'); };
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal=normalize(objectNormal-vec3((sway(position+vec3(.05,0.,0.))-sway(position-vec3(.05,0.,0.)))*10.,0.,0.));objectNormal=normalize(objectNormal*vec3(1./wide(),1.,1.));')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat inner=clamp((9.-abs(position.x))/1.88,0.,1.);transformed.x=sign(position.x)*(9.-(9.-abs(position.x))*wide());transformed.z+=sway(position)+inner*uShut*.26;transformed.x+=sign(position.x)*low(position)*(1.+sin(uT*.7+position.y*.55))*.09*(1.+gust(position)*.8)*(1.-uShut);'); };
     mat.customProgramCacheKey = () => 'hanging'; return mat;
   }
   /* The same for the walls of cloth, where the folds are only painted: they drift from side to side, more towards the floor. */
@@ -138,7 +139,7 @@ const CinemaWorld = (() => {
     const halo = (x, y, z, size, color, k = .35) => { const s = new T.Sprite(new T.SpriteMaterial({ map: glow, color, transparent: true, opacity: k * .45, blending: T.AdditiveBlending, depthWrite: false })); s.position.set(x, y, z); s.scale.setScalar(size); scene.add(s); return s; };
 
     /* ---- seats: one of each part, many times ---- */
-    const parts = [[new T.RoundedBoxGeometry(.86, .2, .56, 5, .07), mats.seat, 0, .46, .02], [new T.RoundedBoxGeometry(.86, .78, .17, 5, .07), mats.seat, 0, .78, .33], [new T.RoundedBoxGeometry(.13, .1, .5, 2, .04), mats.dark, -.55, .66, .09, 1], [B(.08, .6, .4), mats.dark, -.55, .32, .08, 1], [cup(.064, .052, .12, .009, 24), mats.dark, -.55, .665, -.215, 1]];
+    const parts = [[new T.RoundedBoxGeometry(.86, .2, .56, 5, .07), mats.seat, 0, .46, .02], [new T.RoundedBoxGeometry(.86, .78, .17, 5, .07), mats.seat, 0, .78, .33], [new T.RoundedBoxGeometry(.13, .1, .5, 2, .04), mats.dark, -.55, .66, .09, 1], [B(.08, .6, .4), mats.dark, -.55, .32, .08, 1], [cup(.082, .082, .1, .022, 32), mats.dark, -.55, .66, -.235, 1], [new T.RoundedBoxGeometry(.12, .08, .22, 2, .03), mats.dark, -.55, .585, -.2, 1], [new T.TorusGeometry(.0635, .0045, 8, 32).rotateX(Math.PI / 2), mats.gold, -.55, .724, -.235, 1]];
     const ends = R.seats.filter((s, i) => i % 12 === 11).map(s => ({ ...s, x: s.x + 1.1 })); // the last seat of a row has an arm on its other side too
     for (const [g, m, x, y, z, arm] of parts) { tint(g.translate(x, y, z), .05, .95); const all = arm ? [...R.seats, ...ends] : R.seats, it = new T.InstancedMesh(g, m, all.length), M = new T.Matrix4(); all.forEach((s, i) => it.setMatrixAt(i, M.makeTranslation(s.x, s.y, s.z))); it.castShadow = it.receiveShadow = true; scene.add(it); }
 
@@ -146,8 +147,8 @@ const CinemaWorld = (() => {
     const wash = new T.MeshBasicMaterial({ map: paint(128, 160, g => { const p = g.createImageData(128, 160); for (let y = 0, i = 0; y < 160; y++) for (let x = 0; x < 128; x++, i += 4) { const u = (x - 63.5) / 64, v = (118 - y) / 118, w = .22 + Math.max(0, v) * .6, a = Math.exp(-(u * u) / (w * w)) * (v > 0 ? Math.exp(-v * 2.6) : Math.exp(-v * v * 60)), e = Math.max(0, 1 - u * u) * Math.min(1, y / 40) * Math.min(1, (159 - y) / 12); p.data.fill(255, i, i + 3); p.data[i + 3] = 255 * a * e; } g.putImageData(p, 0, 0); }), color: new T.Color(mix('#ffb765', c.bulb, .3)).multiplyScalar(.5), transparent: true, blending: T.AdditiveBlending, depthWrite: false }); // what each lamp throws on the wall behind it
     const S = R.SCREEN;
     for (const [w, h, x, y] of [[S.w + .7, .3, 0, S.y + S.h / 2 + .2], [S.w + .7, .3, 0, S.y - S.h / 2 - .2], [.3, S.h + .7, -S.w / 2 - .2, S.y], [.3, S.h + .7, S.w / 2 + .2, S.y]]) P.put(mats.dark, B(w, h, .22), x, y, S.z + .02);
-    for (const side of [-1, 1]) { // curtains, drawn back: cloth with deep folds that spread towards the floor
-      const w = 9 - S.w / 2 - .12, g = new T.PlaneGeometry(w, 8.7, 150, 40), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getX(i) / w + .5, v = .5 - p.getY(i) / 8.7, a = u * 6.283 * 7 + Math.sin(v * 2.2 + u * 9) * .5; p.setZ(i, Math.sin(a) * (.09 + .07 * v) + Math.sin(a * 2.3 + 1) * .025); p.setX(i, p.getX(i) + Math.cos(a) * .025); } { const k = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) k.fill(.25 + .75 * Math.min(1, Math.max(0, p.getZ(i) / .3 + .5)), i * 3, i * 3 + 3); g.setAttribute('color', new T.BufferAttribute(k, 3)); } g.computeVertexNormals(); P.put(mats.curtain, g, side * (S.w / 2 + .12 + w / 2), 4.65, S.z + .36); }
+    for (const side of [-1, 1]) { // the curtains, as they hang drawn back: cloth with deep folds. To shut, hanging() spreads each from its outer edge to the middle
+      const w = 9 - S.w / 2 - .12, g = new T.PlaneGeometry(w, 8.7, 240, 24), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getX(i) / w + .5, v = .5 - p.getY(i) / 8.7, a = u * 6.283 * 14 + Math.sin(v * 2.2 + u * 9) * .5; p.setZ(i, Math.sin(a) * (.09 + .07 * v) + Math.sin(a * 2.3 + 1) * .025); p.setX(i, p.getX(i) + Math.cos(a) * .012); } { const k = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) k.fill(.25 + .75 * Math.min(1, Math.max(0, p.getZ(i) / .3 + .5)), i * 3, i * 3 + 3); g.setAttribute('color', new T.BufferAttribute(k, 3)); } g.computeVertexNormals(); P.put(mats.curtain, g, side * (S.w / 2 + .12 + w / 2), 4.65, S.z + .36); }
     P.put(mats.seat, B(18, 1, .5), 0, 9.5, S.z + .35); for (let i = 0; i < 30; i++) P.put(mats.gold, new T.SphereGeometry(.09, 20, 14), -8.7 + i * .6, 8.98, S.z + .62);
     for (const side of [-1, 1]) for (let i = 0; i < 5; i++) { const z = -9 + i * 4.1, y = 3.3 + Math.max(0, i - 1) * .75; P.put(mats.lampGold, cup(.19, .07, .46, .012, 40), side * 8.8, y, z); P.put(mats.lampGold, new T.CylinderGeometry(.085, .085, .03, 32), side * 8.8, y - .235, z); P.put(mats.lampGold, new T.SphereGeometry(.05, 20, 14), side * 8.8, y - .285, z); P.put(mats.lampGold, B(.14, .09, .09), side * 8.94, y - .1, z); P.put(warm, new T.SphereGeometry(.1, 24, 16), side * 8.8, y + .2, z); const g = new T.Mesh(new T.PlaneGeometry(3, 3.4), wash); g.position.set(side * 8.985, y + .75, z); g.rotation.y = -side * Math.PI / 2; scene.add(g); }
     for (let r = 1; r < 7; r++) for (const side of [-1, 1]) { P.put(accent, B(1.7, .03, .03), side * 7.95, .45 * r - .03, -4 + 1.6 * r - .01); P.put(mats.carpet, B(2, .225, .5), side * 7.98, .45 * r - .3375, -4 + 1.6 * r - .25); } // lights along the steps, and steps between the rows
@@ -170,7 +171,7 @@ const CinemaWorld = (() => {
     P.put(mats.gold, B(7.4, .06, 1.1), 0, U + 1.13, 21.45); for (const [x, z, d] of [[-3.15, 23.5, 3], [3.15, 22.31, .62], [3.15, 24.39, 1.22]]) P.put(mats.gold, B(1, .06, d), x, U + 1.13, z); // it runs on along both sides to the wall P.put(mats.gold, B(7.3, .05, .02), 0, U + .2, 20.99); P.put(mats.gold, B(7.3, .05, .02), 0, U + .95, 20.99);
     // the popcorn machine, and cups and boxes
     P.put(mats.seat, B(.9, .5, .7), -2.2, U + 1.41, 21.5); P.put(mats.seat, B(.95, .16, .75), -2.2, U + 2.5, 21.5); for (const [x, z] of [[-.42, -.32], [.42, -.32], [-.42, .32], [.42, .32]]) P.put(mats.gold, B(.04, .84, .04), -2.2 + x, U + 2.05, 21.5 + z);
-    const corn = new T.MeshStandardMaterial({ color: '#ffe6a3', roughness: 1, emissive: '#7a5a1c', emissiveIntensity: .8 }); for (let i = 0; i < 90; i++) P.put(corn, new T.SphereGeometry(.05 + Math.random() * .03, 9, 7), -2.2 + (Math.random() - .5) * .74, U + 1.7 + Math.random() * .28 * (1 - Math.random() * .4), 21.5 + (Math.random() - .5) * .54); halo(-2.2, U + 2, 21.3, 1.8, '#ffcf7a', .35);
+    const corn = CinemaPopcorn.heap(.8, .6, .27), kettle = CinemaPopcorn.kettle(.8, .6, .27, .76, mats.steel); for (const q of [corn, kettle]) { q.position.set(-2.2, U + 1.66, 21.5); scene.add(q); } halo(-2.2, U + 2, 21.3, 1.8, '#ffcf7a', .35);
     const white = new T.MeshStandardMaterial({ color: '#f3ede2', roughness: .7 }); for (let i = 0; i < 6; i++) { P.put(i % 2 ? white : mats.seat, cup(.13, .09, .26, .006, 40), .1 + i * .31, U + 1.292, 21.3 + (i % 3) * .16); }
     behindCounter();
     /* the sofa: a frame on brass feet, three cushions to sit on and three to lean on, round arms, and two loose ones */
@@ -245,9 +246,9 @@ const CinemaWorld = (() => {
       const top = U + .99, Z = 24.68, box = (w, h, d, r = .02) => new T.RoundedBoxGeometry(w, h, d, 3, r), TASTE = ['#c8282c', '#f08a24', '#3fa64b', '#5a3a1e']; P.put(mats.gold, B(5.4, .04, .7), 0, U + .97, 24.65);
       // drinks
       P.put(mats.steel, box(1.3, .56, .16), 1.55, top + .28, Z + .2); P.put(mats.steel, box(1.3, .22, .42), 1.55, top + .44, Z); P.put(mats.dark, box(1.3, .05, .44), 1.55, top + .025, Z - .02); for (let i = 0; i < 11; i++) P.put(mats.steel, B(1.2, .008, .012), 1.55, top + .054, Z - .2 + i * .034);
-      TASTE.forEach((t, i) => { const x = 1.1 + i * .3; P.put(lit(t, 1.5), box(.22, .14, .012, .005), x, top + .45, Z - .213); P.put(white, new T.CircleGeometry(.035, 24), x, top + .46, Z - .2205, 0, Math.PI); P.put(mats.dark, new T.CylinderGeometry(.022, .014, .08, 16), x, top + .29, Z - .12); P.put(mats.dark, box(.05, .09, .012, .005), x, top + .27, Z - .165); }); P.put(white, cup(.055, .04, .13, .005), 1.4, top + .125, Z - .12);
+      TASTE.forEach((t, i) => { const x = 1.1 + i * .3; P.put(lit(t, 1.5), box(.22, .14, .012, .005), x, top + .45, Z - .213); P.put(white, new T.CircleGeometry(.035, 24), x, top + .46, Z - .2205, 0, Math.PI); P.put(mats.dark, new T.CylinderGeometry(.022, .014, .08, 16), x, top + .29, Z - .12); P.put(mats.dark, box(.05, .09, .012, .005), x, top + .27, Z - .165); });
       // slush
-      for (const [x, tone] of [[.2, '#2f8fe8'], [.56, '#e8405c']]) { const ice = new T.MeshPhysicalMaterial({ color: tone, roughness: .35, emissive: tone, emissiveIntensity: .22, clearcoat: 1 }); P.put(mats.dark, box(.32, .1, .44), x, top + .05, Z); P.put(ice, new T.CylinderGeometry(.125, .125, .3, 32), x, top + .25, Z + .02, Math.PI / 2); P.put(mats.steel, new T.CylinderGeometry(.135, .135, .03, 32), x, top + .25, Z + .18, Math.PI / 2); P.put(mats.steel, new T.TorusGeometry(.125, .012, 10, 36), x, top + .25, Z - .13); P.put(mats.dark, box(.3, .07, .42), x, top + .41, Z); P.put(mats.steel, new T.CylinderGeometry(.02, .016, .09, 14), x, top + .14, Z - .17); P.put(mats.seat, box(.03, .1, .02, .006), x, top + .2, Z - .18, -.3); }
+      for (const [x, tone] of [[.2, '#2f8fe8'], [.56, '#e8405c']]) { const ice = new T.MeshPhysicalMaterial({ color: tone, roughness: .35, emissive: tone, emissiveIntensity: .22, clearcoat: 1 }); P.put(mats.dark, box(.32, .05, .44), x, top + .025, Z); P.put(mats.dark, box(.32, .24, .24), x, top + .12, Z + .1); P.put(ice, new T.CylinderGeometry(.125, .125, .3, 32), x, top + .39, Z + .02, Math.PI / 2); P.put(mats.steel, new T.CylinderGeometry(.135, .135, .03, 32), x, top + .39, Z + .18, Math.PI / 2); P.put(mats.steel, new T.TorusGeometry(.125, .012, 10, 36), x, top + .39, Z - .13); P.put(mats.dark, box(.3, .06, .42), x, top + .545, Z); P.put(mats.steel, new T.CylinderGeometry(.02, .016, .09, 14), x, top + .285, Z - .17); P.put(mats.seat, box(.03, .1, .02, .006), x, top + .345, Z - .18, -.3); }
       // hot snacks, warm behind glass
       { const x = -.72; P.put(mats.seat, box(.82, .08, .46), x, top + .04, Z); P.put(mats.seat, box(.82, .07, .46), x, top + .5, Z); for (const a of [-.39, .39]) for (const b of [-.21, .21]) P.put(mats.gold, B(.025, .4, .025), x + a, top + .27, Z + b); P.put(mats.steel, B(.76, .012, .4), x, top + .28, Z); P.put(warmLobby, B(.7, .015, .05), x, top + .455, Z); const crust = new T.MeshStandardMaterial({ color: '#b56a2c', roughness: .55 }); for (let i = 0; i < 5; i++) for (const y of [.11, .31]) P.put(crust, y < .2 ? new T.TorusGeometry(.055, .02, 10, 24) : new T.CapsuleGeometry(.026, .16, 6, 12), x - .28 + i * .14, top + y + (y < .2 ? 0 : .01), Z - .03, Math.PI / 2, y < .2 ? 0 : .12 * (i - 2)); }
       // cups in piles and a holder with straws
@@ -285,8 +286,9 @@ const CinemaWorld = (() => {
     }
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     return { frames, arcades, posters: posters2, buckets, doors, panels, get dim() { return dim; }, is, scene, glow, mats, mix, paint, sun, floors,
-      /* set: the doors and lights, see tidy in rules.js. on: the panel that is looked at. folk: where everyone is and how fast they go. */
-      tick(dt, dark, time, room, set, on, folk = []) {
+      /* set: the doors and lights, see tidy in rules.js. on: the panel that is looked at. shut: how far the curtains are, 0 to 1. folk: where everyone is and how fast they go. */
+      tick(dt, dark, time, room, set, on, folk = [], shut = 0) {
+        air.uShut.value = shut * shut * (3 - 2 * shut); if (room !== 'hall') kettle.tick(calm ? 0 : time);
         // Whoever walks close to a curtain stirs it, and it takes a while to hang still again.
         if (!calm) air.uT.value = time; for (const [k, side] of [['x', -1], ['y', 1]]) { let near = 0; for (const p of folk) if (p.z < -11 && p.x * side > 5.4) near = Math.max(near, Math.min(1, p.pace / 2.5)); const g = air.uGust.value; g[k] = calm ? 0 : g[k] + (near - g[k]) * (1 - Math.exp(-dt * (near > g[k] ? 3 : .6))); }
         const own = set.light.hall, slow = own == null ? 1.2 : 5; dim += ((own ?? (dark ? .1 : 1)) - dim) * (1 - Math.exp(-dt * slow)); lamps += ((own ?? 1) - lamps) * (1 - Math.exp(-dt * 5)); // by themselves the lamps on the walls stay lit during a film

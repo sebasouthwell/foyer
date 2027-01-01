@@ -107,7 +107,7 @@ public partial class MainWindow
         else if (offer != null && Services.Get(offer.Service) is { } s)
         {
             // Already open there, playing or paused: go to it. Loading the page again would only lose the place.
-            if (play && episode == null && _services.TryGetValue(s.Id, out var there) && (there.Playing ?? there.EpisodeShow ?? there.Opened)?.Key == i.Key
+            if (play && _services.TryGetValue(s.Id, out var there) && there.Now(true) is { Sure: true } now && now.Item?.Key == i.Key && (episode == null || there.Episode?.Id == episode && there.EpisodeUrl == there.Here)
                 && await there.Player() is { } on && (double?)on.Status["duration"] > 90)
             {
                 if (_active != there) Show(there);
@@ -136,7 +136,7 @@ public partial class MainWindow
             }
             if (play && s.PlayLink is [var from, var to]) url = Regex.Replace(url, from, to);
             await OpenService(s, url);
-            _services[s.Id].Opened = i;
+            _services[s.Id].Opened = i; if (play) _services[s.Id].Starting = DateTime.UtcNow;
             _services[s.Id].Afresh(episode != null && play ? (i.Key, episode, DateTime.UtcNow) : null);
             if (play) _ = StartPlaying(_services[s.Id], find, url);
         }

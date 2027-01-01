@@ -84,8 +84,12 @@ const partyLink = (() => {
     ch.onclose = stop;
     // A second way for what is out of date a moment later, such as where someone stands: what gets lost is not sent again. An older Foyer does not open it and hears nothing of it.
     let quick = null; try { quick = pc.createDataChannel('quick', { negotiated: true, id: 100, ordered: false, maxRetransmits: 0 }); quick.onmessage = ch.onmessage; } catch { }
+    // A third for parts of a video from the host's PC: only bytes, each message with which file and part it belongs to. It waits while the line is full, so that nothing else is held up.
+    let bulk = null; try { bulk = pc.createDataChannel('file', { negotiated: true, id: 101 }); bulk.binaryType = 'arraybuffer'; bulk.bufferedAmountLowThreshold = 262144; bulk.onmessage = e => { if (e.data instanceof ArrayBuffer && e.data.byteLength > 16 && e.data.byteLength <= 66000) on.bytes?.(e.data); }; } catch { }
+    const room = () => new Promise(r => { if (over || bulk.bufferedAmount < 786432) return r(); const go = () => { clearInterval(look); bulk.removeEventListener('bufferedamountlow', go); r(); }, look = setInterval(() => { if (over || bulk.readyState !== 'open' || bulk.bufferedAmount < 262144) go(); }, 500); bulk.addEventListener('bufferedamountlow', go); });
     pc.addEventListener('connectionstatechange', () => { clearTimeout(lost); if (pc.connectionState === 'failed') stop(); else if (pc.connectionState === 'disconnected') lost = setTimeout(stop, 12000); });
-    return { send(o) { if (!over && ch.readyState === 'open' && ch.bufferedAmount < 1e6) ch.send(JSON.stringify(o)); }, quick(o) { if (!over && quick?.readyState === 'open' && quick.bufferedAmount < 1e5) quick.send(JSON.stringify(o)); }, close() { setTimeout(stop, 150); }, get open() { return !over && ch.readyState === 'open'; } };
+    return { send(o) { if (!over && ch.readyState === 'open' && ch.bufferedAmount < 1e6) ch.send(JSON.stringify(o)); }, quick(o) { if (!over && quick?.readyState === 'open' && quick.bufferedAmount < 1e5) quick.send(JSON.stringify(o)); },
+      async bytes(b) { if (bulk) await room(); if (over || bulk?.readyState !== 'open') return false; bulk.send(b); return true; }, close() { setTimeout(stop, 150); }, get open() { return !over && ch.readyState === 'open'; } };
   }
 
   /* host: goes on answering offers until closed. arrive(connection, on) is told of each one; full() says when there is no room. */

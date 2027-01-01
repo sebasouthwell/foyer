@@ -9,12 +9,12 @@
   const KIND = { usher: say('Usher'), robot: say('Robot'), cat: say('Cat'), astronaut: say('Astronaut'), ghost: say('Ghost'), dinosaur: say('Dinosaur') }, COLOUR = { '#e0473f': say('Red'), '#f0923c': say('Orange'), '#f2cf4a': say('Yellow'), '#5bbf6a': say('Green'), '#3fb6c9': say('Turquoise'), '#4f7fe8': say('Blue'), '#9a63e0': say('Purple'), '#e76bb0': say('Pink') };
   // What the cinema says, in Foyer's language. It gets them as a list, since it may run in a page that has no say().
   const WORDS = { 'The cinema': say('The cinema'), 'Screen': say('Screen'), 'Lobby': say('Lobby'), 'Arena': say('Arena'), 'Message': say('Message'), 'Nothing is playing yet': say('Nothing is playing yet'), 'Press M and choose something to watch': say('Press M and choose something to watch'), 'You have the place to yourself.': say('You have the place to yourself.'), 'Walk around': say('Walk around'), 'Choose something to watch': say('Choose something to watch'),
-    'Show the page itself': say('Show the page itself'), 'Put the foam blasters away': say('Put the foam blasters away'), 'Hand out foam blasters': say('Hand out foam blasters'), 'Leave the cinema': say('Leave the cinema'), 'Walk': say('Walk'), 'Mouse': say('Mouse'), 'Look around': say('Look around'), 'Doors, switches, sit down or stand up': say('Doors, switches, sit down or stand up'), 'Change the lights': say('Change the lights'), 'Open the door': say('Open the door'), 'Shut the door': say('Shut the door'), 'Lights on or off': say('Lights on or off'), 'Wheel': say('Wheel'), 'Browsing': say('Browsing'), 'Now showing': say('Now showing'), 'Take popcorn': say('Take popcorn'), 'Eat': say('Eat'), 'Throw': say('Throw'), 'Eat popcorn from the machine in the lobby': say('Eat popcorn from the machine in the lobby'), 'Throw popcorn in the air': say('Throw popcorn in the air'), 'Brighter or dimmer': say('Brighter or dimmer'), 'Lights follow the film': say('Lights follow the film'), 'Lights off': say('Lights off'), 'Lights {0}%': say('Lights {0}%'), 'Shift': say('Shift'), 'Run': say('Run'), 'Space': say('Space'), 'Jump': say('Jump'), 'Foam blaster': say('Foam blaster'),
+    'Show the page itself': say('Show the page itself'), 'Put the foam blasters away': say('Put the foam blasters away'), 'Hand out foam blasters': say('Hand out foam blasters'), 'Leave the cinema': say('Leave the cinema'), 'Walk': say('Walk'), 'Mouse': say('Mouse'), 'Look around': say('Look around'), 'Doors, switches, sit down or stand up': say('Doors, switches, sit down or stand up'), 'Change the lights': say('Change the lights'), 'Open the door': say('Open the door'), 'Shut the door': say('Shut the door'), 'Lights on or off': say('Lights on or off'), 'Wheel': say('Wheel'), 'Browsing': say('Browsing'), 'Now showing': say('Now showing'), 'Take popcorn': say('Take popcorn'), 'Fill a cup': say('Fill a cup'), 'Drink': say('Drink'), 'Put it in the holder': say('Put it in the holder'), 'Take it again': say('Take it again'), 'Drink, from the taps behind the counter': say('Drink, from the taps behind the counter'), 'Put your drink in the holder of your seat': say('Put your drink in the holder of your seat'), 'Eat': say('Eat'), 'Throw': say('Throw'), 'Eat popcorn from the machine in the lobby': say('Eat popcorn from the machine in the lobby'), 'Throw popcorn in the air': say('Throw popcorn in the air'), 'Brighter or dimmer': say('Brighter or dimmer'), 'Lights follow the film': say('Lights follow the film'), 'Lights off': say('Lights off'), 'Lights {0}%': say('Lights {0}%'), 'Shift': say('Shift'), 'In your hands': say('In your hands'), 'Left stick': say('Left stick'), 'Right stick': say('Right stick'), 'Use': say('Use'), 'Use what is in your hands': say('Use what is in your hands'), 'D-pad': say('D-pad'), 'Lights, emojis, see yourself': say('Lights, emojis, see yourself'), 'Send': say('Send'), 'Choose what is in your hands': say('Choose what is in your hands'), 'Crouch': say('Crouch'), 'Run': say('Run'), 'Space': say('Space'), 'Jump': say('Jump'), 'Foam blaster': say('Foam blaster'),
     'Talk': say('Talk'), 'Play or pause': say('Play or pause'), 'See yourself': say('See yourself'), 'Who is here': say('Who is here'), 'This menu': say('This menu'), 'You': say('You'), 'Someone': say('Someone'), 'Sit down': say('Sit down'), 'Stand up': say('Stand up'), 'Click': say('Click'), 'Press controls and switches': say('Press controls and switches'),
     'Play this machine': say('Play this machine'), 'Stop playing': say('Stop playing'), 'Play a machine in the lobby': say('Play a machine in the lobby'), 'Snake': say('Snake'), 'Bricks': say('Bricks'), 'Meteors': say('Meteors'), 'Score': say('Score'), 'Best': say('Best'), 'Game over': say('Game over'), 'Press Space to start': say('Press Space to start'), 'Press E to play': say('Press E to play'), '{0} is playing': say('{0} is playing'), 'Watch {0}': say('Watch {0}'), 'Stop watching': say('Stop watching'),
     '{0} hits, {1} seconds left': say('{0} hits, {1} seconds left'), '{0} hits in 30 seconds. Your best: {1}': say('{0} hits in 30 seconds. Your best: {1}') };
 
-  let scripts = null; const ready = () => scripts ||= ['three', 'rules', 'surface', 'picture', 'popcorn', 'games', 'world', 'people', 'cinema'].reduce((p, f) => p.then(() => new Promise((ok, no) => document.head.append(h('script', { src: `${base}${f}.js`, onload: ok, onerror: no })))), Promise.resolve());
+  let scripts = null; const ready = () => scripts ||= ['three', 'rules', 'surface', 'picture', 'popcorn', 'drinks', 'games', 'world', 'people', 'pads', 'cinema'].reduce((p, f) => p.then(() => new Promise((ok, no) => document.head.append(h('script', { src: `${base}${f}.js`, onload: ok, onerror: no })))), Promise.resolve());
   const party = () => modules.get('watch-together'), look = () => ({ kind: settings.cinemaKind, colour: settings.cinemaColour });
   /* on: this person is in the cinema. where: 'lobby' (drawn here), 'page' or null. hold: they went out for a moment, to 'browse' for something to watch, or to use the 'page' itself. */
   let S = { on: false, where: null }, room = null, here = null; const looks = new Map();
@@ -44,7 +44,7 @@
   const playing = n => !!n?.player?.onScreen && !!(n.service || n.page) && (n.player.duration > 90 || n.player.advert || n.player.note || n.player.begun || n.page && n.player.playing);
   const colours = () => { const c = getComputedStyle(document.documentElement); return Object.fromEntries(['night', 'wall', 'velvet', 'seam', 'paper', 'mist', 'bulb'].map(k => [k, c.getPropertyValue('--' + k).trim()])); };
   const full = () => innerWidth === screen.width && innerHeight >= screen.height - 2;
-  const options = () => ({ words: WORDS, colours: colours(), look: look(), at: S.at, set: S.set, bites: S.bites, best: best(), art: S.art, scores: S.scores, behind: S.behind, quiet: !settings.cinemaSound, rich: settings.cinemaRich, walking: S.walked });
+  const options = () => ({ words: WORDS, colours: colours(), look: look(), at: S.at, set: S.set, bites: S.bites, drink: S.drink, best: best(), art: S.art, scores: S.scores, behind: S.behind, quiet: !settings.cinemaSound, rich: settings.cinemaRich, walking: S.walked, pad: settings.controller !== false });
   // The most this person has had on each machine, kept on this PC.
   const best = () => { try { const b = JSON.parse(localStorage.cinemaBest); return Array.isArray(b) ? b : []; } catch { return []; } };
   function beaten(b) { if (!Array.isArray(b)) return; const was = best(), now = b.slice(0, 3).map((n, i) => Math.max(Number.isFinite(n) ? n : 0, +was[i] || 0)); if (String(now) !== String(was) && now.some(n => n)) localStorage.cinemaBest = JSON.stringify(now); }
@@ -52,28 +52,29 @@
   function poster() {
     const n = S.now, url = n?.item?.poster || n?.page?.picture || null; if (!n?.player && S.where !== 'lobby' || url === (S.poster ?? null)) return; S.poster = url; S.art = null; S.queue.art = null; if (url) tellIt('poster', { url });
   }
-  const news = () => { const n = S.now, q = S.queue; S.queue = { at: {}, acts: [], lines: [] }; const leader = party()?.people().find(p => p.host); return { ...q, me: room?.ids.length ? room.me : -1, host: host(), darts: S.darts, people: others(), playing: !!n?.player?.playing, pos: n?.player?.position ?? null, dur: n?.player?.duration || 0, note: !host() && leader ? say`Waiting for ${leader.name} to start something` : undefined }; };
+  const news = () => { const n = S.now, q = S.queue; S.queue = { at: {}, acts: [], lines: [] }; const leader = party()?.people().find(p => p.host); return { ...q, me: room?.ids.length ? room.me : -1, host: host(), darts: S.darts, people: others(), playing: !!n?.player?.playing, advert: !!n?.player?.advert, pos: n?.player?.position ?? null, dur: n?.player?.duration || 0, note: !host() && leader ? say`Waiting for ${leader.name} to start something` : undefined }; };
   function decide() {
-    if (!S.on) return; const on = playing(S.now), home = state.active === 'home'; if (S.hold === 'browse') { if (home) S.seenHome = true; if (on && S.seenHome) S.hold = null; }
+    if (!S.on) return; const on = playing(S.now), home = state.active === 'home'; if (home && !on) S.chosen = true; // whatever plays next was chosen just now, and the curtains open for it
+    if (S.hold === 'browse') { if (home) S.seenHome = true; if (on && S.seenHome) S.hold = null; }
     go(S.hold ? null : on ? 'page' : home ? 'lobby' : null);
   }
   let world = null, timer = 0, turn = 0;
   async function go(where) {
     if (S.where === where) return; const t = ++turn, was = S.where; S.where = where; if (was === 'lobby') closeLobby(); if (was === 'page') tellIt('quit'); changed(); if (!where) away();
-    if (where === 'page') { if (full() && settings.fullOnPlay === false) S.wasFull = true; tellIt('enter', { o: { ...options(), page: true } }); tellIt('news', { n: news() }); }
+    if (where === 'page') { if (full() && settings.fullOnPlay === false) S.wasFull = true; tellIt('enter', { o: { ...options(), page: true, opening: !!S.chosen } }); S.chosen = false; S.shown = true; tellIt('news', { n: news() }); }
     if (where === 'lobby') {
       try { await ready(); } catch { S.on = false; return toast(say('The virtual cinema could not start.')); } if (t !== turn || !S.on) return;
-      try { world = Cinema.open({ ...options(), area: () => $('#main').getBoundingClientRect() }); } catch (e) { console.error(e); leave(); return toast(say('The virtual cinema needs a graphics card that can draw in 3D.')); }
-      const beat = () => { if (world) did(world.step(news())); }; beat(); timer = setInterval(beat, 50);
+      try { world = Cinema.open({ ...options(), ended: !!S.shown, area: () => $('#main').getBoundingClientRect() }); } catch (e) { console.error(e); leave(); return toast(say('The virtual cinema needs a graphics card that can draw in 3D.')); }
+      S.shown = false; const beat = () => { if (world) did(world.step(news())); }; beat(); timer = setInterval(beat, 50);
     }
   }
   function closeLobby() { clearInterval(timer); world?.stop(); world = null; }
   /* What the person in the cinema did since the last time. */
   function did(d) {
-    if (!S.on || !d) return; S.at = CinemaAt(d.at) || S.at; if (CinemaAt(d.at)) S.raw = d.at; S.scores = d.scores || S.scores; if (d.set) S.set = d.set; S.bites = d.bites || 0; beaten(d.best); S.behind = !!d.behind; S.walked = true;
+    if (!S.on || !d) return; S.at = CinemaAt(d.at) || S.at; if (CinemaAt(d.at)) S.raw = d.at; S.scores = d.scores || S.scores; if (d.set) S.set = d.set; S.bites = d.bites || 0; S.drink = d.drink || null; beaten(d.best); S.behind = !!d.behind; S.walked = true;
     if (typeof d.darts === 'boolean' && host()) { S.darts = d.darts; greet(); }
     if (room?.ids.length > 1) { const now = performance.now(); if (now - S.sent > 60 && (d.acts?.length || String(d.at) !== S.last || now - S.sent > 1000)) { S.sent = now; S.last = String(d.at); room.send({ at: d.at }, true); } if (d.acts?.length) room.send({ acts: d.acts }); }
-    if (d.say) party()?.acts.say({ text: String(d.say) }); if (d.cheer) party()?.acts.cheer({ cheer: d.cheer }); if (d.play) send('player', { command: 'toggle' }); if (d.by) send('player', { command: 'seekBy', value: d.by }); if (Number.isFinite(d.to)) send('player', { command: 'seekTo', value: d.to }); if (d.play || d.by || d.to != null) setTimeout(() => S.on && tellIt('watch', { on: true }), 350); if (d.full && !full()) setTimeout(() => S.where === 'page' && !full() && send('full'), 400);
+    if (d.say) party()?.acts.say({ text: String(d.say) }); if (d.cheer) party()?.acts.cheer({ cheer: d.cheer }); if (d.play) send('player', { command: 'toggle' }); if (typeof d.run === 'boolean') send('player', { command: d.run ? 'play' : 'pause' }); if (d.by) send('player', { command: 'seekBy', value: d.by }); if (Number.isFinite(d.to)) send('player', { command: 'seekTo', value: d.to }); if (d.play || d.run != null || d.by || d.to != null) setTimeout(() => S.on && tellIt('watch', { on: true }), 350); if (d.full && !full()) setTimeout(() => S.where === 'page' && !full() && send('full'), 400);
     if (d.go === 'leave') leave(); else if (d.go) { S.hold = d.go; S.seenHome = false; S.walked = false; go(null); if (d.go === 'browse' && state.active !== 'home') send('screen', { id: 'home' }); }
   }
   // The same as unpack in rules.js, which may not have been loaded here.
@@ -83,7 +84,7 @@
     if (state.panel === ID) send('panel', { id: ID });
   }
   function leave() { if (!S.on) return; const was = S.where; S.on = false; S.where = null; turn++; if (was === 'lobby') closeLobby(); if (was === 'page') tellIt('quit'); room?.close(); room = null; here = null; looks.clear(); tellIt('watch', { on: false }); changed(); }
-  const changed = () => { drawRail(); drawModulePanels(); };
+  let padded = false; const changed = () => { const on = !!(S.on && S.where); if (on !== padded) { padded = on; tellIt('pad', { on }); } drawRail(); drawModulePanels(); };
 
   /* ---- the panel ---- */
   let faces = {}, painting = false, drawn = '';
@@ -109,6 +110,7 @@
 
   addModule(ID, {
     receive(d) { if (d.now) { S.now = d.now; if (S.on) poster(); decide(); } if (d.poster && d.poster.url === S.poster) S.queue.art = S.art = { key: S.poster, data: d.poster.data, title: S.now?.item?.title || S.now?.page?.title || '' }; if (d.said && S.where === 'page') { tellIt('news', { n: news() }); did(d.said); } if (d.gone && S.where === 'page') { S.where = null; if (d.failed) { S.hold = 'page'; toast(say('The virtual cinema cannot open over this page.')); } changed(); } },
+    tour: () => [[55, `#rail [data-side=${ID}]`, say('Your own 3D cinema'), say('Press the seat to go in. Walk with W A S D, look around with the mouse, and press E for doors, seats, popcorn and the arcade machines. Friends in your party can come in too.')]],
     pill: () => S.on && !S.where ? { people: [party()?.people().find(p => p.id === room?.me)?.name || '●'], text: say('Back to the cinema'), wait: true, first: true } : null, pressed: enter,
     panel: { icon: 'i-seat', label: () => say('Virtual cinema'), on: () => true, live: () => S.on, draw(box, open) { if (S.on && !S.where !== !S.checked) S.checked = !!S.where; draw(box, open); if (S.on && state.active !== S.active) { S.active = state.active; decide(); } } },
     state: () => ({ ...S, room, world }), enter, leave, // for the console and tests
