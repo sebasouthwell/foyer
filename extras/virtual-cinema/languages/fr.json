@@ -65,6 +65,7 @@
     "Stand up": "Se lever",
     "Steps and foam darts, not the film": "Les pas et les fléchettes en mousse, pas le film",
     "Stop playing": "Arrêter de jouer",
+    "Stop watching": "Arrêter de regarder",
     "Take popcorn": "Prendre du pop-corn",
     "Talk": "Parler",
     "The cinema": "Le cinéma",
@@ -81,6 +82,7 @@
     "Walk": "Marcher",
     "Walk around": "Se promener",
     "Walk around a cinema, take a seat, and watch on its screen. Films open as usual and then play in there.": "Promenez-vous dans un cinéma, prenez place et regardez sur son écran. Les films s’ouvrent comme d’habitude, puis passent à l’intérieur.",
+    "Watch {0}": "Regarder {0}",
     "Wheel": "Molette",
     "Who is here": "Qui est là",
     "Yellow": "Jaune",
@@ -89,6 +91,7 @@
     "You can go in on your own: watch, look around, or practise on the targets in the arena. To see friends in there, start or join a party in Watch together first.": "Vous pouvez entrer seul : regardez, explorez ou visez les cibles de l’arène. Pour y voir des amis, lancez ou rejoignez d’abord une soirée dans Regarder ensemble.",
     "You have the place to yourself.": "Vous avez le cinéma pour vous.",
     "{0} hits in 30 seconds. Your best: {1}": "Touches en 30 secondes : {0}. Votre record : {1}",
-    "{0} hits, {1} seconds left": "Touches : {0}, encore {1} s"
+    "{0} hits, {1} seconds left": "Touches : {0}, encore {1} s",
+    "{0} is playing": "{0} joue"
   }
 }

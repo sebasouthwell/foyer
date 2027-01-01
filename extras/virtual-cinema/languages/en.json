@@ -65,6 +65,7 @@
     "Stand up": "Stand up",
     "Steps and foam darts, not the film": "Steps and foam darts, not the film",
     "Stop playing": "Stop playing",
+    "Stop watching": "Stop watching",
     "Take popcorn": "Take popcorn",
     "Talk": "Talk",
     "The cinema": "The cinema",
@@ -81,6 +82,7 @@
     "Walk": "Walk",
     "Walk around": "Walk around",
     "Walk around a cinema, take a seat, and watch on its screen. Films open as usual and then play in there.": "Walk around a cinema, take a seat, and watch on its screen. Films open as usual and then play in there.",
+    "Watch {0}": "Watch {0}",
     "Wheel": "Wheel",
     "Who is here": "Who is here",
     "Yellow": "Yellow",
@@ -89,6 +91,7 @@
     "You can go in on your own: watch, look around, or practise on the targets in the arena. To see friends in there, start or join a party in Watch together first.": "You can go in on your own: watch, look around, or practise on the targets in the arena. To see friends in there, start or join a party in Watch together first.",
     "You have the place to yourself.": "You have the place to yourself.",
     "{0} hits in 30 seconds. Your best: {1}": "{0} hits in 30 seconds. Your best: {1}",
-    "{0} hits, {1} seconds left": "{0} hits, {1} seconds left"
+    "{0} hits, {1} seconds left": "{0} hits, {1} seconds left",
+    "{0} is playing": "{0} is playing"
   }
 }

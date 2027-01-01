@@ -2,6 +2,10 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.5.2
+
+- **Virtual cinema 1.4.0**: in a party, everyone sees the game that somebody plays on a machine in the lobby, with their name and score. Press E at it to lean in and watch. One person plays at a machine at a time.
+
 ## 1.5.1
 
 - **Virtual cinema 1.3.0**: the machines in the lobby can be played: Snake, Bricks and Meteors. Walk up to one and press E. Your best scores stay on your PC.

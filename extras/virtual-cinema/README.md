@@ -21,8 +21,8 @@ An optional extra: a small 3D cinema with a lobby, a screen and an arena, where 
 
 **Cloth.** The curtains beside the screen move in the vertex shader (`hanging` in `world.js`), and more when somebody walks past. The folds on the walls are painted, so there only the painting drifts. With reduced motion in Windows both hang still.
 
-**The games** are each person's own: nothing about them is sent, and the best scores stay on the PC.
+**The games** run on the PC of whoever plays. Some ten times a second the others get what is on that machine's screen, as a few numbers, and draw it themselves; in between, things glide on. What comes in is checked before it is shown. One person plays at a machine; if two start at once, the lower number in the party stays. Best scores stay on the PC.
 
 **Doors and lights** are the same for everyone. Each change is sent when it is made; someone who comes in later gets how it all stands, with a count of changes, and the highest count wins. Kernels are not sent: each PC throws its own handful.
 
-**What goes to the others**: where you are and look, your character and colour, sitting, browsing, darts and hits, doors, lights and popcorn, through the party's own connection. Chat and emoji are those of the party.
+**What goes to the others**: where you are and look, your character and colour, sitting, browsing, darts and hits, doors, lights, popcorn and the game you play on a machine, through the party's own connection. Chat and emoji are those of the party.
