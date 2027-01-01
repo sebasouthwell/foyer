@@ -5,6 +5,7 @@ An optional extra: a small 3D cinema with a lobby, a screen and an arena, where 
 - `ui/rules.js`: what is solid, how people move, the seats, what a foam dart hits. No side effects.
 - `ui/world.js`, `ui/people.js`: everything there is to see. It is all made in code, so there are no pictures or models in here.
 - `ui/popcorn.js`: the buckets, and kernels that fly, bounce and lie about for a while.
+- `ui/games.js`: Snake, Bricks and Meteors, on the machines in the lobby. Only rules and a flat drawing; `cinema.js` puts it on a machine's screen and passes the keys.
 - `ui/surface.js`: what things are made of. Noise makes a height, and that makes the normal, roughness and occlusion maps.
 - `ui/picture.js`: how a picture is made: the floor's mirror, soft shadows, the scene in high range, the glow, then ACES film tones. The opening for the film stays see-through in all of it.
 - `ui/cinema.js`: one person's view, keys and mouse. `Cinema.open(options)` gives `{ step(news), stop() }`.
@@ -17,6 +18,10 @@ An optional extra: a small 3D cinema with a lobby, a screen and an arena, where 
 **Players that measure themselves.** Some decide how large to be from `getBoundingClientRect`. While the cinema is open, that answers as if the page were not turned.
 
 **Slow PCs.** Below 42 frames a second it leaves out the mirror, then moving shadows and glow, then draws fewer pixels. Full lighting in Settings starts without the first two.
+
+**Cloth.** The curtains beside the screen move in the vertex shader (`hanging` in `world.js`), and more when somebody walks past. The folds on the walls are painted, so there only the painting drifts. With reduced motion in Windows both hang still.
+
+**The games** are each person's own: nothing about them is sent, and the best scores stay on the PC.
 
 **Doors and lights** are the same for everyone. Each change is sent when it is made; someone who comes in later gets how it all stands, with a count of changes, and the highest count wins. Kernels are not sent: each PC throws its own handful.
 

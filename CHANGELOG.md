@@ -2,6 +2,14 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.5.1
+
+- **Virtual cinema 1.3.0**: the machines in the lobby can be played: Snake, Bricks and Meteors. Walk up to one and press E. Your best scores stay on your PC.
+- **Virtual cinema 1.3.0**: you can go behind the counter, through a gate at its side. There are drinks, slush, hot snacks and sweets to look at, and a till with a ticket printer.
+- **Virtual cinema 1.3.0**: the curtains sway, more when you walk past, and you no longer walk through them. There are loudspeakers on the walls and beside the screen, and the carpet in the screen room is in quieter colours.
+- **Virtual cinema 1.3.0**: a proper sofa and stool in the lobby, and a queue that leads to the counter.
+- **Virtual cinema 1.3.0**: fixed the wallpaper's cut-off pattern, bright spots on the floor where no lamp hangs, wall lamps without a bottom, and cups and cup holders that were solid.
+
 ## 1.5.0
 
 - **New**: watch YouTube by pasting a link. Press YouTube in the side menu or on the phone and paste it, or paste it straight into the search box. It fills the screen, and the phone remote can pause, seek, skip adverts and change subtitles and spoken language. It works in a Watch together party too. Nothing is read from YouTube's pages.

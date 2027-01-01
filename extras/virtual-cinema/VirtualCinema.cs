@@ -10,7 +10,7 @@ namespace Foyer;
 public class VirtualCinema : Module
 {
     readonly DispatcherTimer _look = new() { Interval = TimeSpan.FromSeconds(1) }, _beat = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(45) };
-    static readonly string[] Parts = ["three.js", "rules.js", "surface.js", "picture.js", "popcorn.js", "world.js", "people.js", "cinema.js"];
+    static readonly string[] Parts = ["three.js", "rules.js", "surface.js", "picture.js", "popcorn.js", "games.js", "world.js", "people.js", "cinema.js"];
     string _code = "", _news = "{}";
     bool _looking, _busy; int _silent, _turn;
 

@@ -12,7 +12,13 @@ const CinemaPicture = (() => {
     mat.onBeforeCompile = s => {
       Object.assign(s.uniforms, mirror, { kFloor: k });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 mMirror;varying vec4 vMirror;varying float vUp;').replace('#include <project_vertex>', '#include <project_vertex>\nvMirror=mMirror*modelMatrix*vec4(transformed,1.);vUp=normal.y;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMirror;uniform float kMirror,kFloor;varying vec4 vMirror;varying float vUp;').replace('#include <opaque_fragment>', `
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMirror;uniform float kMirror,kFloor;varying vec4 vMirror;varying float vUp;').replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        // The floor shows what is really above it, through its mirror. Without this it would also show a bright spot for each light, where no lamp hangs, and the lamps of the made-up room.
+        if(vUp>.5){reflectedLight.directSpecular*=.06;reflectedLight.indirectSpecular*=1.-.85*kMirror;
+        #ifdef USE_CLEARCOAT
+          clearcoatSpecularDirect*=.04;clearcoatSpecularIndirect*=1.-.9*kMirror;
+        #endif
+        }`).replace('#include <opaque_fragment>', `
         if(kMirror>0.&&vUp>.5&&vMirror.w>0.){
           vec2 m=vMirror.xy/vMirror.w+(normal-nonPerturbedNormal).xy*.06;float l=clamp(roughnessFactor*7.,0.,5.),e=.0012*exp2(l);
           vec3 c=textureLod(tMirror,m,l).rgb*.36+(textureLod(tMirror,m+vec2(e,e),l).rgb+textureLod(tMirror,m+vec2(-e,e),l).rgb+textureLod(tMirror,m+vec2(e,-e),l).rgb+textureLod(tMirror,m-vec2(e,e),l).rgb)*.16;

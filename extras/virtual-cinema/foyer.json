@@ -4,7 +4,7 @@
   "id": "virtual-cinema",
   "kind": "module",
   "name": "Virtual cinema",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "needs": "1.3.0",
   "description": "A 3D cinema to walk around in, alone or with friends, with what you watch on its screen",
   "uses": [

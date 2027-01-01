@@ -11,9 +11,10 @@
   const WORDS = { 'The cinema': say('The cinema'), 'Screen': say('Screen'), 'Lobby': say('Lobby'), 'Arena': say('Arena'), 'Message': say('Message'), 'Nothing is playing yet': say('Nothing is playing yet'), 'Press M and choose something to watch': say('Press M and choose something to watch'), 'You have the place to yourself.': say('You have the place to yourself.'), 'Walk around': say('Walk around'), 'Choose something to watch': say('Choose something to watch'),
     'Show the page itself': say('Show the page itself'), 'Put the foam blasters away': say('Put the foam blasters away'), 'Hand out foam blasters': say('Hand out foam blasters'), 'Leave the cinema': say('Leave the cinema'), 'Walk': say('Walk'), 'Mouse': say('Mouse'), 'Look around': say('Look around'), 'Doors, switches, sit down or stand up': say('Doors, switches, sit down or stand up'), 'Change the lights': say('Change the lights'), 'Open the door': say('Open the door'), 'Shut the door': say('Shut the door'), 'Lights on or off': say('Lights on or off'), 'Wheel': say('Wheel'), 'Browsing': say('Browsing'), 'Now showing': say('Now showing'), 'Take popcorn': say('Take popcorn'), 'Eat': say('Eat'), 'Throw': say('Throw'), 'Eat popcorn from the machine in the lobby': say('Eat popcorn from the machine in the lobby'), 'Throw popcorn in the air': say('Throw popcorn in the air'), 'Brighter or dimmer': say('Brighter or dimmer'), 'Lights follow the film': say('Lights follow the film'), 'Lights off': say('Lights off'), 'Lights {0}%': say('Lights {0}%'), 'Shift': say('Shift'), 'Run': say('Run'), 'Space': say('Space'), 'Jump': say('Jump'), 'Foam blaster': say('Foam blaster'),
     'Talk': say('Talk'), 'Play or pause': say('Play or pause'), 'See yourself': say('See yourself'), 'Who is here': say('Who is here'), 'This menu': say('This menu'), 'You': say('You'), 'Someone': say('Someone'), 'Sit down': say('Sit down'), 'Stand up': say('Stand up'), 'Click': say('Click'), 'Press controls and switches': say('Press controls and switches'),
+    'Play this machine': say('Play this machine'), 'Stop playing': say('Stop playing'), 'Play a machine in the lobby': say('Play a machine in the lobby'), 'Snake': say('Snake'), 'Bricks': say('Bricks'), 'Meteors': say('Meteors'), 'Score': say('Score'), 'Best': say('Best'), 'Game over': say('Game over'), 'Press Space to start': say('Press Space to start'), 'Press E to play': say('Press E to play'),
     '{0} hits, {1} seconds left': say('{0} hits, {1} seconds left'), '{0} hits in 30 seconds. Your best: {1}': say('{0} hits in 30 seconds. Your best: {1}') };
 
-  let scripts = null; const ready = () => scripts ||= ['three', 'rules', 'surface', 'picture', 'popcorn', 'world', 'people', 'cinema'].reduce((p, f) => p.then(() => new Promise((ok, no) => document.head.append(h('script', { src: `${base}${f}.js`, onload: ok, onerror: no })))), Promise.resolve());
+  let scripts = null; const ready = () => scripts ||= ['three', 'rules', 'surface', 'picture', 'popcorn', 'games', 'world', 'people', 'cinema'].reduce((p, f) => p.then(() => new Promise((ok, no) => document.head.append(h('script', { src: `${base}${f}.js`, onload: ok, onerror: no })))), Promise.resolve());
   const party = () => modules.get('watch-together'), look = () => ({ kind: settings.cinemaKind, colour: settings.cinemaColour });
   /* on: this person is in the cinema. where: 'lobby' (drawn here), 'page' or null. hold: they went out for a moment, to 'browse' for something to watch, or to use the 'page' itself. */
   let S = { on: false, where: null }, room = null, here = null; const looks = new Map();
@@ -33,7 +34,7 @@
     }) || null; greet(true);
   }
   // Doors and lights that others change while nothing is drawn here. The cinema itself keeps to the same form, see tidy in rules.js.
-  function heard(a) { if (a?.k !== 'door' && a?.k !== 'light') return; const s = S.set || { rev: 0, doors: [], light: { hall: null } }; if (a.k === 'door') s.doors[a.n === 1 || a.n === 2 ? a.n : 0] = !!a.open; else s.light[String(a.room)] = a.v; s.rev = (s.rev || 0) + 1; S.set = s; S.queue.acts.pop(); }
+  function heard(a) { if (a?.k !== 'door' && a?.k !== 'light') return; const s = S.set || { rev: 0, doors: [], light: { hall: null } }; if (a.k === 'door') s.doors[[1, 2, 3].includes(a.n) ? a.n : 0] = !!a.open; else s.light[String(a.room)] = a.v; s.rev = (s.rev || 0) + 1; S.set = s; S.queue.acts.pop(); }
   const greet = ask => { if (S.on && room?.ids.length) room.send({ look: look(), ...(ask && { ask: 1 }), ...(room.me === 0 && { darts: S.darts }), ...(S.set?.rev && { set: S.set }) }); away(); };
   // Somebody who is out choosing something, or on the page itself, still stands or sits where they were, and the others see that they are browsing.
   const away = () => { if (S.on && !S.where && S.raw && room?.ids.length > 1) { S.last = null; room.send({ at: S.raw.map((n, i) => i === 5 ? n | 8 : n) }); } };
@@ -43,7 +44,10 @@
   const playing = n => !!n?.player?.onScreen && !!(n.service || n.page) && (n.player.duration > 90 || n.player.advert || n.player.note || n.player.begun || n.page && n.player.playing);
   const colours = () => { const c = getComputedStyle(document.documentElement); return Object.fromEntries(['night', 'wall', 'velvet', 'seam', 'paper', 'mist', 'bulb'].map(k => [k, c.getPropertyValue('--' + k).trim()])); };
   const full = () => innerWidth === screen.width && innerHeight >= screen.height - 2;
-  const options = () => ({ words: WORDS, colours: colours(), look: look(), at: S.at, set: S.set, bites: S.bites, art: S.art, scores: S.scores, behind: S.behind, quiet: !settings.cinemaSound, rich: settings.cinemaRich, walking: S.walked });
+  const options = () => ({ words: WORDS, colours: colours(), look: look(), at: S.at, set: S.set, bites: S.bites, best: best(), art: S.art, scores: S.scores, behind: S.behind, quiet: !settings.cinemaSound, rich: settings.cinemaRich, walking: S.walked });
+  // The most this person has had on each machine, kept on this PC.
+  const best = () => { try { const b = JSON.parse(localStorage.cinemaBest); return Array.isArray(b) ? b : []; } catch { return []; } };
+  function beaten(b) { if (!Array.isArray(b)) return; const was = best(), now = b.slice(0, 3).map((n, i) => Math.max(Number.isFinite(n) ? n : 0, +was[i] || 0)); if (String(now) !== String(was) && now.some(n => n)) localStorage.cinemaBest = JSON.stringify(now); }
   // The poster of what plays, for the frames in the lobby. It is fetched once for each title, by Foyer itself.
   function poster() {
     const n = S.now, url = n?.item?.poster || n?.page?.picture || null; if (!n?.player && S.where !== 'lobby' || url === (S.poster ?? null)) return; S.poster = url; S.art = null; S.queue.art = null; if (url) tellIt('poster', { url });
@@ -66,7 +70,7 @@
   function closeLobby() { clearInterval(timer); world?.stop(); world = null; }
   /* What the person in the cinema did since the last time. */
   function did(d) {
-    if (!S.on || !d) return; S.at = CinemaAt(d.at) || S.at; if (CinemaAt(d.at)) S.raw = d.at; S.scores = d.scores || S.scores; if (d.set) S.set = d.set; S.bites = d.bites || 0; S.behind = !!d.behind; S.walked = true;
+    if (!S.on || !d) return; S.at = CinemaAt(d.at) || S.at; if (CinemaAt(d.at)) S.raw = d.at; S.scores = d.scores || S.scores; if (d.set) S.set = d.set; S.bites = d.bites || 0; beaten(d.best); S.behind = !!d.behind; S.walked = true;
     if (typeof d.darts === 'boolean' && host()) { S.darts = d.darts; greet(); }
     if (room?.ids.length > 1) { const now = performance.now(); if (now - S.sent > 60 && (d.acts?.length || String(d.at) !== S.last || now - S.sent > 1000)) { S.sent = now; S.last = String(d.at); room.send({ at: d.at }, true); } if (d.acts?.length) room.send({ acts: d.acts }); }
     if (d.say) party()?.acts.say({ text: String(d.say) }); if (d.cheer) party()?.acts.cheer({ cheer: d.cheer }); if (d.play) send('player', { command: 'toggle' }); if (d.by) send('player', { command: 'seekBy', value: d.by }); if (Number.isFinite(d.to)) send('player', { command: 'seekTo', value: d.to }); if (d.play || d.by || d.to != null) setTimeout(() => S.on && tellIt('watch', { on: true }), 350); if (d.full && !full()) setTimeout(() => S.where === 'page' && !full() && send('full'), 400);

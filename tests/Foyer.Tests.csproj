@@ -19,6 +19,7 @@
     <ProjectReference Include="..\Foyer.csproj" />
     <Content Include="party.js;cinema.js;pages/**" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\extras\virtual-cinema\ui\rules.js" Link="extras\virtual-cinema\rules.js" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\extras\virtual-cinema\ui\games.js" Link="extras\virtual-cinema\games.js" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup><AssemblyMetadata Include="Source" Value="$(MSBuildProjectDirectory)\.." /></ItemGroup>
 </Project>

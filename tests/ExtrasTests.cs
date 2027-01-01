@@ -26,6 +26,7 @@ public sealed class ExtrasTests : IClassFixture<PageTests.Edge>
         await using var context = await _edge.Browser.NewContextAsync();
         var page = await context.NewPageAsync();
         await page.AddScriptTagAsync(new() { Content = File.ReadAllText(Path.Combine(root, "extras", "virtual-cinema", "rules.js")) + ";window.CinemaRules=CinemaRules" });
+        await page.AddScriptTagAsync(new() { Content = File.ReadAllText(Path.Combine(root, "extras", "virtual-cinema", "games.js")) + ";window.CinemaGames=CinemaGames" });
         Assert.Empty(await page.EvaluateAsync<string[]>(File.ReadAllText(Path.Combine(root, "cinema.js"))));
     }
 }
