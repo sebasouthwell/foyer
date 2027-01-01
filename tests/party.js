@@ -20,5 +20,16 @@ let l=Y.leader();o=l.step(P(true,10),1000,[],true);ok('host says where it is',o.
 l=Y.leader();l.step(P(true,10),1000,[],true);o=l.step(P(true,11),2000,['Sam'],true);ok('waits for Sam',o.command?.[0]=='pause'&&!o.say.playing);l.step(P(false,11),3000,['Sam'],true);o=l.step(P(false,11),5000,[],true);ok('goes on after',o.command?.[0]=='play');
 l=Y.leader();l.step(P(true,10),1000,['Sam'],true);l.step(P(false,10),2000,['Sam'],true);l.step(P(true,10),4000,['Sam'],true);ok('host can go on anyway',!l.step(P(true,11),5000,['Sam'],true).command);
 l=Y.leader();ok('waiting can be off',!l.step(P(true,10),1000,['Sam'],false).command);
+// Foyer codes: what they hold, and two real connections made with them
+const sdp = ['v=0','a=candidate:1 1 udp 2122260223 192.168.1.20 50001 typ host generation 0','a=candidate:2 1 udp 2122194687 2001:db8::7 50002 typ host','a=candidate:3 1 udp 1 0a1b2c3d-1111-4222-8333-444455556666.local 50003 typ host','a=candidate:4 1 udp 1 203.0.113.9 65000 typ srflx raddr 0.0.0.0 rport 0','a=candidate:5 1 tcp 1 192.168.1.20 9 typ host tcptype active','a=ice-ufrag:Ab+/','a=ice-pwd:' + 'x'.repeat(24),'a=fingerprint:sha-256 ' + Array(32).fill('AB').join(':'),''].join('\r\n');
+const back = T.large(T.small(sdp), 'offer'); ok('addresses come back', ['192.168.1.20 50001 typ host', '2001:0db8:0000:0000:0000:0000:0000:0007 50002 typ host', '0a1b2c3d-1111-4222-8333-444455556666.local 50003 typ host', '203.0.113.9 65000 typ srflx'].every(x => back.includes(x)) && !back.includes('tcp 1'), back); ok('and the rest', ['a=ice-ufrag:Ab+/\r\n', 'a=setup:actpass', 'AB:AB'].every(x => back.includes(x)));
+const why = p => p.then(() => 'fine', e => e.message), soon = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Error('too late')), ms))]);
+for (const pass of ['', 'Crème brûlée 9']) {
+  let there; const came = new Promise(r => { there = r; }), i = await L.invite((c, on) => there({ c, on }), pass); ok('short enough', i.text.length < 420, i.text.length); ok('can be told apart', L.peek('Hi, here: ' + i.text)?.locked === !!pass && !L.peek('ABCD-EFGH-JKMN'));
+  if (pass) { ok('asks for the password', await why(L.answer(i.text)) === 'password'); ok('a wrong one is refused', await why(L.answer(i.text, 'creme')) === 'wrong'); }
+  ok('a cut code is refused', ['text', 'wrong'].includes(await why(L.answer(i.text.slice(0, 60), pass)))); ok('its own code is no answer', await why(i.accept(i.text)) === 'text');
+  const other = await L.invite(() => { }, pass), a = await L.answer('Join me: ' + i.text, pass); ok('an answer to another code', ['other', 'text'].includes(await why(other.accept(a.text)))); other.close(); ok('an answer is no invite', ['answer', 'text'].includes(await why(L.answer(a.text, pass))));
+  await i.accept(' ' + a.text + ' '); try { const g = await soon(a.opened, 9000), h = await soon(came, 9000), heard = new Promise(r => { h.on.message = r; }); g.connection.send({ hello: 1 }); ok('connected with codes' + (pass && ' and a password'), (await soon(heard, 3000)).hello === 1); g.connection.close(); } catch (e) { ok('connected with codes', false, e.message); }
+}
 return failed;
 }

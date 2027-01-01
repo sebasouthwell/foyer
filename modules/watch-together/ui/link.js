@@ -35,13 +35,21 @@ const partyLink = (() => {
   const LETTERS = '23456789ABCDEFGHJKMNPQRSTVWXYZ'.slice(0, 30);
   const newCode = () => { let s = ''; while (s.length < 12) { const [b] = crypto.getRandomValues(new Uint8Array(1)); if (b < 240) s += LETTERS[b % 30]; } return s.match(/.{4}/g).join('-'); };
   const tidy = c => { const s = String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return s.length === 12 && [...s].every(x => LETTERS.includes(x)) ? s.match(/.{4}/g).join('-') : null; };
-  async function open(code) {
-    const base = await crypto.subtle.importKey('raw', utf.encode(tidy(code)), 'PBKDF2', false, ['deriveBits']);
-    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: utf.encode('foyer watch together 1'), iterations: 300000 }, base, 512));
-    const key = await crypto.subtle.importKey('raw', bits.slice(32), 'AES-GCM', false, ['encrypt', 'decrypt']);
-    return { room: hex(bits.slice(0, 32)),
-      lock: async o => { const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, utf.encode(JSON.stringify(o)))); return b64(iv) + '.' + b64(c); },
-      unlock: async s => { try { const [iv, c] = s.split('.').map(un64); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, c))); } catch { return null; } } };
+  /* Stretched with many rounds, for the same reason. 64 bytes come out. */
+  async function stretch(secret, salt) {
+    const base = await crypto.subtle.importKey('raw', utf.encode(secret), 'PBKDF2', false, ['deriveBits']);
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: typeof salt === 'string' ? utf.encode(salt) : salt, iterations: 300000 }, base, 512));
+  }
+  const keyOf = bits => crypto.subtle.importKey('raw', bits, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const seal = async (key, b) => { const iv = crypto.getRandomValues(new Uint8Array(12)); return [iv, new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, b))]; };
+  const unseal = async (key, iv, c) => new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, c));
+  const locker = key => ({
+    lock: async o => (await seal(key, utf.encode(JSON.stringify(o)))).map(b64).join('.'),
+    unlock: async s => { try { const [iv, c] = s.split('.').map(un64); return JSON.parse(new TextDecoder().decode(await unseal(key, iv, c))); } catch { return null; } } });
+  const plain = p => String(p || '').normalize('NFC').trim();
+  async function open(code, password) {
+    const bits = await stretch(tidy(code), 'foyer watch together 1'), room = hex(bits.slice(0, 32)), secret = plain(password);
+    return { room, ...locker(await keyOf(bits.slice(32))), inner: secret ? locker(await keyOf((await stretch(secret, 'foyer party password 1 ' + room)).slice(0, 32))) : null };
   }
 
   const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -81,17 +89,23 @@ const partyLink = (() => {
   }
 
   /* host: goes on answering offers until closed. arrive(connection, on) is told of each one; full() says when there is no room. */
-  async function host(code, { relays, arrive, full, changed }) {
-    const room = await open(code), me = await identity(), seen = new Set();
+  async function host(code, { relays, arrive, full, changed, password }) {
+    const room = await open(code, password), me = await identity(), seen = new Set(); let wrong = [];
     const heard = async (content, from) => {
       const m = await room.unlock(content); if (m?.v !== 1 || m.type !== 'offer' || typeof m.id !== 'string' || seen.has(m.id)) return;
       if (seen.size > 500) return; seen.add(m.id); // the same offer comes through more than one relay
       if (full()) { from.send(await room.lock({ v: 1, type: 'full', to: m.id })); return; }
+      let sdp = m.sdp;
+      if (room.inner) { // whoever does not know the password learns no address from here, and only a few guesses are looked at
+        const now = Date.now(); wrong = wrong.filter(t => now - t < 600000); const later = wrong.length >= 10, got = !later && typeof m.box === 'string' ? await room.inner.unlock(m.box) : null;
+        if (got?.id !== m.id) { if (m.box && !later) wrong.push(now); from.send(await room.lock({ v: 1, type: 'password', to: m.id, wrong: !!m.box, later })); return; }
+        sdp = got.sdp;
+      }
       const pc = peer();
       try {
         pc.ondatachannel = ({ channel }) => { const on = {}, c = ends(pc, channel, on), go = () => arrive(c, on); channel.readyState === 'open' ? go() : channel.onopen = go; };
-        await pc.setRemoteDescription({ type: 'offer', sdp: String(m.sdp) }); await pc.setLocalDescription(); await gathered(pc);
-        await from.send(await room.lock({ v: 1, type: 'answer', to: m.id, sdp: pc.localDescription.sdp }));
+        await pc.setRemoteDescription({ type: 'offer', sdp: String(sdp) }); await pc.setLocalDescription(); await gathered(pc);
+        const mine = pc.localDescription.sdp; await from.send(await room.lock({ v: 1, type: 'answer', to: m.id, ...(room.inner ? { box: await room.inner.lock({ id: m.id, sdp: mine }) } : { sdp: mine }) }));
         setTimeout(() => { if (pc.connectionState !== 'connected') pc.close(); }, 45000);
       } catch (e) { console.warn('together: an offer could not be answered', e.message); pc.close(); }
     };
@@ -99,18 +113,21 @@ const partyLink = (() => {
     return { relays: all, close() { for (const r of all) r.close(); } };
   }
   /* guest: tries the usual relay first and the spares after a moment, and leaves them all once connected. */
-  async function join(code, { relays, step, stopped }) {
-    const room = await open(code), me = await identity(), id = hex(crypto.getRandomValues(new Uint8Array(12))), pc = peer(), ch = pc.createDataChannel('foyer'), on = {}, all = [];
+  async function join(code, { relays, step, stopped, password }) {
+    const room = await open(code, password), me = await identity(), id = hex(crypto.getRandomValues(new Uint8Array(12))), pc = peer(), ch = pc.createDataChannel('foyer'), on = {}, all = [];
     let answered = false, why = '', done; const c = ends(pc, ch, on), opened = new Promise((r, no) => { done = no; ch.onopen = r; });
     opened.catch(() => { });
     const leave = () => { for (const r of all) r.close(); };
     try {
       await pc.setLocalDescription(); await gathered(pc);
-      const offer = await room.lock({ v: 1, type: 'offer', id, sdp: pc.localDescription.sdp });
+      const mine = pc.localDescription.sdp, offer = await room.lock({ v: 1, type: 'offer', id, ...(room.inner ? { box: await room.inner.lock({ id, sdp: mine }) } : { sdp: mine }) });
       const heard = async content => {
         const m = await room.unlock(content); if (m?.v !== 1 || m.to !== id || answered) return;
         if (m.type === 'full') { why = 'full'; done(Error('full')); return; }
-        if (m.type === 'answer') { answered = true; step('connecting'); try { await pc.setRemoteDescription({ type: 'answer', sdp: String(m.sdp) }); } catch (e) { done(e); } }
+        if (m.type === 'password') { why = m.later ? 'later' : m.wrong ? 'wrong' : 'password'; done(Error(why)); return; }
+        if (m.type === 'answer') {
+          const sdp = room.inner ? await room.inner.unlock(String(m.box)).then(b => b?.id === id && b.sdp) : m.sdp; if (!sdp || answered) return; // with a password, only someone who knows it can be the host
+          answered = true; step('connecting'); try { await pc.setRemoteDescription({ type: 'answer', sdp: String(sdp) }); } catch (e) { done(e); } }
       };
       const sent = new Map(), tell = async () => { for (const r of all) if (r.up && !answered && (sent.get(r) || 0) < 2) { sent.set(r, (sent.get(r) || 0) + 1); await r.send(offer); } };
       const use = u => { const r = relay(u, room.room, me, heard, () => { if (r.up && !sent.has(r)) setTimeout(tell, 250); }); all.push(r); };
@@ -121,20 +138,59 @@ const partyLink = (() => {
       leave(); return { connection: c, on };
     } catch (e) { leave(); c.close(); throw Object.assign(Error(why || 'nobody'), { why: why || 'nobody' }); }
   }
-  /* Without relays: the offer and the answer as texts that people send each other. */
-  const pack = o => 'foyer1.' + b64(utf.encode(JSON.stringify(o))), unpack = (s, type) => { try { const o = JSON.parse(new TextDecoder().decode(un64(String(s).match(/foyer1\.([\w+/=]+)/)[1]))); if (o.type === type && typeof o.sdp === 'string') return o; } catch { } throw Error('text'); };
-  async function invite(arrive) {
-    const pc = peer(), ch = pc.createDataChannel('foyer'), on = {}, c = ends(pc, ch, on); let used = false; ch.onopen = () => arrive(c, on);
-    await pc.setLocalDescription(); await gathered(pc);
-    return { text: pack({ type: 'offer', sdp: pc.localDescription.sdp }), accept: async t => { await pc.setRemoteDescription({ type: 'answer', sdp: unpack(t, 'answer').sdp }); used = true; }, close() { if (!used) c.close(); } };
+  /* ---- Foyer codes: a party without relays ---- */
+  /* Two people send each other one code each. In it is only what the other PC needs to connect: a name and password for the connection, the
+     fingerprint of its key and its addresses. The rest of an offer is always the same and is put back at the other end. With a party
+     password all of it is locked. foyer1. is the long form that came before; an offer in it is still answered, in the same form. */
+  const join2 = parts => { const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of parts) { all.set(p, at); at += p.length; } return all; };
+  const url64 = b => b64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), unurl64 = s => un64(s.replace(/-/g, '+').replace(/_/g, '/'));
+  const v6 = a => { const [x, y = ''] = a.split('::'), g = t => t ? t.split(':') : [], l = g(x), r = g(y), all = a.includes('::') ? [...l, ...Array(8 - l.length - r.length).fill('0'), ...r] : l; return all.length === 8 ? Uint8Array.from(all.flatMap(h => { const n = parseInt(h, 16); return [n >> 8, n & 255]; })) : null; };
+  function small(sdp) {
+    const one = r => sdp.match(r)?.[1] || '', text = t => [t.length, ...utf.encode(t)], ways = [];
+    for (const [, kind, addr, port, type] of sdp.matchAll(/a=candidate:\S+ 1 (udp) \d+ (\S+) (\d+) typ (host|srflx)/gi)) {
+      const near = addr.match(/^([0-9a-f]{8})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{4})-([0-9a-f]{12})\.local$/i), form = near ? 2 : addr.includes(':') ? 1 : 0, b = near ? bytes(near.slice(1).join('')) : form ? v6(addr) : Uint8Array.from(addr.split('.'), Number); if (!b || !kind) continue;
+      if (ways.length < 12) ways.push([(type === 'srflx' ? 4 : 0) + form, port >> 8, port & 255, ...b]);
+    }
+    return Uint8Array.from([...text(one(/a=ice-ufrag:(\S+)/)), ...text(one(/a=ice-pwd:(\S+)/)), ...bytes(one(/a=fingerprint:sha-256 (\S+)/i).replace(/:/g, '')), ways.length, ...ways.flat()]);
   }
-  async function answer(text) {
-    const offer = unpack(text, 'offer'), pc = peer(), on = {}; let fail;
+  function large(b, type) {
+    let at = 0; const take = n => { if (at + n > b.length) throw Error('text'); return b.slice(at, at += n); }, text = () => { const t = new TextDecoder().decode(take(take(1)[0])); if (!/^[\w+/-]{4,256}$/.test(t)) throw Error('text'); return t; };
+    const name = text(), pass = text(), print = hex(take(32)).toUpperCase().match(/../g).join(':'), ways = [];
+    for (let n = take(1)[0], i = 0; i < n; i++) {
+      const [k, p, q] = take(3), form = k & 3, a = take(form ? 16 : 4), h = hex(a), addr = form === 2 ? h.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5') + '.local' : form ? h.match(/.{4}/g).join(':') : a.join('.');
+      ways.push(`a=candidate:${i + 1} 1 udp ${(k & 4 ? 1686052607 : 2122260223) - i * 256} ${addr} ${p << 8 | q} typ ${k & 4 ? 'srflx raddr 0.0.0.0 rport 0' : 'host'}`);
+    }
+    return ['v=0', 'o=- 1 2 IN IP4 127.0.0.1', 's=-', 't=0 0', 'a=group:BUNDLE 0', 'm=application 9 UDP/DTLS/SCTP webrtc-datachannel', 'c=IN IP4 0.0.0.0', ...ways, 'a=ice-ufrag:' + name, 'a=ice-pwd:' + pass, 'a=ice-options:trickle', 'a=fingerprint:sha-256 ' + print, 'a=setup:' + (type === 'offer' ? 'actpass' : 'active'), 'a=mid:0', 'a=sctp-port:5000', 'a=max-message-size:262144', ''].join('\r\n');
+  }
+  const OFFER = 0, ANSWER = 1, LOCKED = 2, SALT = 16;
+  const found = t => { const m = String(t || '').match(/foyer([12])\.([\w+/=-]+)/); return m && { old: m[1] === '1', body: m[2] }; };
+  /* What kind of code a text has in it, if any. */
+  function peek(text) { const f = found(text); if (!f) return null; try { return f.old ? { old: true } : { locked: !!(unurl64(f.body)[0] & LOCKED) }; } catch { return null; } }
+  const pack = o => 'foyer1.' + b64(utf.encode(JSON.stringify(o))), unpack = body => { try { const o = JSON.parse(new TextDecoder().decode(un64(body))); if (o.type === 'offer' && typeof o.sdp === 'string') return o; } catch { } throw Error('text'); };
+  async function invite(arrive, password) {
+    const pc = peer(), ch = pc.createDataChannel('foyer'), on = {}, c = ends(pc, ch, on), secret = plain(password), salt = crypto.getRandomValues(new Uint8Array(SALT)); let in_ = false; ch.onopen = () => { in_ = true; arrive(c, on); };
+    await pc.setLocalDescription(); await gathered(pc);
+    const id = crypto.getRandomValues(new Uint8Array(4)), body = join2([id, small(pc.localDescription.sdp)]), key = secret && await keyOf((await stretch(secret, salt)).slice(0, 32));
+    return { text: 'foyer2.' + url64(key ? join2([[OFFER | LOCKED], salt, ...await seal(key, body)]) : join2([[OFFER], body])),
+      accept: async t => {
+        let b; try { const all = unurl64(found(t).body); if (all[0] !== (key ? ANSWER | LOCKED : ANSWER)) throw 0; b = key ? await unseal(key, all.slice(1, 13), all.slice(13)) : all.slice(1); } catch { throw Error('text'); }
+        if (hex(b.slice(0, 4)) !== hex(id)) throw Error('other'); await pc.setRemoteDescription({ type: 'answer', sdp: large(b.slice(4), 'answer') });
+      }, close() { if (!in_) c.close(); } };
+  }
+  async function answer(text, password) {
+    const f = found(text); let sdp, id, key; if (!f) throw Error('text');
+    if (f.old) sdp = unpack(f.body).sdp;
+    else {
+      let all; try { all = unurl64(f.body); } catch { throw Error('text'); } if ((all[0] & ~LOCKED) !== OFFER) throw Error(all[0] & ANSWER ? 'answer' : 'text'); let b = all.slice(1);
+      if (all[0] & LOCKED) { if (!plain(password)) throw Error('password'); key = await keyOf((await stretch(plain(password), b.slice(0, SALT))).slice(0, 32)); try { b = await unseal(key, b.slice(SALT, SALT + 12), b.slice(SALT + 12)); } catch { throw Error('wrong'); } }
+      id = b.slice(0, 4); sdp = large(b.slice(4), 'offer');
+    }
+    const pc = peer(), on = {}; let fail;
     const opened = new Promise((r, no) => { fail = no; pc.ondatachannel = ({ channel }) => { const c = ends(pc, channel, on), go = () => { clearTimeout(late); r({ connection: c, on }); }; channel.readyState === 'open' ? go() : channel.onopen = go; }; }); opened.catch(() => { });
     const late = setTimeout(() => { pc.close(); fail(Error('late')); }, 600000);
-    try { await pc.setRemoteDescription({ type: 'offer', sdp: offer.sdp }); } catch { throw Error('text'); }
-    await pc.setLocalDescription(); await gathered(pc);
-    return { text: pack({ type: 'answer', sdp: pc.localDescription.sdp }), opened, close() { clearTimeout(late); pc.close(); } };
+    try { await pc.setRemoteDescription({ type: 'offer', sdp }); } catch { clearTimeout(late); pc.close(); throw Error('text'); }
+    await pc.setLocalDescription(); await gathered(pc); const mine = pc.localDescription.sdp, body = !f.old && join2([id, small(mine)]);
+    return { text: f.old ? pack({ type: 'answer', sdp: mine }) : 'foyer2.' + url64(key ? join2([[ANSWER | LOCKED], ...await seal(key, body)]) : join2([[ANSWER], body])), opened, close() { clearTimeout(late); pc.close(); } };
   }
-  return { host, join, invite, answer, newCode, tidy, relaysFrom, RELAYS, test: { sign, times, b32, hex, bytes, num, open } };
+  return { host, join, invite, answer, peek, newCode, tidy, relaysFrom, RELAYS, test: { sign, times, b32, hex, bytes, num, open, small, large } };
 })();

@@ -4,8 +4,8 @@
 const CinemaRules = (() => {
   const box = (x0, x1, y0, y1, z0, z1, look, extra) => ({ x0, x1, y0, y1, z0, z1, look, ...extra });
   const UP = 2.7, ROWS = 7, DEEP = 1.6, FIRST = -4, STEP = .45;   // UP: how high the back row and the other rooms are
-  const SCREEN = { x: 0, y: 4.55, z: -13.72, w: 12.6, h: 7.0875 };
-  const BAR = { x: 0, y: .71, z: -12.36, w: 5.8, h: .58 }; // the controls, on the front of the stage under the screen
+  const SCREEN = { x: 0, y: 4.98, z: -13.72, w: 14, h: 7.875 };
+  const BAR = { x: 0, y: .71, z: -12.36, w: 7.2, h: .72 }; // the controls, on the front of the stage under the screen
   /* For practice, on the walls of the arena; turn is the way each one faces. */
   const TARGETS = [[35.94, 5.3, 12, -1], [35.94, 4.7, 26, -1], [18, 5.5, 8.06, 0], [29, 4.9, 8.06, 0], [20, 5.1, 29.94, 2], [31, 5.6, 29.94, 2]].map(([x, y, z, q]) => ({ x, y, z, turn: q * Math.PI / 2 }));
   /* Where a look from p along d meets the controls: 0 to 1 from the left and from the top, or null. near takes in what is around them too. */

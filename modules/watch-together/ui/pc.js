@@ -14,11 +14,11 @@
   const samePage = (a, b) => { a = address(a); b = address(b); return !!a && !!b && a.host === b.host && a.pathname === b.pathname && a.searchParams.get('v') === b.searchParams.get('v'); };
   const mine = () => status(ID).services || [], byId = id => mine().find(s => s.id === id);
 
-  /* phase: off, opening, host, looking, connecting, confirm, guest or lost */
+  /* phase: off, opening, host, looking, connecting, password, confirm, guest or lost. direct: a party without relays, where each guest gets a Foyer code. */
   let P = { phase: 'off', note: '' }, turn = 0;
   const on = () => P.phase !== 'off', inside = () => P.phase === 'host' || P.phase === 'guest';
   const fresh = o => ({ note: '', people: [], list: [], both: [], lines: [], next: [], unread: 0, narrow: true, missing: {}, target: null, guests: new Map(), ...o });
-  const keep = () => { on() && P.code ? sessionStorage.party = JSON.stringify({ role: P.role, code: P.code, has: P.has }) : delete sessionStorage.party; };
+  const keep = () => { on() && (P.code || P.role === 'host') ? sessionStorage.party = JSON.stringify({ role: P.role, code: P.code, direct: P.direct, password: P.password, has: P.has }) : delete sessionStorage.party; };
 
   function line(l) {
     P.lines.push({ n: (P.lines.at(-1)?.n || 0) + 1, ...l }); if (P.lines.length > 150) P.lines.shift();
@@ -71,15 +71,19 @@
   const all = (o, but) => { for (const g of P.guests.values()) if (g.has && g !== but) g.link.send(o); };
   const people = () => { const l = [{ id: 0, name: P.me, host: true }, ...[...P.guests.values()].filter(g => g.has).map(g => ({ id: g.id, name: g.name, state: g.state }))]; P.people = l; all({ t: 'people', people: l }); changed(); };
   const shareList = () => mine().filter(s => s.shown).map(({ id, name, site }) => ({ id, name, site }));
-  async function start(code) {
-    if (on() || !ready()) return; const t = ++turn; P = fresh({ phase: 'opening', role: 'host', me: settings.togetherName }); changed(); await loaded;
-    if (t !== turn) return; P.code = partyLink.tidy(code) || partyLink.newCode(); P.list = shareList(); P.lead = partySync.leader(); P.ids = 1;
-    const room = await partyLink.host(P.code, { relays: partyLink.relaysFrom(settings.togetherRelays), full: () => P.guests.size >= MOST, arrive,
+  const secretOf = p => clean(p, 100);
+  async function start({ code, direct = settings.togetherDirect, password } = {}) {
+    if (on() || !ready()) return; direct = !!direct; const t = ++turn; P = fresh({ phase: 'opening', role: 'host', me: settings.togetherName, direct, password: secretOf(password) }); changed(); await loaded;
+    if (direct !== !!settings.togetherDirect) send('settings', { change: { togetherDirect: direct } }); // the same next time
+    if (t !== turn) return; P.code = direct ? null : partyLink.tidy(code) || partyLink.newCode(); P.list = shareList(); P.lead = partySync.leader(); P.ids = 1;
+    if (direct) { P.phase = 'host'; keep(); people(); tellIt('watch', { on: true }); return inviteText(); }
+    const room = await partyLink.host(P.code, { password: P.password, relays: partyLink.relaysFrom(settings.togetherRelays), full: () => P.guests.size >= MOST, arrive,
       changed: r => { if (t !== turn) return; P.relays = r.map(x => ({ name: new URL(x.url).hostname, up: x.up, refused: x.refused })); changed(); } });
     if (t !== turn) return room.close(); P.room = room; P.phase = 'host'; keep(); people(); tellIt('watch', { on: true });
   }
   function arrive(link, on) {
     if (P.role !== 'host' || P.guests.size >= MOST) return link.close();
+    if (P.invite?.joining) P.invite = null;
     const g = { id: P.ids++, link, name: '', state: 'away', has: null, said: [], x: new Set(), sent: 0, second: 0 }, party = P; P.guests.set(g.id, g);
     const late = setTimeout(() => { if (!g.name) link.close(); }, 15000);
     on.close = () => { clearTimeout(late); if (P !== party || !P.guests.delete(g.id)) return; if (g.has) { quiet(say`${g.name} left`); people(); overlap(); for (const c of g.x) whoIn(c); } };
@@ -128,16 +132,20 @@
   const begin = key => { const x = P.role === 'host' && P.next.find(x => x.key === key); if (x) tellIt('start', { item: x }); };
 
   /* ---- guest ---- */
-  const WHY = () => ({ full: say('That party is full.'), nobody: say('No party answered. Check the code, and that the host’s party is still open.'), relays: say('The relays could not be reached. Check the internet connection, or join with an invite text instead.'),
+  const WHY = () => ({ full: say('That party is full.'), nobody: say('No party answered. Check the code, and that the host’s party is still open.'), relays: say('The relays could not be reached. Check the internet connection, or ask for a Foyer code, which needs no relay.'),
     blocked: say('The host was found, but your two networks do not allow a direct connection. Another network, such as a phone’s hotspot, may work.') });
-  async function join(code, again) {
+  /* A short code or a Foyer code, whichever it is. */
+  async function enterCode(text, password) { if (on()) return; await loaded; password = secretOf(password); partyLink.peek(text) ? joinText(text, password) : join(text, 0, password); }
+  function askPassword(entry, wrong) { off(); P = fresh({ phase: 'password', role: 'guest', me: settings.togetherName, entry, note: wrong ? say('That password is not right.') : '' }); changed(); if (state.panel !== ID) tellIt('over', { who: '', text: say('This party has a password.') }); }
+  function password(p) { p = secretOf(p); if (P.phase !== 'password' || !p) return; const { entry } = P; P = { phase: 'off', note: '' }; enterCode(entry, p); }
+  async function join(code, again, password = P.password) {
     if (on() && !again || !ready()) return; await loaded; const tidy = partyLink.tidy(code);
     if (!tidy) { P.note = say('A code has 12 letters and numbers, such as ABCD-EFGH-JKMN.'); return changed(); }
-    const t = ++turn; P = again ? Object.assign(P, { phase: 'looking' }) : fresh({ phase: 'looking', role: 'guest', me: settings.togetherName, code: tidy }); changed();
+    const t = ++turn; P = again ? Object.assign(P, { phase: 'looking' }) : fresh({ phase: 'looking', role: 'guest', me: settings.togetherName, code: tidy, password }); changed();
     try {
-      const { connection, on } = await partyLink.join(tidy, { relays: partyLink.relaysFrom(settings.togetherRelays), stopped: () => t !== turn, step: s => { if (t === turn) { P.phase = s; changed(); } } });
+      const { connection, on } = await partyLink.join(tidy, { password, relays: partyLink.relaysFrom(settings.togetherRelays), stopped: () => t !== turn, step: s => { if (t === turn) { P.phase = s; changed(); } } });
       if (t !== turn) return connection.close(); enter(connection, on);
-    } catch (e) { if (t !== turn) return; if (again && again < 5) return lost(again + 1); off(again ? say('The connection to the party was lost.') : WHY()[e.why] || WHY().nobody); }
+    } catch (e) { if (t !== turn) return; if (e.why === 'password' || e.why === 'wrong') return askPassword(tidy, e.why === 'wrong'); if (e.why === 'later') return off(say('There were too many wrong passwords. Try again in ten minutes.')); if (again && again < 5) return lost(again + 1); off(again ? say('The connection to the party was lost.') : WHY()[e.why] || WHY().nobody); }
   }
   function lost(n = 1) { const t = turn; P.phase = 'lost'; narrow(); setTimeout(() => { if (t === turn && P.phase === 'lost') join(P.code, n); }, [1500, 4000, 10000, 20000, 40000][n - 1]); }
   function enter(link, on) {
@@ -229,38 +237,48 @@
   function speak(m) { if (!inside()) return; const l = words(m); if (!l) return; if (P.role === 'host') pass({ who: P.me, ...l }); else { P.link?.send({ t: 'say', ...m }); line({ who: P.me, ...l, mine: true }); } }
   const ready = () => !!settings.togetherNoted && !!settings.togetherName;
 
-  /* Without relays: a long text to one friend, and their answer back. */
-  async function inviteText() { await loaded; if (P.phase !== 'host') return; P.invite?.close?.(); P.invite = { busy: true }; changed(); const party = P, i = await partyLink.invite(arrive); if (P !== party) return i.close(); P.invite = i; changed(); }
-  async function joinText(text) {
-    if (on() || !ready()) return; await loaded; const t = ++turn; P = fresh({ phase: 'connecting', role: 'guest', me: settings.togetherName }); changed();
-    try { const r = await partyLink.answer(text); if (t !== turn) return r.close(); P.reply = r.text; P.invite = r; changed(); const { connection, on } = await r.opened; if (t !== turn) return connection.close(); P.reply = null; P.invite = null; enter(connection, on); }
-    catch (e) { if (t === turn) off(e.message === 'text' ? say('That is not an invite text from Foyer.') : say('The two PCs could not connect. Ask for a new invite text.')); }
+  /* Without relays: a code for one friend, and the one they send back. */
+  async function inviteText() {
+    await loaded; if (P.phase !== 'host') return; P.invite?.close?.(); const party = P, busy = P.invite = { busy: true }; changed();
+    const i = await partyLink.invite(arrive, P.password); if (P !== party || P.invite !== busy) return i.close(); P.invite = i; changed();
+  }
+  async function accept(text) {
+    const i = P.invite; if (P.phase !== 'host' || !i?.accept) return;
+    try { await i.accept(text); } catch (e) { i.note = e.message === 'other' ? say('That answer belongs to another code.') : say('That is not an answer to this code.'); return changed(); }
+    const now = P.invite = { joining: true, close: i.close }; changed(); // gone once they arrive
+    setTimeout(() => { if (P.invite !== now) return; i.close(); P.invite = { note: say('The two PCs could not connect. Make a new code.') }; changed(); }, 30000);
+  }
+  async function joinText(text, password) {
+    if (on() || !ready()) return; await loaded; const t = ++turn; P = fresh({ phase: 'connecting', role: 'guest', me: settings.togetherName, direct: true }); changed();
+    try { const r = await partyLink.answer(text, password); if (t !== turn) return r.close(); P.reply = r.text; P.invite = r; changed(); const { connection, on } = await r.opened; if (t !== turn) return connection.close(); P.reply = null; P.invite = null; enter(connection, on); }
+    catch (e) { if (t !== turn) return; const m = e.message; if (m === 'password' || m === 'wrong') return askPassword(text, m === 'wrong'); off(m === 'text' ? say('That code is not complete. Copy all of it and try again.') : m === 'answer' ? say('That is an answer. The host pastes it under their own code.') : say('The two PCs could not connect. Ask for a new code.')); }
   }
 
   /* ---- what the phone and the panel are told ---- */
   let gifs = null, gifTurn = 0;
-  const seen = () => ({ phase: P.phase, role: P.role, note: P.note, code: P.role === 'host' ? P.code : null, name: settings.togetherName, noted: settings.togetherNoted, tab: settings.togetherTab, me: P.me, host: P.host, people: P.people || [],
+  const seen = () => ({ phase: P.phase, role: P.role, note: P.note, code: P.role === 'host' ? P.code : null, direct: P.phase === 'off' ? !!settings.togetherDirect : !!P.direct, locked: P.role === 'host' && !!P.password, reply: P.reply || null, invite: P.role === 'host' && P.invite ? { busy: !!P.invite.busy, joining: !!P.invite.joining, text: P.invite.text, note: P.invite.note } : null, name: settings.togetherName, noted: settings.togetherNoted, tab: settings.togetherTab, me: P.me, host: P.host, people: P.people || [],
     list: P.phase === 'confirm' ? P.list.map(s => ({ ...s, on: !!P.ticks[s.id], can: has(s) })) : [], both: P.both || [], bothNames: (P.list || []).filter(s => P.both.includes(s.id)).map(s => s.name), narrow: !!P.narrow,
     missing: Object.entries(P.missing || {}).map(([id, m]) => ({ name: P.guests?.get(+id)?.name, services: m })), now: P.target && { title: P.target.title, called: P.target.called, service: P.target.site || P.list.find(s => s.id === P.target.service)?.name }, share: P.share && { site: P.share.site, title: P.share.title }, agree: P.agree && { site: P.agree.site, title: P.agree.title },
     mood: P.mood, wrong: P.wrong, advert: !!P.at?.advert, waits: (P.role === 'host' ? P.waits : P.at?.waits) || [], lines: P.lines?.slice(-80) || [], next: (P.next || []).map(x => ({ key: x.key, title: x.title, year: x.year, poster: x.poster, by: x.by, votes: x.votes.length, mine: x.votes.includes(P.role === 'host' ? 0 : P.id), own: P.role === 'host' || x.from === P.id })), pill: pill(), cheers: CHEERS, gifs: !!settings.togetherGiphy });
   let soon, titled = false; function changed() { if (soon) return; soon = setTimeout(() => { soon = 0; if (!settings) return; tellIt('state', { party: seen() }); drawRail(); drawModulePanels(); if (inside() !== titled) { titled = inside(); drawCard(); } }, 30); }
-  const acts = { start: () => start(), join: m => join(m.code), leave, say: m => speak({ text: m.text }), cheer: m => speak({ cheer: m.cheer }), gif: m => speak({ gif: m.gif }), again: () => openTarget(), share, agree, suggest: m => suggest(m.item), vote: m => vote(m.key), drop: m => drop(m.key), begin: m => begin(m.key), narrow: m => { P.narrow = !!m.on; narrow(); },
+  const acts = { start: m => start({ direct: m?.direct, password: m?.password }), join: m => enterCode(m.code, m.password), password: m => password(m.password), invite: () => inviteText(), accept: m => accept(m.text), leave, say: m => speak({ text: m.text }), cheer: m => speak({ cheer: m.cheer }), gif: m => speak({ gif: m.gif }), again: () => openTarget(), share, agree, suggest: m => suggest(m.item), vote: m => vote(m.key), drop: m => drop(m.key), begin: m => begin(m.key), narrow: m => { P.narrow = !!m.on; narrow(); },
     tick: m => { if (P.phase === 'confirm' && m.id in P.ticks) { P.ticks[m.id] = !!m.on; changed(); } }, confirm: () => P.phase === 'confirm' && confirm(),
     name: m => { const name = clean(m.name, 24); if (name) send('settings', { change: { togetherName: name } }); }, noted: () => send('settings', { change: { togetherNoted: true } }) };
 
   /* The one line that says how it is going: what needs an answer first, then who is waited for, then who is here. */
   function pill() {
     if (!on() || P.phase === 'opening') return null; const people = (P.people || []).map(p => p.name), waits = (P.role === 'host' ? P.waits : P.at?.waits) || [], n = people.length;
-    const wait = P.phase === 'confirm' ? say('Which services do you have?') : P.phase === 'lost' ? say('Reconnecting…') : !inside() ? say('Connecting…') : P.agree ? say`${P.host} shares a video` : waits.length ? say`Waiting for ${waits.join(', ')}` : '';
+    const wait = P.phase === 'confirm' ? say('Which services do you have?') : P.phase === 'password' ? say('Password needed') : P.phase === 'lost' ? say('Reconnecting…') : !inside() ? say('Connecting…') : P.agree ? say`${P.host} shares a video` : waits.length ? say`Waiting for ${waits.join(', ')}` : '';
     const together = (P.people || []).filter(p => p.host || p.state === 'ok').length;
     return { people: people.length ? people : [P.me || '?'], news: P.unread > 0, wait: !!wait, text: wait || (n < 2 ? say('Nobody else here yet') : P.at?.playing ? many(together, '{0} watching', '{0} watching') : P.target ? say`Paused, ${n} here` : many(n, '{0} person here', '{0} people here')) };
   }
 
   /* ---- the panel ---- */
-  const NOTE = () => h('div', { class: 'tw-note' }, h('p', {}, h('b', {}, say('Watch together')), ' ', say('Your PCs connect to each other, so the people you invite can see your internet address. Public relays run by volunteers help you find each other. They see your address too, but not your chat or what you watch.')),
+  const NOTE = () => h('div', { class: 'tw-note' }, h('p', {}, h('b', {}, say('Watch together')), ' ', say('Your PCs connect to each other, so the people you invite can see your internet address. Public relays run by volunteers help you find each other. They see your address too, but not your chat or what you watch. A party with Foyer codes uses no relay. Either way a server of Cloudflare’s tells your PC its own address.')),
     h('p', {}, h('b', {}, 'Teleparty'), ' ', say('A separate company runs this. It logs your internet address and uses Google Analytics. It says it doesn’t store your chat. Its own privacy policy applies.')));
   const copy = (text, said) => navigator.clipboard.writeText(text).then(() => toast(said), () => toast(say('Copying did not work. Select the text instead.')));
-  const invitation = () => say`Watch with me in Foyer. Open Watch together, choose Join and enter ${P.code}. Foyer is free: https://github.com/sebasouthwell/foyer`;
+  // The code comes last, as a message pasted into one line has nothing else to show where it ends.
+  const invitation = code => [say('Watch with me in Foyer, which is free: https://github.com/sebasouthwell/foyer'), P.password && say('You also need the password, which I send separately.'), say`Open Watch together and paste this under Join a friend: ${code}`].filter(Boolean).join(' ');
   const moodText = p => p.host ? say('Host') : p.state === 'wait' ? say('Loading or in adverts') : p.state === 'away' ? say('Not at the film') : say('In step');
   const field = (o, go, label) => h('form', { class: 'tw-form', onsubmit: e => { e.preventDefault(); const i = e.target.querySelector('input'), v = i.value.trim(); if (v && go(v) !== false) i.value = ''; } }, h('input', { class: 'field wide', type: 'text', autocomplete: 'off', spellcheck: false, ...o }), h('button', { class: 'btn' + (o.main === false ? '' : ' main') }, label));
   let keys = [], parts = null, gifOpen = false, view = 'chat';
@@ -273,9 +291,9 @@
     if (!parts) { parts = ['tw-top', 'tw-log', 'tw-say', 'tw-tabs', 'tw-top tw-more'].map(c => h('div', { class: c })); parts[1].setAttribute('role', 'log'); parts[1].setAttribute('aria-live', 'polite');
       box.replaceChildren(h('header', {}, h('h2', {}, say('Watch together')), h('button', { 'aria-label': say('Close'), title: say('Close'), onclick: () => send('panel', { id: ID }) }, icon('i-close'))), parts[0], parts[3], parts[4], parts[1], parts[2]); }
     const chat = inside() && view === 'chat'; if (P.unread && chat) { P.unread = 0; changed(); }
-    const s = seen(); part(0, [{ ...s, lines: 0, next: 0, pill: 0 }, P.relays, P.reply, P.rooms, meta.extras], () => top(s));
+    const s = seen(); part(0, [{ ...s, lines: 0, next: 0, pill: 0 }, P.relays, P.rooms, meta.extras], () => top(s));
     part(3, [inside(), view, s.next.length, s.people.length, P.unread], () => !inside() ? null : h('div', { role: 'tablist' }, TABS().map(([k, name]) => h('button', { role: 'tab', 'aria-selected': String(view === k), onclick: () => look(k) }, name, k === 'next' && s.next.length > 0 && h('small', {}, s.next.length), k === 'people' && h('small', {}, s.people.length), k === 'chat' && P.unread > 0 && h('small', { class: 'new' }, P.unread)))));
-    part(4, [inside(), view, view === 'next' ? s.next : [{ ...s, lines: 0, next: 0, pill: 0 }, P.relays, P.invite?.text, P.invite?.busy, P.rooms, meta.extras]], () => !inside() || view === 'chat' ? null : view === 'next' ? nextList(s) : peopleList(s));
+    part(4, [inside(), view, view === 'next' ? s.next : [{ ...s, lines: 0, next: 0, pill: 0 }, P.relays, P.rooms, meta.extras]], () => !inside() || view === 'chat' ? null : view === 'next' ? nextList(s) : peopleList(s));
     const log = parts[1], low = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
     part(1, [chat, s.lines, [...shownGifs]], () => !chat ? null : s.lines.length ? s.lines.map((l, i) => said(l, s.lines[i - 1])) : h('p', { class: 'small' }, say('Say hello. Messages stay between your PCs and are gone when the party ends.'))); if (low) log.scrollTop = log.scrollHeight;
     part(2, [chat, s.gifs, gifOpen, gifs], () => !chat ? null : [gifOpen && gifBox(), h('div', { class: 'tw-cheers' }, CHEERS.map(e => h('button', { 'aria-label': say`Send ${e}`, onclick: () => speak({ cheer: e }) }, e)), s.gifs && h('button', { class: 'gif', 'aria-pressed': String(gifOpen), onclick: () => { gifOpen = !gifOpen; if (gifOpen && !gifs) askGifs(''); changed(); } }, 'GIF')),
@@ -292,17 +310,33 @@
     if (!s.noted) return [h('p', {}, say('Watch the same film with friends who also have Foyer. Everyone uses their own account.')), h('h3', {}, say('Before the first time')), NOTE(), h('button', { class: 'btn main', onclick: acts.noted }, say('OK, go on'))];
     if (!s.name) return [h('p', {}, say('What should your friends see you as?')), field({ maxLength: 24, placeholder: say('Your name'), 'aria-label': say('Your name') }, v => acts.name({ name: v }), say('Save'))];
     const note = s.note && h('p', { class: 'tw-told', role: 'status' }, s.note);
-    if (s.phase === 'off') return [note, h('p', {}, say('Start a party and send a friend the code. What you open then opens for them too, on their own account.')), h('button', { class: 'btn main', onclick: () => start() }, say('Start a party')),
-      h('h3', {}, say('Join a friend')), field({ maxLength: 20, placeholder: 'ABCD-EFGH-JKMN', 'aria-label': say('Party code'), class: 'field wide tw-code', main: false }, v => { join(v); return false; }, say('Join')),
-      h('details', {}, h('summary', {}, say('Relays not working?')), h('p', { class: 'small' }, say('Paste the invite text your friend sent you.')), field({ 'aria-label': say('Invite text'), main: false }, v => { joinText(v); }, say('Join'))),
+    if (s.phase === 'off') return [note, h('p', {}, say('Start a party and send a friend the code. What you open then opens for them too, on their own account.')), startBox(),
+      h('h3', {}, say('Join a friend')), h('p', { class: 'small' }, say('Paste or type the code they sent you, short or long.')), field({ maxLength: 6000, placeholder: 'ABCD-EFGH-JKMN', 'aria-label': say('Party code'), main: false }, v => { enterCode(v); return false; }, say('Join')),
       h('p', { class: 'small' }, say`Your friends see you as ${s.name}.`, ' ', h('button', { class: 'link', onclick: () => openSettings('playing') }, say('Change')))];
     if (s.phase === 'opening') return h('p', {}, say('Getting ready…'));
-    if (P.reply) return [h('p', {}, say('Send this answer back to your friend. The party opens once they paste it.')), h('textarea', { class: 'field tw-long', readOnly: true, rows: 4, 'aria-label': say('Answer') }, P.reply), h('div', { class: 'go' }, h('button', { class: 'btn main', onclick: () => copy(P.reply, say('Copied the answer')) }, say('Copy')), leaveButton())];
+    if (s.phase === 'password') return [note, h('p', {}, say('This party has a password. Ask the host for it.')), field({ type: 'password', maxLength: 100, placeholder: say('Password'), 'aria-label': say('Password') }, v => password(v), say('Join')), leaveButton()];
+    if (P.reply) return [h('p', {}, say('Send this code back to your friend. The party opens once they paste it.')), h('textarea', { class: 'field tw-long', readOnly: true, rows: 6, 'aria-label': say('Answer') }, P.reply), h('div', { class: 'go' }, h('button', { class: 'btn main', onclick: () => copy(P.reply, say('Copied the answer')) }, say('Copy')), leaveButton())];
     if (['looking', 'connecting', 'lost'].includes(s.phase)) return [h('p', { role: 'status' }, s.phase === 'looking' ? say('Looking for the party…') : s.phase === 'lost' ? say('The connection dropped. Trying again. What you are watching carries on.') : say('Connecting…')), leaveButton()];
     if (s.phase === 'confirm') return [h('p', {}, say`${s.host} shares these services. Which do you have too?`), s.list.map(x => h('label', { class: 'line' }, h('span', { class: 'what' }, x.name, !x.can && h('small', {}, say('Not in your Foyer'))), h('input', { type: 'checkbox', class: 'switch', checked: x.on, disabled: !x.can, onchange: e => acts.tick({ id: x.id, on: e.target.checked }) }))),
       h('p', { class: 'small' }, say('The host only learns your answers to this list. Your other services are not mentioned.')), h('div', { class: 'go' }, h('button', { class: 'btn main', onclick: confirm }, say('Confirm')), leaveButton())];
     return nowBox(s);
   }
+  /* How friends get in is chosen for each party, and the choice is there again next time. */
+  const draft = { password: '' };
+  function startBox() {
+    draft.direct ??= !!settings.togetherDirect; const way = (direct, name, note) => h('label', {}, h('input', { type: 'radio', name: 'tw-way', checked: draft.direct === direct, onchange: () => { draft.direct = direct; } }), h('span', {}, h('strong', {}, name), h('small', {}, note)));
+    return h('form', { class: 'tw-start', onsubmit: e => { e.preventDefault(); const o = { ...draft }; draft.password = ''; start(o); } }, h('fieldset', {}, h('legend', {}, say('How friends join')), way(false, say('Short code'), say('12 letters and numbers, the same for everyone. Public relays help you find each other.')), way(true, say('Foyer code'), say('No relay at all. Each friend gets a longer code of their own and sends one back.'))),
+      h('input', { class: 'field wide', type: 'text', maxLength: 100, autocomplete: 'off', spellcheck: false, placeholder: say('Password, if you want one'), 'aria-label': say('Password, if you want one'), value: draft.password, oninput: e => { draft.password = e.target.value; } }), h('button', { class: 'btn main' }, say('Start a party')));
+  }
+  const secretLine = () => P.password && h('p', { class: 'small' }, say('Friends also need the password:'), ' ', h('b', { class: 'tw-secret' }, P.password));
+  function codeBox(s) {
+    const i = s.invite, note = i?.note && h('p', { class: 'tw-told', role: 'status' }, i.note);
+    if (i?.busy) return h('p', { class: 'small' }, say('Getting ready…')); if (i?.joining) return h('p', { role: 'status' }, say('Connecting…'));
+    if (!i?.text) return [note, h('button', { class: 'btn', onclick: inviteText }, s.people.length > 1 ? say('Make a code for another friend') : say('Make a Foyer code'))];
+    return h('ol', { class: 'tw-steps' }, h('li', {}, h('span', {}, say('Send this code to one friend.')), h('textarea', { class: 'field tw-long', readOnly: true, rows: 6, 'aria-label': say('Foyer code'), onfocus: e => e.target.select() }, i.text), h('button', { class: 'btn main', onclick: () => copy(invitation(i.text), say('Copied the invite')) }, say('Copy invite'))),
+      h('li', {}, h('span', {}, say('Paste the code they send back.')), field({ 'aria-label': say('Their answer'), placeholder: say('Their answer'), main: false }, v => { accept(v); }, say('Connect')), note));
+  }
+  const inviteBox = s => s.direct ? [codeBox(s), secretLine()] : [h('div', { class: 'tw-invite' }, h('strong', {}, s.code), h('button', { class: 'btn main', onclick: () => copy(invitation(s.code), say('Copied the invite')) }, say('Copy invite'))), secretLine()];
   const cover = x => x.poster ? h('img', { src: x.poster, alt: '', loading: 'lazy' }) : h('span', { class: 'blank' });
   const nextList = s => s.next.length ? [s.next.map(x => h('div', { class: 'tw-pick' }, cover(x), h('span', {}, h('strong', {}, x.title), h('small', {}, [x.year, say`from ${x.by}`].filter(Boolean).join(', ')),
       h('span', { class: 'go' }, h('button', { class: 'btn', 'aria-pressed': String(x.mine), 'aria-label': say`Vote for ${x.title}`, onclick: () => vote(x.key) }, '👍 ' + x.votes), s.role === 'host' && h('button', { class: 'btn main', onclick: () => begin(x.key) }, say(x.key[1] === 'm' ? 'Play' : 'Episodes')),
@@ -310,17 +344,15 @@
     : h('p', {}, say('Nothing suggested yet. Choose a film or show and press Suggest; everyone can vote here.'));
   function peopleList(s) {
     const down = P.relays && !P.relays.some(r => r.up);
-    return [s.role === 'host' && [h('div', { class: 'tw-invite' }, h('strong', {}, s.code), h('button', { class: 'btn main', onclick: () => copy(invitation(), say('Copied the invite')) }, say('Copy invite'))),
-      down && h('p', { class: 'small' }, say('No relay answers right now, so the code does not work yet. An invite text works without them.')),
-      h('details', { open: !!(down || P.invite) }, h('summary', {}, say('Invite without relays')), P.invite?.busy ? h('p', { class: 'small' }, say('Getting ready…')) : P.invite ? [h('p', { class: 'small' }, say('Send this to one friend, then paste their answer below.')), h('textarea', { class: 'field tw-long', readOnly: true, rows: 3, 'aria-label': say('Invite text') }, P.invite.text),
-        h('button', { class: 'btn', onclick: () => copy(P.invite.text, say('Copied the invite')) }, say('Copy')), field({ 'aria-label': say('Their answer'), placeholder: say('Their answer'), main: false }, v => { P.invite.accept(v).then(() => { P.invite = null; changed(); }, () => toast(say('That is not an answer to this invite.'))); }, say('Connect'))]
-        : h('button', { class: 'btn', onclick: inviteText }, say('Make an invite text')))],
+    return [s.role === 'host' && [inviteBox(s),
+      down && h('p', { class: 'small' }, say('No relay answers right now, so the code does not work yet. A Foyer code works without them.')),
+      !s.direct && h('details', { open: !!(down || s.invite) }, h('summary', {}, say('Invite without relays')), codeBox(s))],
       h('ul', { class: 'tw-people' }, s.people.map(p => { const m = s.missing.find(x => x.name === p.name); return h('li', {}, h('i', { class: p.host ? 'ok' : p.state || 'away' }), h('span', {}, p.name, h('small', {}, moodText(p), m && h('br'), m && say`Doesn’t have ${m.services.join(', ')}`))); })),
       cinemaOffer(s), s.people.length > 1 && (s.bothNames.length ? h('label', { class: 'line' }, h('span', { class: 'what' }, say('Show only what everyone has'), h('small', {}, s.bothNames.join(', '))), h('input', { type: 'checkbox', class: 'switch', checked: s.narrow, onchange: e => acts.narrow({ on: e.target.checked }) })) : h('p', { class: 'small' }, say('You have no service in common, so everything stays listed.'))), leaveButton()];
   }
   /* Going to the cinema together is an extra that not everyone has. */
   const cinemaOffer = (s, now) => { const there = (P.rooms?.['virtual-cinema'] || []).map(id => s.people.find(p => p.id === id)?.name).filter(Boolean), offer = extraOffer('virtual-cinema'); return offer && (!now || there.length > 0) && [h('h3', {}, say('Virtual cinema')), h('p', { class: 'small' }, there.length ? say`${there.join(', ')} went in. Get it to walk around with them.` : say('Walk around a cinema together and watch on its screen.')), offer]; };
-  const nowBox = s => [s.role === 'host' && s.people.length < 2 && view === 'chat' && h('div', { class: 'tw-invite' }, h('strong', {}, s.code), h('button', { class: 'btn main', onclick: () => copy(invitation(), say('Copied the invite')) }, say('Copy invite'))), h('div', { class: 'tw-now' }, s.now ? [h('strong', {}, s.now.title), h('small', {}, [s.now.called, s.now.service].filter(Boolean).join(', '))] : h('span', {}, s.role === 'host' ? say('Open a film or an episode and it opens for everyone.') : say`Waiting for ${s.host} to open something.`),
+  const nowBox = s => [s.role === 'host' && s.people.length < 2 && view === 'chat' && inviteBox(s), h('div', { class: 'tw-now' }, s.now ? [h('strong', {}, s.now.title), h('small', {}, [s.now.called, s.now.service].filter(Boolean).join(', '))] : h('span', {}, s.role === 'host' ? say('Open a film or an episode and it opens for everyone.') : say`Waiting for ${s.host} to open something.`),
         s.waits.length > 0 && h('p', { class: 'small' }, say`Waiting for ${s.waits.join(', ')}`), s.advert && s.role === 'guest' && h('p', { class: 'small' }, say`${s.host} is in adverts`), s.wrong && h('p', { class: 'small' }, s.wrong),
         s.agree && [h('p', { class: 'small' }, say`${s.host} wants everyone to open a video on ${s.agree.site}. That site will see your internet address.`), h('button', { class: 'btn main', onclick: agree }, say('Open it'))],
         s.share && [h('p', { class: 'small' }, say`You have a video open on ${s.share.site}. Friends get its address only if you share it.`), h('button', { class: 'btn main', onclick: share }, say('Share with the party'))],
@@ -354,5 +386,5 @@
   });
   // Foyer's screens load again when the language changes. The party goes on.
   const before = sessionStorage.party && JSON.parse(sessionStorage.party); delete sessionStorage.party;
-  if (before) { const go = () => { if (!settings || !status(ID).services) return setTimeout(go, 200); before.role === 'host' ? start(before.code) : join(before.code); }; go(); }
+  if (before) { const go = () => { if (!settings || !status(ID).services) return setTimeout(go, 200); before.role === 'host' ? start(before) : join(before.code, 0, before.password); }; go(); }
 })();

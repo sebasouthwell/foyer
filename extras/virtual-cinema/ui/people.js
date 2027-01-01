@@ -4,9 +4,10 @@ const CinemaPeople = (() => {
   const T = THREE, R = CinemaRules;
   const KINDS = ['usher', 'robot', 'cat', 'astronaut', 'ghost', 'dinosaur'], COLOURS = ['#e0473f', '#f0923c', '#f2cf4a', '#5bbf6a', '#3fb6c9', '#4f7fe8', '#9a63e0', '#e76bb0'];
   const tidy = l => ({ kind: KINDS.includes(l?.kind) ? l.kind : KINDS[0], colour: COLOURS.includes(l?.colour) ? l.colour : COLOURS[5] });
-  const std = (color, roughness = .75, o = {}) => new T.MeshStandardMaterial({ color, roughness, ...o });
+  let skinOf = null; // a faint unevenness, so that light does not slide over them as over plastic
+  const std = (color, roughness = .75, o = {}) => { const k = skinOf ||= CinemaSurface.maps(128, 128, CinemaSurface.noise(128, 128, 12, 4), { deep: .003, wide: 0.5, rough: h => .82 + h * .36 }), hard = roughness <= .6; return new (hard ? T.MeshPhysicalMaterial : T.MeshStandardMaterial)({ color, roughness, roughnessMap: k.roughnessMap, normalMap: k.normalMap, normalScale: new T.Vector2(.6, .6), ...(hard && { clearcoat: .7, clearcoatRoughness: .14 }), ...o }); };
   const add = (to, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new T.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); to.add(m); return m; };
-  const ball = (r, a = 18, b = 14) => new T.SphereGeometry(r, a, b), pill = (r, l) => new T.CapsuleGeometry(r, l, 5, 14), soft = (x, y, z, r = .05) => new T.RoundedBoxGeometry(x, y, z, 3, r);
+  const ball = (r, a = 40, b = 28) => new T.SphereGeometry(r, a < 40 ? a * 2 : a, b < 28 ? b * 2 : b), pill = (r, l) => new T.CapsuleGeometry(r, l, 12, 32), soft = (x, y, z, r = .05) => new T.RoundedBoxGeometry(x, y, z, 6, r);
 
   /* Everyone faces -z. hips carries the body; the limbs turn at the shoulder and the hip. */
   function body(look) {
@@ -17,26 +18,26 @@ const CinemaPeople = (() => {
     const limbs = (a, l, hand, foot, r = .075) => { for (const x of arm) { add(x, pill(r, .34), a, 0, -.2, 0); add(x, ball(r * 1.15, 12, 10), hand, 0, -.45, 0); } for (const x of leg) { add(x, pill(r * 1.2, .44), l, 0, -.34, 0); add(x, soft(.15, .1, .27), foot, 0, -.72, -.05); } };
     if (K === 'usher') {
       add(hips, pill(.215, .3), main, 0, .28, 0); limbs(main, dark, skin, dark); for (let i = 0; i < 3; i++) for (const s of [-1, 1]) add(hips, ball(.022, 8, 6), gold, s * .07, .16 + i * .13, -.205);
-      add(head, ball(.2), skin, 0, .12, 0); eyes(.14, -.18); add(head, ball(.03, 8, 6), skin, 0, .09, -.2); add(head, new T.CylinderGeometry(.17, .19, .15, 20), main, 0, .31, 0); add(head, new T.TorusGeometry(.185, .016, 6, 22), gold, 0, .25, 0, Math.PI / 2); add(head, ball(.205, 18, 8), std('#4b2f20'), 0, .125, .018).scale.set(1.02, .96, 1);
+      add(head, ball(.2), skin, 0, .12, 0); eyes(.14, -.18); add(head, ball(.03, 8, 6), skin, 0, .09, -.2); add(head, new T.CylinderGeometry(.17, .19, .15, 48), main, 0, .31, 0); add(head, new T.TorusGeometry(.185, .016, 12, 48), gold, 0, .25, 0, Math.PI / 2); add(head, ball(.205, 18, 8), std('#4b2f20'), 0, .125, .018).scale.set(1.02, .96, 1);
     } else if (K === 'robot') {
-      const steel = std('#aeb7c4', .35, { metalness: .6 }), shine = new T.MeshBasicMaterial({ color: '#8ff4ff' }); add(hips, soft(.46, .56, .32, .08), main, 0, .28, 0); add(hips, soft(.26, .2, .04, .02), dark, 0, .34, -.165); for (let i = 0; i < 3; i++) add(hips, ball(.024, 8, 6), new T.MeshBasicMaterial({ color: ['#ff6a5e', '#ffd25e', '#6dffa0'][i] }), -.07 + i * .07, .34, -.19);
+      const steel = std('#aeb7c4', .35, { metalness: .6 }), shine = new T.MeshBasicMaterial({ color: new T.Color('#8ff4ff').multiplyScalar(2.4) }); add(hips, soft(.46, .56, .32, .08), main, 0, .28, 0); add(hips, soft(.26, .2, .04, .02), dark, 0, .34, -.165); for (let i = 0; i < 3; i++) add(hips, ball(.024, 8, 6), new T.MeshBasicMaterial({ color: ['#ff6a5e', '#ffd25e', '#6dffa0'][i] }), -.07 + i * .07, .34, -.19);
       limbs(steel, steel, dark, main, .062); add(hips, new T.CylinderGeometry(.06, .06, .12, 10), steel, 0, .62, 0); add(head, soft(.4, .3, .32, .07), steel, 0, .14, 0); add(head, soft(.32, .15, .03, .02), dark, 0, .15, -.155); eyes(.155, -.165, .075, .032, shine); add(head, new T.CylinderGeometry(.01, .01, .16), steel, 0, .36, 0); add(head, ball(.035, 8, 6), main, 0, .45, 0);
     } else if (K === 'cat') {
       add(hips, pill(.2, .28), main, 0, .26, 0); add(hips, ball(.15), pale, 0, .24, -.1).scale.set(.9, 1.5, .8); limbs(main, main, pale, pale); add(head, ball(.225), main, 0, .13, 0).scale.set(1.08, .95, 1); add(head, ball(.095), pale, 0, .06, -.17).scale.set(1.2, .8, .8); add(head, ball(.024, 8, 6), std('#ff9ba6'), 0, .1, -.245); eyes(.17, -.195, .09, .036);
-      for (const s of [-1, 1]) { add(head, new T.ConeGeometry(.085, .17, 4), main, s * .135, .34, 0, 0, Math.PI / 4, -s * .22); for (const a of [-.1, .1]) add(head, new T.CylinderGeometry(.004, .004, .2), pale, s * .18, .07 + a * .2, -.19, 0, 0, Math.PI / 2 + a * s); } const tail = add(hips, new T.TorusGeometry(.2, .04, 8, 16, Math.PI * 1.1), main, 0, .2, .32, 0, Math.PI / 2, -.4); g.userData.tail = tail;
+      for (const s of [-1, 1]) { add(head, new T.ConeGeometry(.085, .17, 4), main, s * .135, .34, 0, 0, Math.PI / 4, -s * .22); for (const a of [-.1, .1]) add(head, new T.CylinderGeometry(.004, .004, .2), pale, s * .18, .07 + a * .2, -.19, 0, 0, Math.PI / 2 + a * s); } const tail = add(hips, new T.TorusGeometry(.2, .04, 16, 40, Math.PI * 1.1), main, 0, .2, .32, 0, Math.PI / 2, -.4); g.userData.tail = tail;
     } else if (K === 'astronaut') {
-      const suit = std('#eceef2', .6); add(hips, pill(.235, .26), suit, 0, .27, 0); add(hips, soft(.36, .46, .2, .05), main, 0, .34, .24); add(hips, soft(.22, .14, .05, .02), dark, 0, .36, -.22); limbs(suit, suit, main, main, .09); add(head, ball(.25), suit, 0, .14, 0); add(head, ball(.215), std('#18202e', .08, { metalness: .5 }), 0, .15, -.075).scale.set(1, .82, 1); add(head, new T.TorusGeometry(.2, .03, 8, 24), main, 0, -.06, 0, Math.PI / 2);
+      const suit = std('#eceef2', .6); add(hips, pill(.235, .26), suit, 0, .27, 0); add(hips, soft(.36, .46, .2, .05), main, 0, .34, .24); add(hips, soft(.22, .14, .05, .02), dark, 0, .36, -.22); limbs(suit, suit, main, main, .09); add(head, ball(.25), suit, 0, .14, 0); add(head, ball(.215), std('#18202e', .08, { metalness: .5 }), 0, .15, -.075).scale.set(1, .82, 1); add(head, new T.TorusGeometry(.2, .03, 14, 48), main, 0, -.06, 0, Math.PI / 2);
     } else if (K === 'ghost') {
-      const sheet = std(look.colour, .9, { transparent: true, opacity: .86, emissive: look.colour, emissiveIntensity: .25 }); sheet.color.lerp(new T.Color('#ffffff'), .6); add(hips, new T.CylinderGeometry(.2, .34, .95, 22, 1, true), sheet, 0, .12, 0).material.side = T.DoubleSide; for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; add(hips, ball(.1, 10, 8), sheet, Math.sin(a) * .27, -.36, Math.cos(a) * .27); } add(head, ball(.24), sheet, 0, .0, 0); eyes(.06, -.2, .085, .045); add(head, ball(.04, 10, 8), dark, 0, -.05, -.225); for (const x of arm) { add(x, pill(.07, .2), sheet, 0, -.14, 0); } leg.forEach(l => { l.visible = false; });
+      const sheet = std(look.colour, .9, { transparent: true, opacity: .86, emissive: look.colour, emissiveIntensity: .25 }); sheet.color.lerp(new T.Color('#ffffff'), .6); add(hips, new T.CylinderGeometry(.2, .34, .95, 48, 8, true), sheet, 0, .12, 0).material.side = T.DoubleSide; for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; add(hips, ball(.1, 10, 8), sheet, Math.sin(a) * .27, -.36, Math.cos(a) * .27); } add(head, ball(.24), sheet, 0, .0, 0); eyes(.06, -.2, .085, .045); add(head, ball(.04, 10, 8), dark, 0, -.05, -.225); for (const x of arm) { add(x, pill(.07, .2), sheet, 0, -.14, 0); } leg.forEach(l => { l.visible = false; });
     } else {
       const belly = std('#f3e3b0', .8); add(hips, pill(.24, .26), main, 0, .25, 0); add(hips, ball(.2), belly, 0, .22, -.1).scale.set(.85, 1.35, .8); limbs(main, main, main, dark, .07); arm.forEach(a => a.scale.setScalar(.8)); add(head, ball(.21), main, 0, .14, .02); add(head, soft(.27, .18, .3, .07), main, 0, .09, -.2); add(head, soft(.25, .05, .26, .02), pale, 0, .0, -.19); eyes(.24, -.11, .11, .05, pale); eyes(.245, -.152, .112, .024);
-      for (let i = 0; i < 5; i++) add(i < 2 ? head : hips, new T.ConeGeometry(.06, .13, 4), belly, 0, i < 2 ? .36 - i * .12 : .62 - (i - 2) * .2, i < 2 ? .06 + i * .14 : .24, .7 + i * .2); g.userData.tail = add(hips, new T.ConeGeometry(.14, .62, 10), main, 0, -.02, .42, 1.95);
+      for (let i = 0; i < 5; i++) add(i < 2 ? head : hips, new T.ConeGeometry(.06, .13, 4), belly, 0, i < 2 ? .36 - i * .12 : .62 - (i - 2) * .2, i < 2 ? .06 + i * .14 : .24, .7 + i * .2); g.userData.tail = add(hips, new T.ConeGeometry(.14, .62, 32), main, 0, -.02, .42, 1.95);
     }
     return { g, hips, head, arm, leg };
   }
   /* A toy that could be nothing else. */
   function blaster(colour) {
-    const g = new T.Group(), a = std(colour, .5), b = std('#ff8a2b', .5), c = std('#2b2e38', .6); add(g, soft(.075, .11, .34, .025), a, 0, 0, -.05); add(g, new T.CylinderGeometry(.033, .033, .18, 14), b, 0, .015, -.29, Math.PI / 2); add(g, new T.CylinderGeometry(.045, .045, .05, 14), b, 0, .015, -.39, Math.PI / 2); add(g, soft(.055, .17, .075, .02), c, 0, -.12, .05, .25); add(g, new T.CylinderGeometry(.06, .06, .1, 14), b, 0, -.06, -.14, Math.PI / 2); return g;
+    const g = new T.Group(), a = std(colour, .5), b = std('#ff8a2b', .5), c = std('#2b2e38', .6); add(g, soft(.075, .11, .34, .025), a, 0, 0, -.05); add(g, new T.CylinderGeometry(.033, .033, .18, 32), b, 0, .015, -.29, Math.PI / 2); add(g, new T.CylinderGeometry(.045, .045, .05, 32), b, 0, .015, -.39, Math.PI / 2); add(g, soft(.055, .17, .075, .02), c, 0, -.12, .05, .25); add(g, new T.CylinderGeometry(.06, .06, .1, 32), b, 0, -.06, -.14, Math.PI / 2); return g;
   }
   const foam = () => { const g = new T.Group(); add(g, new T.CylinderGeometry(.02, .02, .11, 8), std('#3f8cff', .9), 0, 0, 0, Math.PI / 2); add(g, ball(.026, 8, 6), std('#ff7a2b', .8), 0, 0, -.06); return g; };
 
@@ -50,8 +51,8 @@ const CinemaPeople = (() => {
 
   function make(scene, name, look, glow) {
     look = tidy(look); const b = body(look), root = b.g, gun = blaster(look.colour), tops = new T.Group(); let tag = null, words = null, until = 0, beat = 0, sat = 0, armed = 0, down = 0, rises = [], flash = 0;
-    gun.position.set(0, -.47, -.08); gun.rotation.x = -Math.PI / 2; b.arm[1].add(gun); gun.visible = false; root.rotation.order = 'YXZ'; scene.add(root); scene.add(tops);
-    shade ||= new T.MeshBasicMaterial({ map: glow, color: '#000000', transparent: true, opacity: .45, depthWrite: false }); const spot = new T.Mesh(new T.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), shade); scene.add(spot);
+    gun.position.set(0, -.47, -.08); gun.rotation.x = -Math.PI / 2; b.arm[1].add(gun); gun.visible = false; root.rotation.order = 'YXZ'; root.traverse(m => { if (m.isMesh) { m.castShadow = look.kind !== 'ghost'; m.receiveShadow = true; } }); scene.add(root); scene.add(tops);
+    shade ||= new T.MeshBasicMaterial({ map: glow, color: '#000000', transparent: true, opacity: .3, depthWrite: false }); const spot = new T.Mesh(new T.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), shade); scene.add(spot);
     if (name) { tag = nameTag(name); tag.scale.set(1.3, .325, 1); tops.add(tag); }
     const ease = (v, to, k) => v + (to - v) * k;
     return { look, root, head: b.head,

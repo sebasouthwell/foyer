@@ -2,10 +2,10 @@
     {
         "id":  "virtual-cinema",
         "name":  "Virtual cinema",
-        "version":  "1.0.0",
+        "version":  "1.1.0",
         "description":  "A 3D cinema to walk around in, alone or with friends, with what you watch on its screen",
-        "file":  "virtual-cinema-1.0.0.zip",
-        "size":  192051,
-        "sha256":  "9deb7a9705a679d183dc89dbbe861d255671f0011c67a30cd1d0bcb748f34b4b"
+        "file":  "virtual-cinema-1.1.0.zip",
+        "size":  203654,
+        "sha256":  "7f93bf974ef85ef4d207b21c386a6c74342f4cc350f85d59a2788176076b03d0"
     }
 ]

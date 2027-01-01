@@ -13,7 +13,7 @@
     'Talk': say('Talk'), 'Play or pause': say('Play or pause'), 'See yourself': say('See yourself'), 'Who is here': say('Who is here'), 'This menu': say('This menu'), 'You': say('You'), 'Someone': say('Someone'), 'Sit down': say('Sit down'), 'Stand up': say('Stand up'), 'Click': say('Click'), 'Press the controls under the screen': say('Press the controls under the screen'),
     '{0} hits, {1} seconds left': say('{0} hits, {1} seconds left'), '{0} hits in 30 seconds. Your best: {1}': say('{0} hits in 30 seconds. Your best: {1}') };
 
-  let scripts = null; const ready = () => scripts ||= ['three', 'rules', 'world', 'people', 'cinema'].reduce((p, f) => p.then(() => new Promise((ok, no) => document.head.append(h('script', { src: `${base}${f}.js`, onload: ok, onerror: no })))), Promise.resolve());
+  let scripts = null; const ready = () => scripts ||= ['three', 'rules', 'surface', 'picture', 'world', 'people', 'cinema'].reduce((p, f) => p.then(() => new Promise((ok, no) => document.head.append(h('script', { src: `${base}${f}.js`, onload: ok, onerror: no })))), Promise.resolve());
   const party = () => modules.get('watch-together'), look = () => ({ kind: settings.cinemaKind, colour: settings.cinemaColour });
   /* on: this person is in the cinema. where: 'lobby' (drawn here), 'page' or null. hold: they went out for a moment, to 'browse' for something to watch, or to use the 'page' itself. */
   let S = { on: false, where: null }, room = null, here = null; const looks = new Map();
@@ -38,7 +38,7 @@
   const playing = n => !!n?.player?.onScreen && !!(n.service || n.page) && (n.player.duration > 90 || n.player.advert || n.player.note || n.player.begun || n.page && n.player.playing);
   const colours = () => { const c = getComputedStyle(document.documentElement); return Object.fromEntries(['night', 'wall', 'velvet', 'seam', 'paper', 'mist', 'bulb'].map(k => [k, c.getPropertyValue('--' + k).trim()])); };
   const full = () => innerWidth === screen.width && innerHeight >= screen.height - 2;
-  const options = () => ({ words: WORDS, colours: colours(), look: look(), at: S.at, scores: S.scores, behind: S.behind, quiet: !settings.cinemaSound, walking: S.walked });
+  const options = () => ({ words: WORDS, colours: colours(), look: look(), at: S.at, scores: S.scores, behind: S.behind, quiet: !settings.cinemaSound, rich: settings.cinemaRich, walking: S.walked });
   const news = () => { const n = S.now, q = S.queue; S.queue = { at: {}, acts: [], lines: [] }; const leader = party()?.people().find(p => p.host); return { ...q, me: room?.ids.length ? room.me : -1, host: host(), darts: S.darts, people: others(), playing: !!n?.player?.playing, pos: n?.player?.position ?? null, dur: n?.player?.duration || 0, note: !host() && leader ? say`Waiting for ${leader.name} to start something` : undefined }; };
   function decide() {
     if (!S.on) return; const on = playing(S.now), home = state.active === 'home'; if (S.hold === 'browse') { if (home) S.seenHome = true; if (on && S.seenHome) S.hold = null; }
@@ -81,7 +81,7 @@
       gl.dispose(); gl.forceContextLoss(); faces = got; } catch (e) { console.error(e); faces = { colour }; } painting = false; drawn = ''; drawModulePanels();
   }
   function draw(box, open) {
-    if (!open) { if (drawn) box.replaceChildren(); drawn = ''; return; } portraits(); const names = others().map(p => p.name), p = party()?.people() || [], key = JSON.stringify([S.on, S.where, S.hold, names, p.length, settings.cinemaKind, settings.cinemaColour, settings.cinemaSound, faces, room?.can]); if (key === drawn) return; drawn = key;
+    if (!open) { if (drawn) box.replaceChildren(); drawn = ''; return; } portraits(); const names = others().map(p => p.name), p = party()?.people() || [], key = JSON.stringify([S.on, S.where, S.hold, names, p.length, settings.cinemaKind, settings.cinemaColour, settings.cinemaSound, settings.cinemaRich, faces, room?.can]); if (key === drawn) return; drawn = key;
     const set = (k, v) => { send('settings', { change: { [k]: v } }); setTimeout(greet, 300); };
     box.replaceChildren(h('header', {}, h('h2', {}, say('Virtual cinema')), h('button', { 'aria-label': say('Close'), title: say('Close'), onclick: () => send('panel', { id: ID }) }, icon('i-close'))), ...[
       h('p', {}, say('Walk around a cinema, take a seat, and watch on its screen. Films open as usual and then play in there.')),
@@ -90,6 +90,7 @@
       h('h3', {}, say('You are')), h('div', { class: 'vc-who' }, Object.entries(KIND).map(([k, name]) => h('button', { 'aria-pressed': String(settings.cinemaKind === k), onclick: () => set('cinemaKind', k) }, faces[k] ? h('img', { src: faces[k], alt: '', draggable: false }) : null, name))),
       h('div', { class: 'vc-col' }, Object.entries(COLOUR).map(([k, name]) => { const b = h('button', { 'aria-label': name, title: name, 'aria-pressed': String(settings.cinemaColour === k), onclick: () => set('cinemaColour', k) }); b.style.background = k; return b; })),
       h('label', { class: 'line' }, h('span', { class: 'what' }, say('Sounds in the cinema'), h('small', {}, say('Steps and foam darts, not the film'))), h('input', { type: 'checkbox', class: 'switch', checked: settings.cinemaSound, onchange: e => set('cinemaSound', e.target.checked) })),
+      h('label', { class: 'line' }, h('span', { class: 'what' }, say('Full lighting'), h('small', {}, say('Shadows, reflections and glow. Turn it off if the film stutters. It counts the next time you go in.'))), h('input', { type: 'checkbox', class: 'switch', checked: settings.cinemaRich, onchange: e => set('cinemaRich', e.target.checked) })),
       h('p', { class: 'small' }, say('Nobody can be hit while sitting down. The host can put the blasters away for everyone.'))].flat().filter(Boolean));
   }
 

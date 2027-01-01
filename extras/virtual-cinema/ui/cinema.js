@@ -32,9 +32,9 @@ const Cinema = (() => {
     const canvas = el('canvas', { tabindex: 0, 'aria-label': w('The cinema') }), aim = el('div', { class: 'aim' }), hint = el('div', { class: 'hint', hidden: true }), lines = el('div', { class: 'lines', role: 'log', 'aria-live': 'polite' }), life = el('div', { class: 'life', hidden: true }), hurt = el('div', { class: 'hurt' }), score = el('div', { class: 'score', hidden: true }), range = el('div', { class: 'range', hidden: true }), menu = el('div', { class: 'menu' });
     const input = el('input', { maxlength: 300, placeholder: w('Message'), 'aria-label': w('Message'), autocomplete: 'off' }), form = el('form', { hidden: true }, input); sh.append(canvas, hurt, aim, hint, range, lines, life, score, form, menu);
     if (o.page) { box.popover = 'manual'; root.append(box); box.showPopover(); } else document.body.append(box);
-    const gl = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' }); gl.toneMapping = T.ACESFilmicToneMapping; gl.toneMappingExposure = 1.15;
+    const gl = new T.WebGLRenderer({ canvas, antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' });
     const world = CinemaWorld.make(o.colours, { screen: w('Screen'), lobby: w('Lobby'), arena: w('Arena') }), scene = world.scene, cam = new T.PerspectiveCamera(62, 1, .05, 90); cam.rotation.order = 'YXZ'; scene.add(cam);
-    const opening = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'void main(){gl_FragColor=vec4(0.);}', blending: T.NoBlending })), S = R.SCREEN; opening.position.set(S.x, S.y, S.z + .04); scene.add(opening); opening.scale.set(S.w, S.h, 1);
+    const opening = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'void main(){gl_FragColor=vec4(0.);}', blending: T.NoBlending })), S = R.SCREEN; opening.position.set(S.x, S.y, S.z + .04); scene.add(opening); opening.scale.set(S.w, S.h, 1); const picture = CinemaPicture.make(gl, world, cam, o.colours, o.rich !== false);
     const board = document.createElement('canvas'); board.width = 1280; board.height = 720; const boardMap = new T.CanvasTexture(board); boardMap.colorSpace = T.SRGBColorSpace; const poster = new T.Mesh(new T.PlaneGeometry(S.w, S.h), new T.MeshBasicMaterial({ map: boardMap, toneMapped: false })); poster.position.copy(opening.position); scene.add(poster);
     /* ---- the controls under the screen ---- */
     const B = R.BAR, desk = document.createElement('canvas'); desk.width = 1600; desk.height = 160; const deskMap = new T.CanvasTexture(desk); deskMap.colorSpace = T.SRGBColorSpace; const bar = new T.Mesh(new T.PlaneGeometry(B.w, B.h), new T.MeshBasicMaterial({ map: deskMap, toneMapped: false })); bar.position.set(B.x, B.y, B.z); scene.add(bar);
@@ -73,11 +73,21 @@ const Cinema = (() => {
 
     /* ---- the page as the cinema screen ---- */
     const before = root.getAttribute('style'), SETS = { 'transform-origin': '0 0', width: '100vw', height: '100vh', margin: '0', 'max-width': 'none', overflow: 'hidden', transition: 'none', animation: 'none' }; let region = null, was = '';
+    /* Players measure themselves to decide how large to be. While the page is turned they would get the size on the cinema screen, so they are told the one on the page. */
+    const rect = Element.prototype.getBoundingClientRect, sane = function () { if (over || !was || this === box || this.getRootNode() === sh) return rect.call(this); root.style.setProperty('transform', 'none', 'important'); const b = rect.call(this); root.style.setProperty('transform', was, 'important'); return b; }; let fitted = '';
+    if (o.page) Element.prototype.getBoundingClientRect = sane;
     if (o.page) { for (const [k, v] of Object.entries(SETS)) root.style.setProperty(k, v, 'important'); scrollTo(0, 0); if (window.__foyer) window.__foyer.covered = true; }
-    const video = () => { let best = null, most = 0; const look = r => { for (const e of r.querySelectorAll('*')) { if (e.shadowRoot && e !== box) look(e.shadowRoot); if (e.localName !== 'video') continue; const b = e.getBoundingClientRect(), a = b.width * b.height * (e.paused ? 1 : 2); if (a > most) { most = a; best = e; } } }; look(document); return best; };
+    const video = () => { let best = null, most = 0; const look = r => { for (const e of r.querySelectorAll('*')) { if (e.shadowRoot && e !== box) look(e.shadowRoot); if (e.localName !== 'video') continue; const b = rect.call(e), a = b.width * b.height * (e.paused ? 1 : 2); if (a > most) { most = a; best = e; } } }; look(document); return best; };
+    /* The part of a player that has a picture in it. Black bars around that are left out as far as the cinema screen has no use for them. */
+    function shown(v) {
+      const b = rect.call(v), a = v.videoWidth / v.videoHeight, fit = getComputedStyle(v).objectFit; if (!(a > .2 && a < 5) || fit === 'fill' || fit === 'cover' || b.width < 10 || b.height < 10) return b;
+      let w = Math.min(b.width, b.height * a), h = Math.min(b.height, b.width / a); const want = S.w / S.h; if (w / h > want) h = Math.min(b.height, w / want); else w = Math.min(b.width, h * want); return new DOMRect(b.x + (b.width - w) / 2, b.y + (b.height - h) / 2, w, h);
+    }
     function measure() { // where the picture is on the page when that is not turned. Done within one frame, so nobody sees it.
       if (document.fullscreenElement && document.fullscreenElement !== root) { document.exitFullscreen().catch(() => { }); out.full = true; }
-      root.style.setProperty('transform', 'none', 'important'); const v = video(), b = v?.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+      root.style.setProperty('transform', 'none', 'important'); const W = innerWidth, H = innerHeight;
+      if (fitted !== W + 'x' + H) { fitted = W + 'x' + H; try { dispatchEvent(new Event('resize')); } catch { } lookAt = performance.now() - 1700; } // it lays itself out again for the whole window; soon after that is measured
+      const v = video(), b = v && shown(v);
       region = b && b.width > 200 && b.height > 100 ? { x: Math.max(0, b.x), y: Math.max(0, b.y), w: Math.min(W, b.right) - Math.max(0, b.x), h: Math.min(H, b.bottom) - Math.max(0, b.y) } : { x: 0, y: 0, w: W, h: H }; if (region.w < 100 || region.h < 60) region = { x: 0, y: 0, w: W, h: H };
       // Windows shows protected pictures by another way, which cannot lean. Those stay square to the viewer behind the opening.
       flat = !v || !!v.mediaKeys; root.style.setProperty('transform', was || 'none', 'important');
@@ -184,20 +194,20 @@ const Cinema = (() => {
       for (const p of others.values()) { const t = p.to; if (!t) continue; const q = p.now, k = 1 - Math.exp(-dt * 11), x = q.x, z = q.z; for (const a of ['x', 'y', 'z', 'pitch']) q[a] += (t[a] - q[a]) * k; q.yaw += Math.atan2(Math.sin(t.yaw - q.yaw), Math.cos(t.yaw - q.yaw)) * k; q.flags = t.flags; q.pace += (Math.hypot(q.x - x, q.z - z) / Math.max(dt, .001) - q.pace) * Math.min(1, dt * 8); p.it.show(true); p.it.update(q, dt, time); }
       const marks = [...others].filter(([, p]) => p.now).map(([id, p]) => ({ id, x: p.now.x, y: p.now.y, z: p.now.z, safe: !!(p.now.flags & (R.SIT | R.DOWN)) })); if (news.me != null) marks.push({ id: news.me, x: me.x, y: me.y, z: me.z, safe: me.seat >= 0 });
       for (let i = darts.length - 1; i >= 0; i--) { const d = darts[i]; if (!d.stuck) { const h = R.fly(d.it, dt, marks); if (h?.wall) { d.stuck = time + 8; if (d.it.by === (news.me ?? -1) && !round?.done && R.struck(d.it, goal)) { d.stuck = 1e-9; scored(); } } else if (h) { if (d.it.by === news.me) { acts.push({ k: 'hit', to: h.person }); aim.classList.add('hit'); setTimeout(() => aim.classList.remove('hit'), 130); } others.get(h.person)?.it.hit(); sound('hit', d.it); d.stuck = 1e-9; } d.m.position.set(d.it.x, d.it.y, d.it.z); d.m.lookAt(d.it.x - d.it.vx, d.it.y - d.it.vy, d.it.z - d.it.vz); } if (d.stuck && time > d.stuck || d.it.age > 5) { scene.remove(d.m); CinemaPeople.gone(d.m); darts.splice(i, 1); } }
-      opening.visible = film; poster.visible = !film; world.tick(dt, film && news.playing, time); if (film && region) turn(W, H); gl.render(scene, cam);
+      opening.visible = film; poster.visible = !film; world.tick(dt, film && news.playing, time, me.z < 10.2); if (film && region) turn(W, H); cam.updateMatrixWorld(); picture.size(W, H, ratio); picture.draw([opening, poster]);
       const near = !busy() && !me.down && !(me.armed && me.z > 9) ? pointAt() : (over3 = null, false); drawDesk(); practice(dt); canvas.style.cursor = free && over3 ? 'pointer' : ''; aim.classList.toggle('on', !!over3);
       aim.hidden = busy() || (free ? me.seat >= 0 : me.seat >= 0 && !near) || behind && !me.armed; aim.classList.toggle('armed', me.armed); life.hidden = !me.armed && me.life === FULL; if (life.dataset.n !== String(me.life)) { life.dataset.n = me.life; life.replaceChildren(...Array.from({ length: FULL }, (_, i) => el('i', { class: i < me.life ? 'on' : '' }))); }
       if (!busy() && me.seat < 0 && !me.down) { const n = R.seatNear(me, [...others.values()].map(p => p.to?.seat ?? -1)); tell(n >= 0 ? 'sit' : ''); } else tell(me.seat >= 0 && !busy() && time - (frame.satAt ||= time) < 5 ? 'up' : ''); if (me.seat < 0) frame.satAt = 0;
       // A slower PC gets fewer pixels instead of fewer pictures a second.
-      took += dt; if (++frames === 90) { const a = took / frames; if (a > 1 / 42 && ratio > .6) ratio = Math.max(.6, ratio * .85); frames = took = 0; }
+      took += dt; if (++frames === 90) { const a = took / frames; if (a > 1 / 42 && !picture.less() && ratio > .6) ratio = Math.max(.6, ratio * .85); frames = took = 0; }
     }
     let told = ''; function tell(k) { if (k === told) return; told = k; hint.hidden = !k; if (k) hint.replaceChildren(el('kbd', {}, 'E'), k === 'sit' ? w('Sit down') : w('Stand up')); }
     function stop() {
-      if (over) return; over = true; if (locked()) document.exitPointerLock(); for (const t of ['keydown', 'keyup', 'keypress']) removeEventListener(t, key, true); document.removeEventListener('pointerlockchange', lock); removeEventListener('blur', blur); box.remove(); scene.traverse(x => { x.geometry?.dispose(); for (const m of [x.material].flat()) { m?.map?.dispose(); m?.dispose(); } }); gl.dispose(); gl.forceContextLoss(); ac?.close();
+      if (over) return; over = true; if (Element.prototype.getBoundingClientRect === sane) Element.prototype.getBoundingClientRect = rect; if (locked()) document.exitPointerLock(); for (const t of ['keydown', 'keyup', 'keypress']) removeEventListener(t, key, true); document.removeEventListener('pointerlockchange', lock); removeEventListener('blur', blur); box.remove(); scene.traverse(x => { x.geometry?.dispose(); for (const m of [x.material].flat()) { m?.map?.dispose(); m?.dispose(); } }); gl.dispose(); gl.forceContextLoss(); ac?.close();
       if (o.page) { before == null ? root.removeAttribute('style') : root.setAttribute('style', before); if (window.__foyer) window.__foyer.covered = false; dispatchEvent(new Event('resize')); }
     }
     announce(); if (o.walking) { menu.hidden = true; canvas.focus({ preventScroll: true }); free = true; grab(); } else { drawMenu(); menu.querySelector('button').focus({ preventScroll: true }); } requestAnimationFrame(frame);
-    return { step, stop, test: { me, others, world, cam, darts, opening, get ratio() { return ratio; }, get flat() { return flat; }, set flat(v) { flat = v; }, sit, shoot, grab, keys, sh, get region() { return region; }, gl } };
+    return { step, stop, test: { me, others, world, cam, darts, opening, get ratio() { return ratio; }, get flat() { return flat; }, picture, set flat(v) { flat = v; }, sit, shoot, grab, keys, sh, get region() { return region; }, gl } };
   }
   return { open };
 })();

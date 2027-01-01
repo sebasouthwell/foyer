@@ -2,6 +2,15 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.4.0
+
+- **New**: parties without any relay. When you start one, choose a short code, which uses public relays to find each other as before, or Foyer codes: each friend gets a code of their own and sends one back. A party can also have a password. To join one with either, your friends need this version too.
+- **Virtual cinema 1.1.0**: it looks far better. Carpet, marble, brick, wood and cloth have real bumps and wear, people and furniture throw soft shadows, the lobby floor and the arena mirror the room, lamps and signs glow, varnish and metal shine, and everything is rounder.
+- On a PC that cannot keep up it leaves out the mirror first, then shadows and glow. Full lighting can also be turned off in Settings.
+- **Fixed**: on players that measure their own window, Netflix among them, the film could be too small or too large for the cinema screen. It fills the screen now, and black bars that are part of the player are left out.
+- The cinema screen and the controls under it are larger.
+- If you have the cinema already, press Update next to it in Settings > Extras.
+
 ## 1.3.0
 
 - **New, and optional**: a virtual cinema. Walk around a 3D cinema as a robot, a cat or one of four others, sit down, and watch on its screen. With friends from a Watch together party you see each other in there, what people say and their emoji float over their heads, and there is an arena with foam blasters. The host can put those away. Play, pause and the time are on a bar under the screen: look at it and click. It works alone too, with targets to practise on. It is not part of the download of Foyer: press Get it in Settings > Extras (about 0.2 MB).
