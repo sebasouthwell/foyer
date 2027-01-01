@@ -134,6 +134,12 @@ public partial class MainWindow
                 ShowPanel((string?)b["name"]);
                 return Ok();
             case "POST /v1/home": Show(null); return Ok();
+            case "GET /v1/videos": return Ok(await FindVideos(q));
+            case "POST /v1/watch":
+                // The link of a video, pasted here or on the phone. It only ever leads to a service that takes links.
+                if (Shown.Select(s => s.Pasted((string?)b["link"])).FirstOrDefault(u => u != null) is not { } video) return Bad(Say("That is not a link to a video."));
+                await OpenUrl(video);
+                return Ok();
             case "POST /v1/open":
                 if ((string?)b["key"] is { } key)
                 {

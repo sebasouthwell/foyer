@@ -41,6 +41,27 @@ const CinemaRules = (() => {
     ...[[16.9, 11.2], [30.6, 26.2], [24.7, 26.4]].map(([x, z], i) => box(x, x + 1.1, UP, UP + 1, z, z + 1.1, 'crate', { tint: i + 3 })),
     ...[[18.5, 14], [29.3, 14], [18.5, 23.6], [29.3, 23.6]].map(([x, z]) => box(x, x + 2.4, UP, UP + 1.25, z, z + .35, 'barrier')),
   ];
+  /* Double doors, each one solid while it is shut. along: the way the wall runs; swing: to which side the two leaves open. */
+  const DOORS = [{ x: -7.3, z: 10.2, along: 'x', w: 2, h: 2.7, swing: 1 }, { x: 7.3, z: 10.2, along: 'x', w: 2, h: 2.7, swing: 1 }, { x: 12.2, z: 17.5, along: 'z', w: 3, h: 3, swing: 1 }];
+  const leaves = DOORS.map((d, n) => d.along === 'x' ? box(d.x - d.w / 2, d.x + d.w / 2, UP, UP + d.h, d.z - .06, d.z + .06, 'none', { door: n, off: true }) : box(d.x - .06, d.x + .06, UP, UP + d.h, d.z - d.w / 2, d.z + d.w / 2, 'none', { door: n, off: true })); solids.push(...leaves);
+  /* Lets the doors be solid or not. One that shuts on somebody lets them walk out first. */
+  const doors = (open, p) => leaves.forEach((s, n) => { s.off = !!open[n] || s.off && !!p && over(p, s); });
+  /* The door that someone stands at and looks towards, or -1. */
+  const doorNear = (p, yaw) => DOORS.findIndex(d => { const dx = d.x - p.x, dz = d.z - p.z, across = d.along === 'x' ? Math.abs(dx) : Math.abs(dz), off = d.along === 'x' ? Math.abs(dz) : Math.abs(dx), l = Math.hypot(dx, dz) || 1; return Math.abs(p.y - UP) < .8 && across < d.w / 2 + .5 && off < 2 && (l < .8 || (-Math.sin(yaw) * dx - Math.cos(yaw) * dz) / l > .2); });
+  /* Panels on the walls with a switch and a dimmer, for the room each one is in. */
+  const PANEL = { w: .36, h: .5 }, SWITCHES = [['hall', -5.85, 9.97, 2], ['hall', 5.85, 9.97, 2], ['lobby', -5.85, 10.43, 0], ['lobby', 11.97, 15.4, -1], ['arena', 12.43, 15.4, 1]].map(([room, x, z, q]) => ({ room, x, y: UP + 1.4, z, turn: q * Math.PI / 2 }));
+  /* The panel that a look from p along d meets within reach, with where on it: 0 to 1 from the left and from the top. */
+  function panelAt(p, d, reach = 2.6) {
+    for (let n = 0; n < SWITCHES.length; n++) { const s = SWITCHES[n], nx = Math.sin(s.turn), nz = Math.cos(s.turn), to = d.x * nx + d.z * nz; if (to > -.05) continue; const t = ((s.x - p.x) * nx + (s.z - p.z) * nz) / to; if (t < 0 || t > reach) continue;
+      const u = ((p.x + d.x * t - s.x) * nz - (p.z + d.z * t - s.z) * nx) / PANEL.w + .5, v = .5 - (p.y + d.y * t - s.y) / PANEL.h; if (u >= -.15 && u <= 1.15 && v >= -.1 && v <= 1.1) return { n, room: s.room, u: Math.min(1, Math.max(0, u)), v: Math.min(1, Math.max(0, v)) }; } return null;
+  }
+  /* Where the popcorn machine is served from. */
+  const CORN = { x: -1.9, z: 21 }, cornNear = (p, yaw) => { const dx = CORN.x - p.x, dz = CORN.z + .4 - p.z; return p.z < CORN.z && dz < 2 && Math.abs(dx) < 1.3 && Math.abs(p.y - UP) < .5 && -Math.sin(yaw) * dx - Math.cos(yaw) * dz > .2; };
+  const roomOf = p => p.x > 12.2 ? 'arena' : p.z < 10.2 ? 'hall' : 'lobby';
+  /* Doors and lights as everyone in there has them. hall: null leaves the house lights to the film. rev: the newest one counts. */
+  const level = (v, auto) => v === null && auto ? null : Number.isFinite(v) ? Math.round(Math.min(1, Math.max(0, v)) * 100) / 100 : auto ? null : 1;
+  const tidy = s => ({ rev: Number.isInteger(s?.rev) && s.rev > 0 && s.rev < 1e9 ? s.rev : 0, doors: DOORS.map((_, n) => s?.doors?.[n] === true), light: { hall: level(s?.light?.hall, true), lobby: level(s?.light?.lobby), arena: level(s?.light?.arena) } });
+
   /* Each row is one solid, so that people walk along it and not through it. */
   const seats = [];
   for (let r = 0; r < ROWS; r++) {
@@ -51,9 +72,9 @@ const CinemaRules = (() => {
 
   const SIZE = .3, TALL = 1.72, LIFT = .52, EYE = 1.58;
   const over = (p, s, r = SIZE) => p.x + r > s.x0 && p.x - r < s.x1 && p.z + r > s.z0 && p.z - r < s.z1;
-  const clear = (p, y) => !solids.some(s => over(p, s) && y + .001 < s.y1 && y + TALL > s.y0);
+  const clear = (p, y) => !solids.some(s => !s.off && over(p, s) && y + .001 < s.y1 && y + TALL > s.y0);
   /* The highest thing a person could be standing on here, no more than a step above their feet. */
-  const ground = (p, reach = LIFT) => { let y = -9; for (const s of solids) if (s.y1 <= p.y + reach + .001 && s.y1 > y && over(p, s)) y = s.y1; return y; };
+  const ground = (p, reach = LIFT) => { let y = -9; for (const s of solids) if (!s.off && s.y1 <= p.y + reach + .001 && s.y1 > y && over(p, s)) y = s.y1; return y; };
 
   const person = at => ({ x: at.x, y: at.y, z: at.z, vx: 0, vy: 0, vz: 0, ground: true });
   /* go: { x, z } along the floor, each -1..1 and already turned to where the person faces; run, jump. */
@@ -93,7 +114,7 @@ const CinemaRules = (() => {
   function fly(d, dt, people) {
     const from = { x: d.x, y: d.y, z: d.z }; d.age += dt; d.vy -= DROP * dt; const to = { x: d.x + d.vx * dt, y: d.y + d.vy * dt, z: d.z + d.vz * dt };
     let first = 2, what = null;
-    for (const s of solids) { const t = meets(from, to, s); if (t != null && t < first) { first = t; what = { wall: true }; } }
+    for (const s of solids) { if (s.off) continue; const t = meets(from, to, s); if (t != null && t < first) { first = t; what = { wall: true }; } }
     for (const p of people) { if (p.safe || p.id === d.by) continue; const t = meets(from, to, { x0: p.x - .34, x1: p.x + .34, y0: p.y, y1: p.y + 1.8, z0: p.z - .34, z1: p.z + .34 }); if (t != null && t < first) { first = t; what = { person: p.id }; } }
     const t = Math.min(1, first); for (const k of ['x', 'y', 'z']) d[k] = from[k] + (to[k] - from[k]) * t; return what;
   }
@@ -107,13 +128,13 @@ const CinemaRules = (() => {
   const beside = n => { const s = seats[n]; return { x: s.x, y: s.y, z: s.z - .62 }; };
 
   /* What goes to the others about a person, and back. Anything odd from outside becomes null. */
-  const SIT = 1, ARMED = 2, DOWN = 4, AWAY = 8;
+  const SIT = 1, ARMED = 2, DOWN = 4, AWAY = 8, CORNY = 16;
   const pack = p => [Math.round(p.x * 100), Math.round(p.y * 100), Math.round(p.z * 100), Math.round(p.yaw * 100), Math.round(p.pitch * 100), p.flags | 0, p.seat ?? -1];
   function unpack(a) {
     if (!Array.isArray(a) || a.length !== 7 || !a.every(n => Number.isFinite(n) && Math.abs(n) < 1e5)) return null;
     const keep = (n, lo, hi) => Math.min(hi, Math.max(lo, n / 100)), seat = Math.round(a[6]);
-    return { x: keep(a[0], -40, 40), y: keep(a[1], -6, 12), z: keep(a[2], -40, 40), yaw: a[3] / 100, pitch: keep(a[4], -1.6, 1.6), flags: a[5] & 15, seat: seats[seat] ? seat : -1 };
+    return { x: keep(a[0], -40, 40), y: keep(a[1], -6, 12), z: keep(a[2], -40, 40), yaw: a[3] / 100, pitch: keep(a[4], -1.6, 1.6), flags: a[5] & 31, seat: seats[seat] ? seat : -1 };
   }
-  return { solids, seats, SCREEN, BAR, TARGETS, pointed, struck, SPAWNS, UP, EYE, TALL, SIT, ARMED, DOWN, AWAY, person, walk, clear, ground, meets, dart, fly, seatNear, beside, pack, unpack };
+  return { solids, seats, DOORS, SWITCHES, PANEL, doors, doorNear, panelAt, roomOf, tidy, SCREEN, BAR, TARGETS, pointed, struck, SPAWNS, UP, EYE, TALL, SIT, ARMED, DOWN, AWAY, CORNY, cornNear, person, walk, clear, ground, meets, dart, fly, seatNear, beside, pack, unpack };
 })();
 if (typeof module === 'object') module.exports = CinemaRules;

@@ -49,10 +49,15 @@ const CinemaPeople = (() => {
   const gone = o => o.traverse(x => { x.geometry?.dispose(); for (const m of [x.material].flat()) { m?.map?.dispose(); m?.dispose(); } });
   let shade;
 
-  function make(scene, name, look, glow) {
+  /* What somebody is busy with, over their name: a small list, and the word for it. */
+  const busyTag = text => label((g, w, h) => { g.font = '600 46px "Segoe UI",system-ui,sans-serif'; g.textBaseline = 'middle'; const t = Math.min(w - 120, g.measureText(text).width), W = t + 104, x = (w - W) / 2; g.fillStyle = '#ffc65c'; g.beginPath(); g.roundRect(x, 24, W, 80, 40); g.fill(); g.fillStyle = '#16181f'; for (let i = 0; i < 3; i++) { g.fillRect(x + 28, 48 + i * 14, 8, 6); g.fillRect(x + 42, 48 + i * 14, 24, 6); } g.fillText(text, x + 80, 66, w - 120); });
+
+  function make(scene, name, look, glow, browsing = 'Browsing') {
     look = tidy(look); const b = body(look), root = b.g, gun = blaster(look.colour), tops = new T.Group(); let tag = null, words = null, until = 0, beat = 0, sat = 0, armed = 0, down = 0, rises = [], flash = 0;
     gun.position.set(0, -.47, -.08); gun.rotation.x = -Math.PI / 2; b.arm[1].add(gun); gun.visible = false; root.rotation.order = 'YXZ'; root.traverse(m => { if (m.isMesh) { m.castShadow = look.kind !== 'ghost'; m.receiveShadow = true; } }); scene.add(root); scene.add(tops);
     shade ||= new T.MeshBasicMaterial({ map: glow, color: '#000000', transparent: true, opacity: .3, depthWrite: false }); const spot = new T.Mesh(new T.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), shade); scene.add(spot);
+    const corn = CinemaPopcorn.bucket(); corn.visible = false; b.arm[0].add(corn); let carry = 0, hand = 0, reach = 0; // reach: how far the free hand goes, to the mouth or overhead
+    const busy = busyTag(browsing); busy.scale.set(1.15, .2875, 1); busy.visible = false; tops.add(busy);
     if (name) { tag = nameTag(name); tag.scale.set(1.3, .325, 1); tops.add(tag); }
     const ease = (v, to, k) => v + (to - v) * k;
     return { look, root, head: b.head,
@@ -61,15 +66,19 @@ const CinemaPeople = (() => {
         root.position.set(s.x, s.y + sat * -.22 + down * .22, s.z + sat * .06); root.rotation.set(down * -1.45, s.yaw, 0); const swing = Math.min(1, pace / 3) * .75, a = Math.sin(beat) * swing, float = look.kind === 'ghost' ? Math.sin(time * 2 + s.x) * .05 + .06 : 0;
         b.hips.position.y = .78 + float + Math.abs(Math.cos(beat)) * swing * .05; b.hips.rotation.x = -Math.min(.14, pace * .025); b.hips.scale.y = 1 + Math.sin(time * 1.8 + s.z) * .008;
         b.leg[0].rotation.x = a * (1 - sat) + sat * 1.5; b.leg[1].rotation.x = -a * (1 - sat) + sat * 1.5; b.arm[0].rotation.set(-a * .9 + sat * .75, 0, -.12 - down * 1.2); b.arm[1].rotation.set((a * .9 + sat * .75) * (1 - armed) + armed * (Math.PI / 2 + s.pitch), 0, .12 * (1 - armed) + down * 1.2);
+        carry = ease(carry, s.flags & R.CORNY && !(s.flags & (R.ARMED | R.DOWN)) ? 1 : 0, k); corn.visible = carry > .3;
+        if (corn.visible) { const up = 1.02; b.arm[0].rotation.x = b.arm[0].rotation.x * (1 - carry) + up * carry; b.arm[0].rotation.z *= 1 - carry; corn.rotation.x = -b.arm[0].rotation.x; const q = b.arm[0].scale.x; corn.position.set(.06, -.5 - .02 / q, -.06); corn.scale.setScalar(1 / q); }
+        if (hand > 0) { hand = Math.max(0, hand - dt * 2.6); const w = Math.sin((1 - hand) * Math.PI); b.arm[1].rotation.x += (reach - b.arm[1].rotation.x) * w; b.arm[1].rotation.z += ((reach > 2.5 ? 0 : -.5) - b.arm[1].rotation.z) * w; }
         b.head.rotation.x = Math.max(-.7, Math.min(.7, s.pitch)) * .8; gun.visible = armed > .3; if (root.userData.tail) root.userData.tail.rotation.z = Math.sin(time * 2.4 + s.x) * .25 - .2;
         flash = Math.max(0, flash - dt * 4); root.scale.setScalar(1 + flash * .07);
         spot.position.set(s.x, s.y + .015, s.z); spot.visible = !sit; tops.position.set(s.x, s.y + 1.98 - sat * .3 - down * 1.1, s.z); tops.visible = root.visible;
+        busy.visible = !!(s.flags & R.AWAY) && !words; busy.position.y = (name ? .27 : 0) + Math.sin(time * 2.2) * .012;
         if (words) { words.position.y = .5; if (time > until) { tops.remove(words); gone(words); words = null; } }
         rises = rises.filter(e => { e.userData.age += dt; const t = e.userData.age / 2.6; e.position.set(e.userData.x + Math.sin(t * 7 + e.userData.x * 9) * .08, .25 + t * 1.5, 0); e.material.opacity = Math.min(1, (1 - t) * 2.5); if (t < 1) return true; tops.remove(e); gone(e); return false; });
       },
       say(text, time) { if (words) { tops.remove(words); gone(words); } words = speech(text); words.scale.set(1.9, 1.01, 1); tops.add(words); until = time + Math.min(9, 3.5 + text.length * .06); },
       cheer(e) { for (let i = 0; i < 4; i++) { const s = emoji(e), z = i ? .2 + Math.random() * .12 : .42; s.scale.set(z, z, 1); s.userData = { age: -i * .12, x: i ? (Math.random() - .5) * .7 : 0 }; tops.add(s); rises.push(s); } },
-      hit() { flash = 1; }, show(on) { root.visible = spot.visible = tops.visible = on; },
+      hit() { flash = 1; }, eat() { hand = 1; reach = 2.25; }, toss() { hand = 1; reach = 2.9; }, show(on) { root.visible = spot.visible = tops.visible = on; },
       away() { scene.remove(root, tops, spot); spot.geometry.dispose(); gone(root); gone(tops); } };
   }
   return { KINDS, COLOURS, tidy, make, blaster, foam, gone };

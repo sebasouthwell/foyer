@@ -10,7 +10,7 @@ namespace Foyer;
 public class VirtualCinema : Module
 {
     readonly DispatcherTimer _look = new() { Interval = TimeSpan.FromSeconds(1) }, _beat = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(45) };
-    static readonly string[] Parts = ["three.js", "rules.js", "surface.js", "picture.js", "world.js", "people.js", "cinema.js"];
+    static readonly string[] Parts = ["three.js", "rules.js", "surface.js", "picture.js", "popcorn.js", "world.js", "people.js", "cinema.js"];
     string _code = "", _news = "{}";
     bool _looking, _busy; int _silent, _turn;
 
@@ -49,6 +49,15 @@ public class VirtualCinema : Module
         finally { _busy = false; }
     }
 
+    static readonly System.Net.Http.HttpClient Web = new() { Timeout = TimeSpan.FromSeconds(12), MaxResponseContentBufferSize = 3_000_000 };
+    /// <summary>The picture of what plays, for the frames in the lobby. Only from where Foyer's own screens get theirs.</summary>
+    async Task Poster(string? url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != "https" || u.Host is not ("images.justwatch.com" or "i.ytimg.com")) return;
+        try { Host.Send(this, new { poster = new { url, data = Convert.ToBase64String(await Web.GetByteArrayAsync(u)) } }); }
+        catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException) { Store.Log("cinema poster: " + e.GetType().Name); }
+    }
+
     public override async Task Message(string act, JsonObject m)
     {
         switch (act)
@@ -59,6 +68,7 @@ public class VirtualCinema : Module
                 var open = await Host.OnPage(this, $"(()=>{{window.__foyerCinema?.stop();{_code}\n;Object.defineProperty(window,'__foyerCinema',{{configurable:true,value:Cinema.open({m["o"]?.ToJsonString() ?? "{}"})}});return true}})()");
                 if (open is JsonValue v && v.TryGetValue<bool>(out var yes) && yes) _beat.Start(); else { Store.Log("cinema: it could not open over this page"); Host.Send(this, new { gone = true, failed = true }); }
                 break;
+            case "poster": await Poster((string?)m["url"]); break;
             case "news": if (_beat.IsEnabled && m["n"] is JsonObject n) _news = n.ToJsonString(); break;
             case "quit": _turn++; _beat.Stop(); await Host.OnPage(this, "window.__foyerCinema?.stop(),delete window.__foyerCinema"); break;
         }

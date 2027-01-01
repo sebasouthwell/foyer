@@ -288,3 +288,16 @@ span.mark, #rail span.mark { background: var(--velvet); color: var(--paper); } .
 #bar #bell { position: relative; width: 40px; margin-right: 6px; color: var(--paper); } #bell[hidden] { display: none !important; } #bell .live { position: absolute; right: 8px; top: 7px; width: 9px; height: 9px; border-radius: 50%; background: var(--bulb); border: 2px solid var(--night); }
 @media (prefers-reduced-motion: no-preference) { #bell svg { transform-origin: 50% 10%; animation: ring .9s ease-in-out 1 .3s; } }
 @keyframes ring { 20% { rotate: 14deg; } 40% { rotate: -11deg; } 60% { rotate: 7deg; } 80% { rotate: -4deg; } }
+#paste { margin: auto; width: min(560px, calc(100% - 48px)); padding: 28px 30px; border: 1px solid var(--seam); border-radius: 20px; background: var(--wall); color: var(--paper); }
+#paste::backdrop { background: rgb(0 0 0 / .6); }
+#paste h2 { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; } #paste h2 img, #paste h2 svg { width: 30px; height: 30px; }
+#paste p { margin: 0 0 16px; color: var(--mist); } #paste .bad { min-height: 1.4em; margin: 10px 0 0; color: var(--bulb); }
+#paste input { width: 100%; box-sizing: border-box; padding: 13px 16px; border: 2px solid var(--seam); border-radius: 12px; background: var(--night); color: var(--paper); font: inherit; } #paste input:focus { outline: none; border-color: var(--bulb); }
+#paste .go { display: flex; gap: 10px; margin-top: 14px; }
+.vids { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 20px 16px; padding: 10px 36px; }
+.vid { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; padding: 0; border: 0; background: none; color: var(--paper); font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.vid .still { position: relative; display: block; aspect-ratio: 16/9; border-radius: 10px; overflow: hidden; background: var(--velvet); } .vid .still img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.vid .still b { position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; border-radius: 5px; background: rgb(0 0 0 / .8); color: #fff; font-size: 13px; font-variant-numeric: tabular-nums; }
+.vid strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-top: 8px; line-height: 1.3; overflow-wrap: anywhere; } .vid small { display: block; margin-top: 3px; color: var(--mist); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vid:focus-visible { outline: none; } .vid:focus-visible .still, .vid.aimed .still { outline: 3px solid var(--bulb); outline-offset: 3px; } .vid:hover strong { text-decoration: underline; }
+.party-card { display: flex; align-items: center; gap: 20px; margin: 22px 0 6px; padding: 18px 20px; border-radius: 16px; background: var(--velvet); text-align: left; } .party-card .what { flex: 1; } .party-card strong { display: block; font-size: 18px; } .party-card small { display: block; margin-top: 4px; color: var(--mist); font-size: 15px; line-height: 1.45; } .party-card .btn { flex: none; } .party-card .have { flex: none; max-width: 170px; color: var(--bulb); font-size: 15px; }

@@ -136,6 +136,24 @@
           },
           "description": "JustWatch's codes for it"
         },
+        "videoIn": {
+          "type": "string",
+          "description": "Pattern for the part of an address that says which video it is, in brackets, where the path alone does not. From Foyer 1.5.0"
+        },
+        "picture": {
+          "type": "string",
+          "pattern": "^https://.*\\{id\\}",
+          "description": "The address of a video's picture, with {id} where the id that videoIn finds goes. From Foyer 1.5.0"
+        },
+        "pasteLink": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "For a site that is used by pasting a link: a pattern, and the address a matching link becomes. From Foyer 1.5.0"
+        },
         "icon": {
           "type": "string",
           "description": "Leave it out: the site's own icon is used. Only for an address whose picture you may use"

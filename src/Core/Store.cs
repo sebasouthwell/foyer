@@ -54,6 +54,7 @@ public class Settings
     public bool SkipAds { get; set; } = true;
     public bool SkipIntros { get; set; } = true;
     public bool NextEpisode { get; set; }
+    public string YoutubeKey { get; set; } = ""; // the user's own, for finding videos
     public bool Preload { get; set; } = true;
     public bool GroupSeries { get; set; } = true;
     public bool Track { get; set; } = true;

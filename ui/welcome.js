@@ -5,6 +5,7 @@
 const STOPS = () => [
   [0, null, say('Choose your look'), say('Try a few: everything changes as you press, and so does the phone remote. You can change it whenever you like.'), () => skinCards()],
   [5, null, say('What do you watch on?'), say('Keep the services you use. The others stay out of the way, and Settings brings them back.'), serviceCards],
+  ...(modules.has('watch-together') ? [[7, null, say('Watching with friends?'), say('Start a watch party, and what you play opens for them too, each on their own account. You can chat while you watch. It is in the side menu whenever you want it.'), partyCard]] : []),
   [10, '#search', say('Search everything at once'), say('Type a film or a show and Foyer looks across all your services. Ctrl+K brings you here from anywhere.')],
   [20, '#rail button:not(.panel):not(.phone):not(.look):not([data-place=settings])', say('Your services live here'), say('Each one opens inside Foyer. Sign in once and you stay signed in. A small light marks the ones already open.')],
   [30, '#filters .seg', say('Narrow it down'), say('Show only films, only TV, or what a single service has.')],
@@ -19,6 +20,12 @@ const serviceCards = () => {
   const change = c => send('settings', { change: c }), all = services.filter(s => !s.module);
   return h('div', { class: 'pick-services' }, h('div', { class: 'cards', role: 'group', 'aria-label': say('Services') }, all.map(s => { const on = !settings.hidden.includes(s.id);
     return h('button', { 'aria-pressed': String(on), onclick: () => change({ hidden: on ? [...settings.hidden, s.id] : settings.hidden.filter(i => i !== s.id) }) }, logo(s), h('span', {}, s.name)); })), fromModules('start', change));
+};
+/* The optional 3D cinema, offered where parties are explained. Nothing is downloaded unless it is pressed. */
+const partyCard = () => {
+  const x = (meta.extras || []).find(x => x.id === 'virtual-cinema'); if (!x) return h('div');
+  return h('div', { class: 'party-card' }, h('span', { class: 'what' }, h('strong', {}, say('Watch together in 3D')), h('small', {}, say('There is a 3D cinema you can add: walk around as a character, sit down next to your friends and watch on the big screen.'))),
+    x.have ? h('span', { class: 'have', role: 'status' }, say('Added. Press the seat in the side menu to go in.')) : extraButton(x));
 };
 let tour = null; // { stops, at, timer }
 

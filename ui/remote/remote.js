@@ -565,7 +565,7 @@ function home() {
   const key = 'home' + JSON.stringify([mine.recent, mine.saved, fromModules('items')].map(l => l.map(i => [i.key, i.poster, minute(i), i.offers?.length]))) + services.map(s => s.id) + !!real() + status?.item?.key + JSON.stringify(mine.marks) + [f, t].map(p => p?.items?.slice(0, 40).map(i => i.key));
   if (key === lastLists) return; lastLists = key;
   const more = (name, kind, p) => { const r = p?.items && row(name, p.items.slice(0, 40).map(own)); r?.querySelector('h2').append(el('button', { class: 'all', onclick: () => go(kind) }, say('See all'))); return r; };
-  put(!real() && first && stage(first), el('div', { class: 'row services' }, ...services.map(s => el('button', { 'aria-label': say`Open ${s.name} on the PC`, onclick: () => act('open', { service: s.id }) }, icon(s)))),
+  put(!real() && first && stage(first), el('div', { class: 'row services' }, ...services.map(s => el('button', { 'aria-label': say`Open ${s.name} on the PC`, onclick: () => s.paste ? pasteSheet(s) : act('open', { service: s.id }) }, icon(s)))),
     inOrder([[10, row(say('Pick up where you left off'), mine.recent.filter(i => now(i) && (real() || i !== first)))], [20, row(say('Saved'), mine.saved)], [60, more(say('Popular films'), 'film', f)], [61, more(say('Popular TV shows'), 'tv', t)],
       ...fromModules('home', i => now(i) && (real() || i !== first))]));
   drawCards(!!real());
@@ -581,7 +581,7 @@ function chips() {
   const key = JSON.stringify([find, find && sort, only, services.map(s => s.id), status?.only]); if (box.dataset.key === key) return; box.dataset.key = key;
   const at = box.scrollLeft, chip = (on, act, name, ...k) => el('button', { 'aria-pressed': String(on), 'aria-label': name, onclick: () => { act(); lastLists = ''; $('#scroll').scrollTop = 0; find ? search(true) : drawTab(); chips(); } }, ...k);
   box.replaceChildren(...(find ? [['all', say('All')], ['film', say('Films')], ['tv', say('TV')], ...[...modules.values()].filter(m => m.kind && m.available()).map(m => [m.kind, m.label])].map(([k, t]) => chip(sort === k, () => { sort = k; if (ownKind(k)) only = ''; }, null, t)) : []),
-    ...(find && ownKind(sort) ? [] : [!find && chip(!only, () => only = '', null, say('All services')), ...services.filter(s => !s.module && within(s.id)).map(s => chip(only === s.id, () => only = only === s.id ? '' : s.id, say`Only ${s.name}`, icon(s)))].filter(Boolean)));
+    ...(find && ownKind(sort) ? [] : [!find && chip(!only, () => only = '', null, say('All services')), ...services.filter(s => !s.module && !s.paste && within(s.id)).map(s => chip(only === s.id, () => only = only === s.id ? '' : s.id, say`Only ${s.name}`, icon(s)))].filter(Boolean)));
   box.scrollLeft = at;
 }
 function go(to) {
@@ -627,13 +627,36 @@ async function drawOptions() {
     el('p', {}, say('Signing in and paired devices are in Settings on the PC.'))));
 }
 
+/* The link of a video, for a service that is used by pasting one: here, or in the search box. */
+function watchLink(text, s = services.find(s => s.paste && /^(https?:\/\/)?[\w.-]+\.[a-z]+\//i.test(text.trim()) && new RegExp(s.paste).test(text))) {
+  if (!s || !new RegExp(s.paste).test(text)) return false; navigator.vibrate?.(8); toast(say`Opening it on the PC`); act('watch', { link: text.trim() }); return true;
+}
+function pasteSheet(s) {
+  const q = el('input', { type: 'text', inputmode: 'url', autocomplete: 'off', autocapitalize: 'off', placeholder: 'https://…', 'aria-label': say`Link to a ${s.name} video` }), bad = el('p', { role: 'alert' });
+  const watch = quiet => { if (watchLink(q.value, s)) { q.blur(); close(); } else if (!quiet) bad.textContent = say`That is not a link to a ${s.name} video.`; };
+  const f = el('form', { class: 'paste' }, el('h2', {}, icon(s), say`Watch a ${s.name} video`), el('p', {}, say('Copy the link of a video and paste it here.')), q, bad, el('button', { class: 'main' }, say('Watch on the PC')));
+  f.addEventListener('submit', e => { e.preventDefault(); watch(); }); q.addEventListener('paste', () => setTimeout(() => watch(true))); q.addEventListener('input', () => { bad.textContent = ''; });
+  $('#sheet').replaceChildren(el('button', { class: 'x', 'data-close': '', 'aria-label': say('Close') }, svg('close')), f); openSheet($('#sheet')); q.focus({ preventScroll: true });
+}
+
 /* search */
 function results(r, q) {
   const { groups, rest } = r.group ? bySeries(r.items) : { groups: [], rest: r.items }, name = service(only)?.name;
   const look = ownKind(sort) ? [] : services.filter(s => s.search && within(s.id));
   put(groups.map(g => row(g.name, g.items.map(own))), row(groups.length ? say('Other titles') : '', rest.map(own), true),
     !r.items.length && note(ownKind(sort) ? ownKind(sort).none(q) : name ? say`Nothing called “${q}” is on ${name}.` : say`Nothing called “${q}” is on your services.`),
-    look.length > 0 && el('div', { class: 'look' }, el('h3', {}, say('Look on a service, on the PC')), el('div', {}, ...look.map(s => el('button', { 'aria-label': say`Search ${s.name} on the PC`, onclick: () => { toast(say`Searching ${s.name} on the PC`); act('open', { service: s.id, q }); } }, icon(s))))));
+    look.length > 0 && el('div', { class: 'look' }, el('h3', {}, say('Look on a service, on the PC')), el('div', {}, ...look.map(s => el('button', { 'aria-label': say`Search ${s.name} on the PC`, onclick: () => { toast(say`Searching ${s.name} on the PC`); act('open', { service: s.id, q }); } }, icon(s))))), !r.more && videoList(q, !only && sort === 'all' && !inTitles(q, r.items)));
+}
+/* Whether any title really has the words looked for. The catalogue nearly always answers with something a little like them. */
+const inTitles = (q, items) => { const words = t => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [], want = words(q).filter(w => !/^(the|a|an|le|la|les|l)$/.test(w)); return items.some(i => { const has = words(i.title); return want.every(w => has.some(x => x.startsWith(w))); }); };
+/* Videos on YouTube: by themselves when nothing else was found, otherwise when asked for. */
+function videoList(q, none) {
+  if (!services.some(s => s.id === 'youtube') || ownKind(sort)) return null;
+  const box = el('div', { class: 'videos' }), head = el('h2', {}, say('Videos on YouTube')), at = turn;
+  const ask = async () => { box.replaceChildren(head, el('p', {}, say('Looking on YouTube…'))); let r; try { r = await call('/v1/videos?q=' + encodeURIComponent(q)); } catch (e) { r = { error: e.message }; } if (at !== turn) return;
+    if (r.items?.length) box.replaceChildren(head, ...r.items.map(v => el('button', { class: 'vid', onclick: () => { navigator.vibrate?.(8); toast(say`Starting ${v.title} on the PC`); go('home'); act('watch', { link: v.url }); } }, el('span', { class: 'still' }, v.image && el('img', { src: v.image, alt: '', loading: 'lazy' }), v.length && el('b', {}, v.length)), el('span', {}, el('strong', {}, v.title), el('small', {}, v.by)))));
+    else box.replaceChildren(head, el('p', {}, r.noKey ? say('To see videos here, add your own free YouTube key in Settings on the PC.') : r.error || say`YouTube has nothing called “${q}”.`)); };
+  if (none) setTimeout(() => at === turn && ask(), 600); else box.append(el('button', { onclick: ask }, say('Look on YouTube'))); return box;
 }
 async function search() {
   const q = $('#q').value.trim(), at = ++turn, ask = { q, kind: sort, service: only, count: 40 };
@@ -644,6 +667,7 @@ async function search() {
   } catch (e) { if (at === turn && e.message !== 'unpaired') toast(e.message); }
 }
 $('#q').addEventListener('input', () => {
+  if (watchLink($('#q').value)) { $('#clear').click(); $('#q').blur(); return; }
   clearTimeout(typing); turn++; const on = searching(), was = $('#remote').classList.contains('searching');
   if (on && !was) { tops[tab] = $('#scroll').scrollTop; only = ''; sort = 'all'; }
   $('#clear').hidden = !$('#q').value; $('#remote').classList.toggle('searching', on); chips(); if (status) draw();

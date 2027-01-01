@@ -31,7 +31,7 @@ public static class Extras
     static string Folder(string id) => "_foyer." + id; // nobody on GitHub can have this name
     static Imports.App? Have(string id) => Imports.All.SelectMany(i => i.Apps).FirstOrDefault(a => a.Id == id);
     /// <summary>For the screens: each one, and the version that is here already.</summary>
-    public static object List(IEnumerable<Module> on) => All.Select(x => { var have = Have(x.Id)?.Version; return new { x.Id, x.Name, description = Say(x.Description), x.Version, x.Size, have, newer = have != null && Version.Parse(x.Version) > Version.Parse(have), on = on.Any(m => m.Id == x.Id), getting = _getting == x.Id }; }).ToList();
+    public static object List(IEnumerable<Module> on) => All.Select(x => { var have = Have(x.Id)?.Version; return new { x.Id, x.Name, description = Say(x.Description), x.Version, x.Size, have, newer = have != null && Version.Parse(x.Version) > Version.Parse(have), on = on.Any(m => m.Id == x.Id && m.Manifest.Version == have), getting = _getting == x.Id }; }).ToList();
 
     /// <summary>Downloads one, checks it and puts it in place.</summary>
     public static async Task Get(string id, Action changed)

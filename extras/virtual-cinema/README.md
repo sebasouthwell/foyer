@@ -4,6 +4,7 @@ An optional extra: a small 3D cinema with a lobby, a screen and an arena, where 
 
 - `ui/rules.js`: what is solid, how people move, the seats, what a foam dart hits. No side effects.
 - `ui/world.js`, `ui/people.js`: everything there is to see. It is all made in code, so there are no pictures or models in here.
+- `ui/popcorn.js`: the buckets, and kernels that fly, bounce and lie about for a while.
 - `ui/surface.js`: what things are made of. Noise makes a height, and that makes the normal, roughness and occlusion maps.
 - `ui/picture.js`: how a picture is made: the floor's mirror, soft shadows, the scene in high range, the glow, then ACES film tones. The opening for the film stays see-through in all of it.
 - `ui/cinema.js`: one person's view, keys and mouse. `Cinema.open(options)` gives `{ step(news), stop() }`.
@@ -17,4 +18,6 @@ An optional extra: a small 3D cinema with a lobby, a screen and an arena, where 
 
 **Slow PCs.** Below 42 frames a second it leaves out the mirror, then moving shadows and glow, then draws fewer pixels. Full lighting in Settings starts without the first two.
 
-**What goes to the others**: where you are and look, your character and colour, sitting, darts and hits, through the party's own connection. Chat and emoji are those of the party.
+**Doors and lights** are the same for everyone. Each change is sent when it is made; someone who comes in later gets how it all stands, with a count of changes, and the highest count wins. Kernels are not sent: each PC throws its own handful.
+
+**What goes to the others**: where you are and look, your character and colour, sitting, browsing, darts and hits, doors, lights and popcorn, through the party's own connection. Chat and emoji are those of the party.

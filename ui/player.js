@@ -25,7 +25,12 @@
   //   stand()   for a page that plays something other than a <video>: { playing, status(), run(name, x), play(), pause() }
   const SITES = __FOYER_SITES__;
   const RULES = __FOYER_RULES__; // selectors from every service's foyer.json, joined
+  // What a service says of its own page, where one does: also false, unlike own().
+  const says = what => { for (const s of SITES) try { const r = s[what]?.(); if (r != null) return r; } catch { } return null; };
   const own = what => { for (const s of SITES) try { const r = s[what]?.(); if (r) return r; } catch { } return null; };
+  //   advert()  whether an advert plays, for a site that can tell for certain
+  //   realPress()  true where the site only takes its Skip button from a person: then it is pressed when somebody asks, as a key, and never by itself
+  //   noPlayButton()  true where no button on the page starts what it is about
   //   subtitles(page), audio(page)  the subtitles and spoken languages: { list(), set(n) }, both async: [{ name, on }], and choosing
   //             one by its place. page has all(selector), which looks
   //             inside web components too, until(test, ms) and wake(), which brings the player's controls up
@@ -36,7 +41,7 @@
   const either = (...more) => more.filter(Boolean).join(',') || 'foyer-none';
 
   const KNOWN = {
-    ad: either('.ytp-skip-ad-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button,.adSkipButton', RULES.skipAd),
+    ad: either('.adSkipButton', RULES.skipAd),
     intro: either(RULES.skipIntro), next: either(RULES.nextAtEnd),
   };
   const TEXT = {
@@ -83,6 +88,7 @@
      played on this page, or another short one before it. By itself it may as well be a clip. */
   let here = {};
   function advert(v, longer) {
+    const sure = says('advert'); if (sure != null) return sure;
     if (here.page !== location.pathname) here = { page: location.pathname };
     if (longer || v.duration > 90) { here.long = true; return false; }
     if (v.muted || !(v.duration > 0) || !onTitle()) return false;
@@ -119,7 +125,7 @@
     const v = video();
     if (!v || !v.src && !v.srcObject && !v.currentSrc) return;
     const kinds = [];
-    if (cfg.skipAds) kinds.push('ad');
+    if (cfg.skipAds && !says('realPress')) kinds.push('ad');
     if (cfg.skipIntros) kinds.push('intro');
     if (cfg.nextEpisode && nearEnd(v)) kinds.push('next');
     if (!kinds.length) return;
@@ -225,6 +231,9 @@
     return SITES.filter(s => s.from && s.phone).map(s => { try { const p = s.phone(pageTools); return p && { id: s.from, is: p }; } catch { return null; } }).filter(Boolean);
   }
   let asked = { at: 0, is: null };
+  // That Enter is for the button alone: neither the player nor anything a module has put over the page should act on it.
+  let skipTill = 0;
+  for (const t of ['keydown', 'keypress', 'keyup']) addEventListener(t, e => { if (e.key === 'Enter' && Date.now() < skipTill) e.stopImmediatePropagation(); }, true);
   const api = {
     /** Starts reading what there is to choose from, subtitles or audio, or choosing one. False where nothing plays. */
     choices(kind, n, name) { if (stand() || !video()) return false; readChoices(kind, n, name); return true; },
@@ -270,13 +279,14 @@
       if (reopen()) return { volume: 1, muted: false, rate: 1, skipped, note: null, advert: false, position: null, duration: null, ...(known?.page === location.pathname ? known.is : {}), playing: false, canSkip: false };
       if (!v) return null;
       // A service's own player may be one that has just ended, and then it throws or knows nothing.
-      const n = engine(), says = f => { try { const x = n[f]() / 1000; return x > 0 ? x : null; } catch { return null; } };
+      const n = engine(), told = f => { try { const x = n[f]() / 1000; return x > 0 ? x : null; } catch { return null; } };
       const is = {
-        playing: !v.paused && !v.ended, position: n && says('getCurrentTime') || v.currentTime,
-        duration: n && says('getDuration') || (isFinite(v.duration) ? v.duration : null),
-        volume: v.volume, muted: v.muted, rate: v.playbackRate, canSkip: !!findSkip(['ad', 'intro']), skipped, note: countdown(v),
-        advert: advert(v, n && says('getDuration') > 90),
+        playing: !v.paused && !v.ended, position: n && told('getCurrentTime') || v.currentTime,
+        duration: n && told('getDuration') || (isFinite(v.duration) ? v.duration : null),
+        volume: v.volume, muted: v.muted, rate: v.playbackRate, canSkip: !!findSkip(['ad', 'intro']), skipped, note: null,
+        advert: advert(v, n && told('getDuration') > 90),
       };
+      if (says('advert') !== false) is.note = countdown(v); // otherwise it could only be something said in the subtitles
       if (is.duration > 90) known = { page: location.pathname, is };
       return is;
     },
@@ -289,12 +299,19 @@
       for (const m of stopped) if (m.isConnected && m.paused) m.play().catch(() => {});
       stopped.clear();
     },
+    /** Where Skip has to be pressed for real: puts the keyboard on the button, and answers true once Enter will press it. */
+    skipKey() {
+      if (!says('realPress') || stand()) return false;
+      const b = findSkip(['ad'])?.el; if (!b) return false;
+      b.focus({ preventScroll: true }); if (document.activeElement !== b) return false;
+      skipTill = Date.now() + 800; return true;
+    },
     command(name, x) {
       const r = stand();
       if (r) return r.run(name, x);
       if (name === 'skip') { const h = findSkip(['ad', 'intro']); if (h) h.el.click(); return !!h; }
       if (name === 'next') { const h = findSkip(['next']); if (h) { h.el.click(); return true; }
-        const b = document.querySelector(either('.ytp-next-button', RULES.next));
+        const b = document.querySelector(either(RULES.next));
         if (b) b.click(); return !!b; }
       const closed = reopen();
       if (closed) { if (name === 'play' || name === 'toggle') closed.click(); return name === 'play' || name === 'toggle' || name === 'pause'; }
@@ -348,6 +365,7 @@
       ].join('|') + `)(?: ${NOW})?(?:[\\s:,.-]+${EP})?$`);
       const NOT_THERE = /bande[- ]annonce|abonn|louer|location|acheter|essai|sans pub|connexion|kaufen|leihen|mieten|probe|werbefrei|anmelden|comprar|alquil|suscri|prueba|sin anuncios|iniciar sesion|acquist|noleggi|abbon|prova|senza pubblicita|accedi|alug|assin(e|ar|atura)|sem anuncios|entrar|huren|kopen|zonder reclame|inloggen/;
       const bare = s => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim();
+      if (says('noPlayButton')) return null;
       const OWN = either(RULES.play);
       for (const strict of [true, false]) for (const root of roots()) for (const el of root.querySelectorAll(strict ? OWN : 'a,button,[role="button"]')) {
         const t = label(el) || (el.getAttribute('aria-label') || '');

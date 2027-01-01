@@ -1,0 +1,37 @@
+{
+  "$schema": "../../docs/foyer.schema.json",
+  "foyer": 1,
+  "id": "youtube",
+  "kind": "service",
+  "name": "YouTube",
+  "version": "1.0.0",
+  "description": "Paste a link to a YouTube video to watch it",
+  "uses": [
+    "pages"
+  ],
+  "service": {
+    "order": 90,
+    "home": "https://www.youtube.com/",
+    "signIn": "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2F",
+    "hosts": [
+      "youtube.com",
+      "youtu.be"
+    ],
+    "cookieDomains": [
+      "youtube.com",
+      "google.com"
+    ],
+    "signOutNote": "Signing out also signs you out of Google in Foyer",
+    "videoIn": "[?&]v=([\\w-]{11})",
+    "picture": "https://i.ytimg.com/vi/{id}/hqdefault.jpg",
+    "pasteLink": [
+      "^.*?(?:[?&]v=|youtu\\.be/|/(?:shorts|live|embed)/)([\\w-]{11})(?![\\w-])(?:.*?[?&#](t=\\w{1,12}))?.*$",
+      "https://www.youtube.com/watch?v=$1&$2"
+    ],
+    "player": {
+      "skipAd": ".ytp-skip-ad-button,.ytp-ad-skip-button-modern,.ytp-ad-skip-button",
+      "next": ".ytp-next-button",
+      "watching": "ytd-watch-flexy[video-id]:not([hidden])"
+    }
+  }
+}

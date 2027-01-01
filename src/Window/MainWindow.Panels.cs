@@ -77,7 +77,8 @@ public partial class MainWindow
         try { await Extras.Get(id, PushSettings); }
         catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or InvalidDataException)
         { Store.Log($"extra {id}: {e.Message}"); Toast(e is InvalidDataException ? e.Message : Say("It could not be downloaded. Check the internet connection and try again.")); return; }
-        if (_modules.Any(m => m.Id == id) || Module.Late(id, _modules) is not { } it) { PushSettings(); return; }
+        // A newer one over one that runs: it starts with Foyer.
+        if (_modules.Any(m => m.Id == id) || Module.Late(id, _modules) is not { } it) { PushSettings(); Toast(Say("Downloaded. Close Foyer and open it again to finish.")); return; }
         it.Host = this;
         _store.Fill(it.Settings);
         _modules = [.. _modules, it];

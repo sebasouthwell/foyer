@@ -38,7 +38,7 @@ const logo = s => {
 };
 const within = id => !meta.only || meta.only.includes(id) || !!service(id)?.module; // fewer than all while something narrows them, such as watching together
 const offersOf = i => (i.offers || []).filter(o => within(o.service));
-const streams = () => shown().filter(s => !s.module && within(s.id)); // those in the film catalogue
+const streams = () => shown().filter(s => !s.module && !s.paste && within(s.id)); // those in the film catalogue
 const tell = (id, act, o = {}) => send('module', { ...o, id, act }); // to a module's own C#
 const status = id => meta.modules?.[id] || {};
 /* Browser extensions, as their modules describe them. */
@@ -82,7 +82,7 @@ function drawRail() {
     ...modulePanels().map(m => h('button', { class: 'side', 'data-side': m.id, 'aria-label': m.panel.label(), title: m.panel.label(), 'aria-pressed': String(state.panel === m.id), onclick: () => send('panel', { id: m.id }) }, icon(m.panel.icon), m.panel.live() && h('span', { class: 'live' }))),
     h('button', { class: 'look', 'aria-label': say('Skins'), title: say('Skins'), 'aria-pressed': String(state.panel === 'skins'), onclick: () => send('panel', { id: 'skins' }) }, icon('i-look')),
     h('button', { class: 'phone', 'aria-label': say('Phone remote'), title: say('Phone remote'), 'aria-pressed': String(state.panel === 'phone'), onclick: () => send('panel', { id: 'phone' }) }, icon('i-phone')),
-    at('settings', newer() ? say`Settings, version ${newer().version} is out` : say(extraNews() ? 'Settings, something you added has a newer version' : 'Settings'), icon('i-gear'), () => send('screen', { id: 'settings' }), !!newer() || extraNews())].flat());
+    at('settings', newer() ? say`Settings, version ${newer().version} is out` : say(extraNews() || extraNewer() ? 'Settings, something you added has a newer version' : 'Settings'), icon('i-gear'), () => send('screen', { id: 'settings' }), !!newer() || extraNews() || !!extraNewer())].flat());
 }
 function drawBar() {
   const own = ['home', 'search', 'settings'].includes(state.active);
@@ -295,6 +295,21 @@ function drawFilters() {
     seg(say('Kind of title'), [['all', say('Everything')], ['film', say('Films')], ['tv', say('TV shows')], ...[...modules.values()].filter(m => m.kind && m.available()).map(m => [m.kind, m.label])], kind, v => { kind = v; if (ownKind(v)) only = ''; }),
     ...(ownKind(kind) ? [] : [seg(say('Service'), [['', say('All services')], ...streams().map(s => [s.id, s.name, s])], only, v => only = v)]));
 }
+/* Whether any title really has the words looked for. The catalogue nearly always answers with something a little like them. */
+const inTitles = (q, items) => { const words = t => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [], want = words(q).filter(w => !/^(the|a|an|le|la|les|l)$/.test(w)); return items.some(i => { const has = words(i.title); return want.every(w => has.some(x => x.startsWith(w))); }); };
+/* Videos on YouTube, below what the services have: by themselves when those have nothing, otherwise when asked for. */
+let videos = null, videosSoon = 0; // { q, items, error, noKey }
+function askVideos(q) { videos = { q, busy: true }; send('videos', { q }); drawShelves(); }
+function videoShelf(q, none) {
+  const tube = service('youtube'); if (!tube || !shown().includes(tube) || ownKind(kind) || !q || !none && !settings.youtubeKey) return null;
+  const v = videos?.q === q ? videos : null, site = () => h('button', { class: 'btn', onclick: () => send('web', { url: 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q) }) }, logo(tube), say('Open YouTube’s own search'));
+  clearTimeout(videosSoon); if (!v && none && settings.youtubeKey) videosSoon = setTimeout(() => { if (state.active === 'search' && ($('#q').value.trim() || lastQuery) === q) askVideos(q); }, 700);
+  const items = v?.items || [];
+  return h('section', { class: 'shelf videos' }, h('header', {}, h('h2', {}, say('Videos on YouTube'))),
+    !settings.youtubeKey ? [h('p', { class: 'note' }, say('To see videos here, add your own free YouTube key in Settings.')), h('div', { class: 'go' }, h('button', { class: 'btn main', onclick: () => openSettings('services') }, say('Add a key')), site())]
+      : items.length ? h('div', { class: 'vids' }, items.map(x => h('button', { class: 'vid', onclick: () => send('web', { url: x.url }) }, h('span', { class: 'still' }, x.image && h('img', { src: x.image, alt: '', loading: 'lazy' }), x.length && h('b', {}, x.length)), h('strong', {}, x.title), h('small', {}, x.by))))
+      : [h('p', { class: 'note' }, v?.error || (v && !v.busy ? say`YouTube has nothing called “${q}”.` : v || none ? say('Looking on YouTube…') : '')), h('div', { class: 'go' }, !v && !none && h('button', { class: 'btn', onclick: () => askVideos(q) }, logo(tube), say('Look on YouTube')), v?.error && site())]);
+}
 function noneFound(q) {
   const at = only && service(only).name, land = country(settings.region);
   if (kind === 'film') return at ? say`No film called “${q}” on ${at} in ${land}.` : say`No film called “${q}” in ${land}.`;
@@ -322,7 +337,7 @@ function drawShelves() {
         : ownKind(kind) ? ownKind(kind).searchNote(q, list)
         : list.length ? (only || kind !== 'all' ? say('Not here? The filters above are narrowing this search.') : say('Not here? Look on a service directly.')) : only || kind !== 'all' ? noneFound(q) + ' ' + say('The filters above are narrowing this search.')
         : say`Nothing called “${q}” is on your services in ${country(settings.region)}. Look on a service directly, or on the web.`),
-      !searching && !searchError && (only || kind !== 'all') ? h('div', { class: 'go' }, h('button', { class: 'btn main', onclick: () => { only = ''; kind = 'all'; drawFilters(); runSearch(); } }, say('Search everything'))) : null, direct))];
+      !searching && !searchError && (only || kind !== 'all') ? h('div', { class: 'go' }, h('button', { class: 'btn main', onclick: () => { only = ''; kind = 'all'; drawFilters(); runSearch(); } }, say('Search everything'))) : null, direct)), videoShelf(q, !searching && !searchError && !only && kind === 'all' && !inTitles(q, list))].filter(Boolean);
   } else if (ownKind(kind)) out = ownKind(kind).page();
   else {
     const fav = library.favourites.filter(fits), rec = library.recent.filter(fits);
@@ -399,7 +414,7 @@ function clearSearch() { epi = null; clearTimeout(typing); $('#q').value = ''; l
 
 /* ---- the phone's arrow pad ---- */
 let aimed = null, padAt = 0;
-const AIM = '#card .btn, #filters button, #shelves .poster, #shelves .ep, #shelves .btn, #shelves select, #shelves .episodes .on button';
+const AIM = '#card .btn, #filters button, #shelves .poster, #shelves .ep, #shelves .vid, #shelves .btn, #shelves select, #shelves .episodes .on button';
 function aim(el) {
   aimed?.classList.remove('aimed'); aimed = el || null; if (!el) return;
   remember(el);
@@ -484,6 +499,18 @@ $('#search').addEventListener('submit', e => {
 function leaveSearch() { clearSearch(); $('#q').blur(); send(state.returnTo ? 'return' : 'screen', { id: 'home' }); }
 $('#clear').addEventListener('click', () => { clearSearch(); $('#q').focus(); if (state.active === 'search') send('screen', { id: 'home' }); });
 
+/* ---- a service that is used by pasting a link ---- */
+function pasteBox(s) {
+  $('#paste')?.remove(); const bad = h('p', { class: 'bad', role: 'alert' });
+  const q = h('input', { type: 'text', inputmode: 'url', autocomplete: 'off', spellcheck: 'false', placeholder: 'https://…', 'aria-label': say`Link to a ${s.name} video` });
+  const watch = quiet => { const t = q.value.trim(); if (new RegExp(s.paste).test(t)) { box.close(); send('web', { url: asUrl(t) || t }); } else if (!quiet) { bad.textContent = say`That is not a link to a ${s.name} video.`; q.select(); } };
+  const box = h('dialog', { id: 'paste', 'aria-labelledby': 'pasteTitle', onclose: () => box.remove(), onclick: e => { if (e.target === box) box.close(); } },
+    h('form', { onsubmit: e => { e.preventDefault(); watch(); } }, h('h2', { id: 'pasteTitle' }, logo(s), say`Watch a ${s.name} video`), h('p', {}, say('Copy the link of a video and paste it here.')), q, bad,
+      h('div', { class: 'go' }, h('button', { class: 'btn main', type: 'submit' }, say('Watch')), h('button', { class: 'btn', type: 'button', onclick: () => box.close() }, say('Cancel')))));
+  q.addEventListener('paste', () => setTimeout(() => watch(true))); q.addEventListener('input', () => { bad.textContent = ''; });
+  document.body.append(box); box.showModal(); q.focus();
+}
+
 /* ---- settings ---- */
 function drawSettings(top) {
   if (state.active !== 'settings' || !settings) return;
@@ -509,6 +536,8 @@ function drawSettings(top) {
         h('input', { type: 'checkbox', class: 'switch', checked: on, 'aria-label': say`Show ${x.name}`, title: say`Show ${x.name}`,
           onchange: e => change({ hidden: e.target.checked ? s.hidden.filter(i => i !== x.id) : [...s.hidden, x.id] }) }));
     }),
+    shown().some(x => x.id === 'youtube') && h('label', { class: 'line' }, h('span', { class: 'what' }, say('YouTube key'), h('small', {}, say('For finding videos when your services have nothing. Free from console.cloud.google.com: switch on “YouTube Data API v3” and create an API key. It allows about 100 searches a day. Google then sees what you search for.'))),
+      h('input', { class: 'field', type: 'password', autocomplete: 'off', value: s.youtubeKey || '', size: 22, onchange: e => change({ youtubeKey: e.target.value.trim() }) })),
     h('label', { class: 'line' }, h('span', { class: 'what' }, say('Catalogue region'), h('small', {}, say('Automatic follows your VPN: Foyer checks which country you appear to be in and shows what is on there'))),
       h('select', { class: 'field', onchange: e => change(e.target.value ? { autoRegion: false, region: e.target.value } : { autoRegion: true }) },
         [['', s.autoRegion ? say`Automatic (${country(s.region)} now)` : say('Automatic')], ...['GB', 'IE', 'FR', 'BE', 'CH', 'DE', 'ES', 'US', 'CA', 'AU'].map(c => [c, country(c)])]
@@ -526,7 +555,7 @@ function drawSettings(top) {
     [45, controllerLines(s, toggle)],
     [50, h('h2', {}, say('Skipping')),
     h('p', {}, say('Foyer presses the service’s own button when one appears on screen.')),
-    toggle(say('Press “Skip ad”'), say('Only when the service offers it. Ads without a skip button play as normal.'), 'skipAds'),
+    toggle(say('Press “Skip ad”'), say('Only when the service offers it. Ads without a skip button play as normal. YouTube wants a person to press it, so there press Skip here or on the phone.'), 'skipAds'),
     toggle(say('Press “Skip intro” and “Skip recap”'), null, 'skipIntros'),
     toggle(say('Press “Next episode” at the end'), say('In the last two and a half minutes, so credits scenes may be cut off'), 'nextEpisode')],
     [60, extraLines()], [60, extensionLines(change)],
@@ -590,6 +619,8 @@ window.chrome.webview.addEventListener('message', ({ data: m }) => {
   } else if (m.type === 'library') { library = m; learn(m.favourites); learn(m.recent); drawShelves(); drawCard(); }
   else if (m.type === 'module') modules.get(m.id)?.receive?.(m.data);
   else if (m.type === 'choose') { clearSearch(); picked = true; learn([m.item]); light(m.item); if (hasEpisodes(m.item)) { showEpisodes(m.item); epi.want = m.season; epi.wantEpisode = m.episode; } else { chosen = m.item.key; drawShelves(); $('#shelves').scrollTop = 0; } }
+  else if (m.type === 'videos') { if (videos?.q === m.q) { videos = { q: m.q, ...m.found }; drawShelves(); } }
+  else if (m.type === 'paste') pasteBox(service(m.id));
   else if (m.type === 'import') imported(m);
   else if (m.type === 'plug') plug(m);
   else if (m.type === 'pointing') { document.body.classList.toggle('pointing', m.on); if ($('#hints')) hints(true); }

@@ -37,7 +37,7 @@ public sealed class PageTests : IClassFixture<PageTests.Edge>
     {
         var html = File.ReadAllText(Path.Combine(Folder, file));
         var want = JsonNode.Parse(Regex.Match(html, "<script type=\"application/json\" id=\"expect\">(.*?)</script>", RegexOptions.Singleline).Groups[1].Value)!.AsObject();
-        var known = new[] { "url", "start", "skip", "auto", "title", "subtitles", "audio", "ask", "episode", "note", "length", "position", "rows", "fills", "advert", "break", "reopen" };
+        var known = new[] { "url", "start", "skip", "auto", "title", "subtitles", "audio", "ask", "episode", "note", "length", "position", "rows", "fills", "advert", "break", "reopen", "real" };
         Assert.Empty(want.Select(w => w.Key).Except(known));
         await using var context = await _edge.Browser.NewContextAsync(new() { ViewportSize = new() { Width = 1280, Height = 800 }, ServiceWorkers = ServiceWorkerPolicy.Block });
         var page = await context.NewPageAsync(); var url = (string)want["url"]!;
@@ -70,6 +70,12 @@ public sealed class PageTests : IClassFixture<PageTests.Edge>
             Assert.False((bool?)after?["playing"]); Assert.Equal(before["position"]!.ToJsonString(), after!["position"]?.ToJsonString()); Assert.Equal(before["duration"]!.ToJsonString(), after["duration"]?.ToJsonString());
             await Pressed(); Assert.True((bool?)await Js("f.command('pause')")); Assert.False((bool?)await Js("f.command('seekBy', 10)")); Assert.Equal("", await Pressed());
             foreach (var press in new[] { "f.command('toggle')", "f.command('play')", "f.start()" }) { await Js(press); Is("reopen", await Pressed()); }
+        }
+        // A button that only a person may press: a script's press does nothing, and the keyboard is put on it for a real Enter.
+        if (want.ContainsKey("real"))
+        {
+            await Pressed(); Assert.True((bool?)await Js("f.skipKey()")); Is("real", await Js("document.activeElement.dataset.is")); Assert.Equal("", await Pressed());
+            await page.Keyboard.PressAsync("Enter"); Is("real", await Pressed()); Assert.Equal(0, (int?)await Js("window.keys ?? 0"));
         }
         if (want.ContainsKey("note")) Is("note", await Js("f.status()?.note"));
         if (want.ContainsKey("skip")) { await Js("f.command('skip')"); var hit = await Pressed(); Is("skip", hit == "" ? null : hit); }

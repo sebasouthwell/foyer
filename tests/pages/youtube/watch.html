@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>(3) Night Ferry, the whole film - YouTube</title><meta property="og:title" content="The one before">
+<style>body { margin: 0; background: #111; color: #fff; font: 16px sans-serif; } video { width: 900px; height: 500px; } a, button { display: inline-block; padding: 12px; color: #fff; background: #345; } [hidden] { display: none !important; }</style>
+<script type="application/json" id="expect">{
+  "url": "https://www.youtube.com/watch?v=aaaaaaaaa01&t=5",
+  "title": "Night Ferry, the whole film",
+  "length": 5400,
+  "advert": false,
+  "note": null,
+  "start": null,
+  "subtitles": ["Off", "English (auto-generated)", "English", "French"],
+  "audio": ["English original", "Hindi"]
+}</script></head>
+<body>
+<ytd-watch-flexy video-id="aaaaaaaaa01"><div id="movie_player" class="html5-video-player" style="position: relative">
+<video data-length="5400" data-at="5"></video>
+<div class="ytp-caption-segment" style="position: absolute; bottom: 20px; left: 200px">The boat starts in 5 minutes</div>
+<a class="ytp-next-button" data-is="next" role="button" href="/watch?v=aaaaaaaaa02" style="position: absolute; left: 0; bottom: 0">N</a>
+</div></ytd-watch-flexy>
+<h1></h1><h1>Night Ferry, the whole film</h1>
+<button data-is="later" aria-label="Watch later">Watch later</button>
+<yt-lockup-view-model><a href="/watch?v=aaaaaaaaa02"><img alt=""><badge-shape><div>9:57</div></badge-shape></a><h3><a href="/watch?v=aaaaaaaaa02">Beside it</a></h3><yt-content-metadata-view-model><span>Someone</span><span>21m views</span></yt-content-metadata-view-model></yt-lockup-view-model>
+<yt-lockup-view-model><h3><a href="/watch?v=aaaaaaaaa01">Night Ferry, the whole film</a></h3></yt-lockup-view-model>
+<script>
+  // The parts of YouTube's own player that Foyer uses.
+  const P = document.querySelector('#movie_player'), text = [{ languageCode: 'en', kind: 'asr', name: { simpleText: 'English (auto-generated)' } }, { languageCode: 'en', name: { simpleText: 'English' } }, { languageCode: 'fr', name: { runs: [{ text: 'French' }] } }];
+  const sound = [{ id: '251;a', Ub: { name: 'English original', id: 'en.4' } }, { id: '251;b', Ub: { name: 'Hindi', id: 'hi.3' } }]; let on = null, loaded = false, s = sound[0];
+  Object.assign(P, { getPlayerResponse: () => ({ captions: { playerCaptionsTracklistRenderer: { captionTracks: text } } }), isSubtitlesOn: () => !!on, loadModule() { setTimeout(() => { loaded = true; }, 120); },
+    getOption: (m, what) => !loaded ? undefined : what === 'tracklist' ? text.map(({ name, ...t }) => ({ ...t, kind: t.kind || '' })) : on || {}, setOption(m, what, t) { if (loaded) on = t.languageCode ? t : null; },
+    getAvailableAudioTracks: () => sound, getAudioTrack: () => s, setAudioTrack(t) { s = t; } });
+  navigator.mediaSession.metadata = new MediaMetadata({ title: 'Night Ferry, the whole film', artist: 'Harbour Films' });
+</script>
+</body></html>

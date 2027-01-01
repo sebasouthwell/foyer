@@ -60,6 +60,8 @@ public partial class MainWindow : IHost
         if (v is { Service: null, Core: { } tab }) return new { player, page = new { url = tab.Source, title = tab.DocumentTitle } };
         if (v?.Service is not { Module: null }) v = null;
         var i = v?.Playing ?? (v?.Episode != null ? v.EpisodeShow : null) ?? v?.Opened;
+        // A video that is in no catalogue has only its address.
+        if (i == null && v is { Service: { VideoIn: not null } s, Core: { } at } && s.Video(at.Source) != null) return new { player, service = s.Id, page = new { url = Service.Place(s, at.Source), title = PageTitle(v), picture = s.PictureOf(at.Source) } };
         return new { player, service = v?.Service?.Id, item = i is { Kind: "film" or "tv" } ? new { i.Key, i.Kind, i.Title, i.Year, i.Poster } : null };
     }
     async Task<string?> IHost.Open(Item item, string service, string? episode, bool play)

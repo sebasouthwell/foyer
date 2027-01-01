@@ -3,6 +3,7 @@
 let about = null;
 const newer = () => about?.found && !about.own ? about.found : null;
 const extraNews = () => (meta.importNews || []).length > 0; // something added from GitHub has a newer version
+const extraNewer = () => (meta.extras || []).find(x => x.newer); // an optional extra that came with an older Foyer
 /* The bell beside the window's buttons: only there when something has a newer version. Pressing it says what,
    and pressing that leads to where it is updated. */
 function since(date) {
@@ -10,14 +11,14 @@ function since(date) {
   return ago <= 0 ? say('today') : ago === 1 ? say('yesterday') : ago < 7 ? say`${ago} days ago` : say`on ${d.toLocaleDateString(locale, { day: 'numeric', month: 'long' })}`;
 }
 function drawBell() {
-  const b = $('#bell'), f = newer(), extra = extraNews(), says = f ? say`Foyer ${f.version} is out` : say('Something you added has a newer version');
-  b.hidden = !f && !extra; if (b.hidden) return;
+  const b = $('#bell'), f = newer(), own = extraNewer(), extra = extraNews(), says = f ? say`Foyer ${f.version} is out` : own ? say`${say(own.name)} ${own.version} is ready` : say('Something you added has a newer version');
+  b.hidden = !f && !own && !extra; if (b.hidden) return;
   b.title = says; b.setAttribute('aria-label', says); 
   b.onclick = e => {
-    const tab = f ? 'about' : 'added';
+    const tab = f ? 'about' : own ? 'extras' : 'added';
     if (e.detail === 0) return openSettings(tab); // from the keyboard or a controller, which could not reach the message
     const at = b.getBoundingClientRect(), title = f ? say`Foyer ${f.version} was released ${f.released ? since(f.released) : say('recently')}` : says;
-    send('news', { title, text: say(f ? 'See what is new and update' : 'See which, and update it'), tab, right: at.right, top: at.bottom + 4 });
+    send('news', { title, text: say(f ? 'See what is new and update' : own ? 'You have an older one. See it and update' : 'See which, and update it'), tab, right: at.right, top: at.bottom + 4 });
   };
 }
 function aboutLines(toggle) {

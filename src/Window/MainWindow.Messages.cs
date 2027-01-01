@@ -25,7 +25,7 @@ public partial class MainWindow
         imports = Imports.All, skin = Skins.Now, skins = Skins.List(), importsRestart = Imports.NeedsRestart, extras = Extras.List(_modules), importNews = Imports.News, importTrouble = Imports.Trouble,
     });
 
-    static object ForScreen(Service s, string pictures = "https://foyer-pictures.example") => new { s.Id, Name = Say(s.Name), icon = Icons.For(s, pictures), ownIcon = Icons.IsOwn(s.Id), iconBack = Icons.IsOwn(s.Id) ? null : s.IconBack, search = s.Search != "", s.Module, wholeShow = s.WholeShow, note = s.SignOutNote };
+    static object ForScreen(Service s, string pictures = "https://foyer-pictures.example") => new { s.Id, Name = Say(s.Name), icon = Icons.For(s, pictures), ownIcon = Icons.IsOwn(s.Id), iconBack = Icons.IsOwn(s.Id) ? null : s.IconBack, search = s.Search != "", paste = s.PasteLink?[0], s.Module, wholeShow = s.WholeShow, note = s.SignOutNote };
 
     void PushState()
     {
@@ -66,7 +66,7 @@ public partial class MainWindow
             case "ready": PushSettings(); Each(m => m.ScreensReady()); PushLibrary(); PushState(); PushControllers(); PushAbout(); _screensReady.TrySetResult(); Link.Register(_store.Settings.Links); break;
             case "module": if (_modules.Find(x => x.Id == S("id")) is { } to) await to.Message(S("act") ?? "", m); break;
             case "service": await OpenService(Services.Get(S("id"))!); break;
-            case "serviceHome": await OpenService(Services.Get(S("id"))!, Services.Get(S("id"))!.Home); break;
+            case "serviceHome": { var s = Services.Get(S("id"))!; await OpenService(s, s.PasteLink == null ? s.Home : null); break; }
             case "serviceSearch":
                 { var s = Services.Get(S("id"))!; await OpenService(s, s.Search + Uri.EscapeDataString(S("q") ?? "")); break; }
             case "signIn": { var s = Services.Get(S("id"))!; await OpenService(s, s.SignIn); break; }
@@ -74,6 +74,7 @@ public partial class MainWindow
             case "screen": Show(null, S("id") ?? "home"); break;
             case "return": if (_last != null) Show(_last); break;
             case "web": if (S("url") is { } u) await OpenUrl(u); else GoWeb(); break;
+            case "videos": Post(new { type = "videos", q = S("q"), found = await FindVideos(S("q")) }); break;
             case "webSearch": await OpenUrl("https://www.google.com/search?q=" + Uri.EscapeDataString(S("q") ?? "")); break;
             case "newTab": NewTabPage(); break;
             case "tab": if (_tabs.Find(t => t.Id == S("id")) is { } t1) Show(t1); break;

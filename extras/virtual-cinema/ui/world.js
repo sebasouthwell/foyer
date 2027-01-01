@@ -71,7 +71,7 @@ const CinemaWorld = (() => {
       const pos = [], nor = [], uv = [], col = [], idx = [], fit = look === 'crate';
       const face = (p, n, u, own) => { // p: four corners, counted round
         const E = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), I = Math.max(1, Math.ceil(E(p[0], p[1]) / CELL)), J = Math.max(1, Math.ceil(E(p[0], p[3]) / CELL)), lo = [0, 1, 2].map(k => Math.min(p[0][k], p[2][k]) - REACH), hi = [0, 1, 2].map(k => Math.max(p[0][k], p[2][k]) + REACH);
-        const near = solids.filter(q => q !== own && q.x0 < hi[0] && q.x1 > lo[0] && q.y0 < hi[1] && q.y1 > lo[1] && q.z0 < hi[2] && q.z1 > lo[2] && (n[0] * (n[0] > 0 ? q.x1 - p[0][0] : q.x0 - p[0][0]) + n[1] * (n[1] > 0 ? q.y1 - p[0][1] : q.y0 - p[0][1]) + n[2] * (n[2] > 0 ? q.z1 - p[0][2] : q.z0 - p[0][2])) > .02), b = pos.length / 3;
+        const near = solids.filter(q => q !== own && q.door == null && q.x0 < hi[0] && q.x1 > lo[0] && q.y0 < hi[1] && q.y1 > lo[1] && q.z0 < hi[2] && q.z1 > lo[2] && (n[0] * (n[0] > 0 ? q.x1 - p[0][0] : q.x0 - p[0][0]) + n[1] * (n[1] > 0 ? q.y1 - p[0][1] : q.y0 - p[0][1]) + n[2] * (n[2] > 0 ? q.z1 - p[0][2] : q.z0 - p[0][2])) > .02), b = pos.length / 3;
         for (let j = 0; j <= J; j++) for (let i = 0; i <= I; i++) { const s = i / I, t = j / J, v = [0, 1, 2].map(k => p[0][k] + (p[1][k] - p[0][k]) * s + (p[3][k] - p[0][k]) * t), a = near.length ? open(v[0], v[1], v[2], n, near) : 1; pos.push(...v); nor.push(...n); uv.push(u[0][0] + (u[1][0] - u[0][0]) * s + (u[3][0] - u[0][0]) * t, u[0][1] + (u[1][1] - u[0][1]) * s + (u[3][1] - u[0][1]) * t); col.push(a, a, a); }
         for (let j = 0; j < J; j++) for (let i = 0; i < I; i++) { const q = b + j * (I + 1) + i; idx.push(q, q + 1, q + I + 2, q, q + I + 2, q + I + 1); }
       };
@@ -105,7 +105,7 @@ const CinemaWorld = (() => {
     const scene = new T.Scene(), mats = looks(c), U = R.UP; scene.background = new T.Color(mix(c.night, '#000000', .8));
     const floors = build(R.solids, mats, scene);
     const P = pieces(scene), B = (x, y, z) => new T.BoxGeometry(x, y, z), lit = (color, k = 1) => new T.MeshBasicMaterial({ color: new T.Color(color).multiplyScalar(k) });
-    const warm = lit(mix('#ffd9a0', c.bulb, .35), 3.6), accent = lit(c.bulb, 2), cool = lit(mix('#7ad7ff', c.bulb, .15), 2.8), glow = glowPaint();
+    const lampy = () => lit(mix('#ffd9a0', c.bulb, .35), 3.6), cold = () => lit(mix('#7ad7ff', c.bulb, .15), 2.8), warm = lampy(), warmLobby = lampy(), coolArena = cold(), halos = { lobby: [] }, accent = lit(c.bulb, 2), cool = cold(), glow = glowPaint();
     const halo = (x, y, z, size, color, k = .35) => { const s = new T.Sprite(new T.SpriteMaterial({ map: glow, color, transparent: true, opacity: k * .45, blending: T.AdditiveBlending, depthWrite: false })); s.position.set(x, y, z); s.scale.setScalar(size); scene.add(s); return s; };
 
     /* ---- seats: one of each part, many times ---- */
@@ -139,35 +139,76 @@ const CinemaWorld = (() => {
     const white = new T.MeshStandardMaterial({ color: '#f3ede2', roughness: .7 }); for (let i = 0; i < 6; i++) { P.put(i % 2 ? white : mats.seat, new T.CylinderGeometry(.13, .09, .26, 32), .3 + i * .33, U + 1.3, 21.3 + (i % 3) * .16); }
     for (let r = 0; r < 3; r++) for (let i = 0; i < 12; i++) P.put([mats.seat, mats.gold, white, mats.sofa][(i * 7 + r * 3) % 4], B(.24, .3 + (i % 3) * .06, .18), -2.2 + i * .4, U + .55 + r * .68, 24.26);
     for (const s of R.solids.filter(s => s.look === 'arcade')) { const z = (s.z0 + s.z1) / 2, i = Math.round(z), col = [lit(c.bulb, 1.3), lit('#63c7f0', 1.3), lit('#ff5f8a', 1.4)][i % 3]; P.put(mats.dark, B(.5, .1, .84), -10.85, U + .98, z); P.put(col, B(.02, .55, .68), -10.985, U + 1.42, z); P.put(col, B(.02, .2, .8), -10.985, U + 1.79, z); P.put(mats.seat, new T.SphereGeometry(.045, 20, 14), -10.7, U + 1.16, z - .2); P.put(mats.dark, new T.CylinderGeometry(.015, .015, .12), -10.7, U + 1.08, z - .2); halo(-10.7, U + 1.45, z, 1.5, col.color, .28); }
+    // filled buckets, to take away
+    const buckets = [-1.45, -1.17, -.89, -.61].map((x, i) => { const b = CinemaPopcorn.bucket(); b.position.set(x, U + 1.27, 21.3 + (i % 2) * .22); b.rotation.y = i * 1.1; scene.add(b); return b; });
     // pictures of no film in particular
     const art = [['#16324f', '#f4b860', 0], ['#4a1942', '#ff8fa3', 1], ['#123c35', '#9be8c4', 2], ['#3d1f14', '#ffcf87', 3]];
     const posters = [[-4.7, 10.47, 0], [-2.35, 10.47, 0], [2.35, 10.47, 0], [4.7, 10.47, 0]];
-    posters.forEach(([x, z, ry], i) => { const [a, b, k] = art[i], t = paint(300, 440, (g, w, h) => { const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, a); s.addColorStop(1, mix(a, b, .5)); g.fillStyle = s; g.fillRect(0, 0, w, h); g.fillStyle = b;
+    const frames = []; posters.forEach(([x, z, ry], i) => { const [a, b, k] = art[i], t = paint(300, 440, (g, w, h) => { const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, a); s.addColorStop(1, mix(a, b, .5)); g.fillStyle = s; g.fillRect(0, 0, w, h); g.fillStyle = b;
         if (k === 0) { g.beginPath(); g.arc(150, 170, 74, 0, 7); g.fill(); g.fillStyle = a; for (let y = 180; y < 260; y += 13) g.fillRect(60, y, 180, 3 + (y - 180) / 10); g.fillStyle = mix(a, '#000000', .5); g.beginPath(); g.moveTo(0, 440); g.lineTo(0, 330); g.lineTo(90, 250); g.lineTo(170, 330); g.lineTo(230, 280); g.lineTo(300, 340); g.lineTo(300, 440); g.fill(); }
         if (k === 1) { for (let n = 0; n < 9; n++) { g.globalAlpha = .15 + n * .09; g.beginPath(); g.ellipse(150, 200, 130 - n * 14, 150 - n * 17, n * .2, 0, 7); g.fill(); } g.globalAlpha = 1; }
         if (k === 2) { for (let n = 0; n < 60; n++) g.fillRect(Math.random() * w, Math.random() * 300, 2, 2); g.beginPath(); g.arc(210, 110, 42, 0, 7); g.fill(); g.fillStyle = mix(a, '#000000', .45); g.beginPath(); g.moveTo(120, 420); g.lineTo(140, 190); g.lineTo(150, 130); g.lineTo(160, 190); g.lineTo(180, 420); g.fill(); g.fillRect(0, 400, w, 40); }
         if (k === 3) { for (let n = 0; n < 7; n++) { g.fillStyle = n % 2 ? b : mix(b, a, .5); g.beginPath(); g.moveTo(150, 210); g.arc(150, 210, 150, n * .9, n * .9 + .45); g.fill(); } g.fillStyle = a; g.beginPath(); g.arc(150, 210, 46, 0, 7); g.fill(); }
         g.fillStyle = '#fff'; g.globalAlpha = .9; g.fillRect(60, 356, 180, 12); g.globalAlpha = .5; g.fillRect(90, 380, 120, 5); g.fillRect(80, 392, 140, 5); });
-      const m = new T.Mesh(new T.PlaneGeometry(1.5, 2.2), new T.MeshStandardMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: .45, roughness: .4 })); m.position.set(x, U + 2, z); m.rotation.y = ry; scene.add(m); P.put(mats.gold, B(1.68, 2.38, .06), x, U + 2, 10.42); });
-    for (const [x, z] of [[-6, 14], [6, 14], [-6, 20], [6, 20], [0, 16.5]]) { P.put(mats.gold, new T.TorusGeometry(.62, .035, 16, 64), x, U + 4.2, z, Math.PI / 2); P.put(warm, new T.CylinderGeometry(.5, .5, .09, 48), x, U + 4.24, z); P.put(mats.gold, new T.CylinderGeometry(.02, .02, .55), x, U + 4.52, z); halo(x, U + 4.1, z, 3.4, '#ffc987', .28); }
+      const m = new T.Mesh(new T.PlaneGeometry(1.5, 2.2), new T.MeshStandardMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: .45, roughness: .4 })); m.position.set(x, U + 2, z); m.rotation.y = ry; scene.add(m); frames.push({ m, own: t }); P.put(mats.gold, B(1.68, 2.38, .06), x, U + 2, 10.42); });
+    for (const [x, z] of [[-6, 14], [6, 14], [-6, 20], [6, 20], [0, 16.5]]) { P.put(mats.gold, new T.TorusGeometry(.62, .035, 16, 64), x, U + 4.2, z, Math.PI / 2); P.put(warmLobby, new T.CylinderGeometry(.5, .5, .09, 48), x, U + 4.24, z); P.put(mats.gold, new T.CylinderGeometry(.02, .02, .55), x, U + 4.52, z); halos.lobby.push(halo(x, U + 4.1, z, 3.4, '#ffc987', .28)); }
     for (let i = 0; i < 4; i++) { const x = 3.9 + i * 1.2; P.put(mats.gold, new T.CylinderGeometry(.035, .035, 1, 24), x, U + .5, 18.6); P.put(mats.gold, new T.CylinderGeometry(.17, .19, .05, 40), x, U + .03, 18.6); P.put(mats.gold, new T.SphereGeometry(.06, 10, 8), x, U + 1.03, 18.6); if (i < 3) P.put(mats.seat, new T.TorusGeometry(.6, .03, 14, 48, Math.PI), x + .6, U + .98, 18.6, 0, 0, Math.PI); }
 
     /* ---- the arena ---- */
-    for (let i = 0; i < 4; i++) { const z = 11 + i * 5.3; P.put(cool, B(20, .07, .12), 24, U + 6.6, z); } for (const [x, z, w, d] of [[24, 8.06, 23.4, .04], [24, 29.94, 23.4, .04]]) P.put(accent, B(w, .08, d), x, U + 3.2, z); P.put(accent, B(.04, .08, 21.8), 35.95, U + 3.2, 19);
+    for (let i = 0; i < 4; i++) { const z = 11 + i * 5.3; P.put(coolArena, B(20, .07, .12), 24, U + 6.6, z); } for (const [x, z, w, d] of [[24, 8.06, 23.4, .04], [24, 29.94, 23.4, .04]]) P.put(accent, B(w, .08, d), x, U + 3.2, z); P.put(accent, B(.04, .08, 21.8), 35.95, U + 3.2, 19);
     P.put(accent, B(6.04, .05, .05), 24, U + 1.48, 16.5); P.put(accent, B(6.04, .05, .05), 24, U + 1.48, 21.5);
+
+    /* ---- frames around the doorways, and the doors: two leaves each, with a window and a brass bar ---- */
+    const leaf = (w, h, steel) => { // its hinge is at x = 0 and it reaches to x = w
+      const g = new T.Group(), by = new Map(), put = (m, W, H, D, x, y, z = 0) => { const b = tint(new T.RoundedBoxGeometry(W, H, D, 2, Math.min(W, H, D) * .2)).translate(x, y, z); (by.get(m) || by.set(m, []).get(m)).push(b); }, body = steel ? mats.deck : mats.counter, a = w * .36, b = w * .64, lo = h * .5, hi = h * .76, D = .07;
+      put(body, a - .01, h - .03, D, a / 2 + .01, h / 2); put(body, w - b - .01, h - .03, D, (w + b) / 2 - .01, h / 2); put(body, b - a + .03, lo, D, w / 2, lo / 2 + .01); put(body, b - a + .03, h - hi - .02, D, w / 2, (h + hi) / 2 - .01); // what is left open in the middle is the window
+      for (const z of [-1, 1]) { for (const [W, H, x, y] of [[.035, hi - lo + .07, a, (lo + hi) / 2], [.035, hi - lo + .07, b, (lo + hi) / 2], [b - a, .035, w / 2, lo], [b - a, .035, w / 2, hi]]) put(mats.gold, W, H, .02, x, y, z * .04); put(steel ? mats.barrier : mats.gold, w * .78, .24, .012, w / 2, .16, z * .04); put(mats.gold, .035, h * .2, .035, w - .11, h * .4, z * .085); for (const y of [.31, .49]) put(mats.gold, .03, .03, .06, w - .11, h * y, z * .06); }
+      for (const [m, all] of by) { const e = new T.Mesh(T.mergeGeometries(all), m); e.castShadow = e.receiveShadow = true; g.add(e); } return g;
+    };
+    const doors = R.DOORS.map((d, n) => { const long = d.along === 'x', all = new T.Group(); all.position.set(d.x, U, d.z); if (!long) all.rotation.y = Math.PI / 2; scene.add(all);
+      const two = [-1, 1].map(s => { const pivot = new T.Group(), l = leaf(d.w / 2 - .003, d.h, n === 2); pivot.position.x = s * d.w / 2; if (s > 0) l.scale.x = -1; pivot.add(l); all.add(pivot); return pivot; });
+      for (const s of [-1, 1]) for (const q of [-1, 1]) { const at = (a, b) => long ? [d.x + a, d.z + b] : [d.x + b, d.z + a]; let [x, z] = at(s * (d.w / 2 + .05), q * .22); P.put(mats.gold, long ? B(.1, d.h + .1, .05) : B(.05, d.h + .1, .1), x, U + d.h / 2 + .05, z); if (s > 0) { [x, z] = at(0, q * .22); P.put(mats.gold, long ? B(d.w + .2, .1, .05) : B(.05, .1, d.w + .2), x, U + d.h + .05, z); } }
+      return { two, open: 0, d }; });
+    /* ---- the panels for the lights ---- */
+    const panels = R.SWITCHES.map(s => { const c2 = document.createElement('canvas'); c2.width = 180; c2.height = 250; const map = new T.CanvasTexture(c2); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8; const m = new T.Mesh(new T.PlaneGeometry(R.PANEL.w, R.PANEL.h), new T.MeshBasicMaterial({ map, toneMapped: false })); m.position.set(s.x + Math.sin(s.turn) * .022, s.y, s.z + Math.cos(s.turn) * .022); m.rotation.y = s.turn; scene.add(m);
+      P.put(mats.gold, new T.RoundedBoxGeometry(R.PANEL.w + .04, R.PANEL.h + .04, .03, 2, .012), s.x, s.y, s.z + 0, 0, s.turn); return { s, c: c2, map, key: '' }; });
+    function drawPanel(p, v, auto, on) { // left the dimmer, right the switch. on: 'dim', 'switch' or null, whichever is looked at
+      const key = [v.toFixed(2), auto, on].join(); if (key === p.key) return; p.key = key; const g = p.c.getContext('2d'); g.fillStyle = mix(c.night, '#000000', .35); g.fillRect(0, 0, 180, 250); g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = mix(c.night, '#000000', .7); g.beginPath(); g.roundRect(42, 26, 14, 198, 7); g.fill(); const y = 224 - 198 * v; g.fillStyle = c.bulb; g.globalAlpha = .35 + .65 * v; g.beginPath(); g.roundRect(42, y, 14, 224 - y, 7); g.fill(); g.globalAlpha = 1; for (let i = 0; i <= 4; i++) { g.fillStyle = c.mist; g.fillRect(66, 25 + i * 49.5, 10, 2); } g.fillStyle = on === 'dim' ? c.bulb : c.paper; g.beginPath(); g.roundRect(24, Math.min(212, Math.max(14, y - 12)), 50, 24, 8); g.fill();
+      const lit2 = v > .1; g.fillStyle = mix(c.velvet, '#000000', .25); g.beginPath(); g.roundRect(100, 60, 60, 124, 12); g.fill(); g.fillStyle = on === 'switch' ? c.bulb : mix(c.paper, '#000000', .1); g.beginPath(); g.roundRect(106, lit2 ? 66 : 122, 48, 56, 9); g.fill(); g.fillStyle = c.night; if (lit2) g.fillRect(128, 80, 4, 28); else { g.lineWidth = 4; g.strokeStyle = c.night; g.beginPath(); g.arc(130, 150, 12, 0, 7); g.stroke(); }
+      if (auto) { g.fillStyle = c.bulb; g.font = '700 26px "Segoe UI",system-ui,sans-serif'; g.fillText('A', 130, 214); } p.map.needsUpdate = true;
+    }
 
     P.done();
     /* ---- light ---- */
-    scene.add(new T.HemisphereLight(mix('#cfd6ff', c.paper, .3), mix(c.velvet, '#000000', .3), .5));
+    const sky = new T.HemisphereLight(mix('#cfd6ff', c.paper, .3), mix(c.velvet, '#000000', .3), .5); scene.add(sky);
     const lamp = (color, k, x, y, z, far) => { const l = new T.PointLight(color, k, far, 1.4); l.position.set(x, y, z); scene.add(l); return l; };
     const house = [lamp('#ffb877', 34, 0, 8.4, -3, 22), lamp('#ffb877', 26, 0, 8.6, 6, 18)];
-    lamp('#ffd2a0', 6.5, -6, U + 3.8, 17, 17); lamp('#ffd2a0', 6.5, 6, U + 3.8, 17, 17);
-    lamp('#a9dcff', 15, 18, U + 6, 19, 24); lamp('#a9dcff', 15, 30, U + 6, 19, 24);
+    const inLobby = [lamp('#ffd2a0', 6.5, -6, U + 3.8, 17, 17), lamp('#ffd2a0', 6.5, 6, U + 3.8, 17, 17)];
+    const inArena = [lamp('#a9dcff', 15, 18, U + 6, 19, 24), lamp('#a9dcff', 15, 30, U + 6, 19, 24)];
     const sun = new T.DirectionalLight('#ffe4c0', 4.6); scene.add(sun, sun.target); // soft light from straight above, which casts the shadows
     const beam = lamp('#b9c9ff', 0, 0, 4.5, S.z + 4, 24);
     let dim = 1; // the house lights go down while something plays, and the screen lights the room instead
-    return { scene, glow, mats, mix, paint, sun, floors,
-      tick(dt, dark, time, inHall) { dim += ((dark ? .1 : 1) - dim) * (1 - Math.exp(-dt * 1.2)); const s = inHall ? .25 + 2.9 * dim : 4.6; sun.intensity += (s - sun.intensity) * (1 - Math.exp(-dt * 2)); scene.environmentIntensity = inHall ? .06 + .34 * dim : .3; house[0].intensity = 34 * dim; house[1].intensity = 26 * dim; beam.intensity = (1 - dim) * (24 + 5 * Math.sin(time * 1.7) + 3 * Math.sin(time * 4.3 + 1)); } };
+    const full = new Map([warm, warmLobby, coolArena, wash].map(m => [m, m.color.clone()])), is = { hall: 1, lobby: 1, arena: 1 }, glowing = (m, k) => m.color.copy(full.get(m)).multiplyScalar(.03 + .97 * k); let lamps = 1;
+    /* What plays hangs in the frames. art: { picture, title, wide, now }, or null for the ones that are always here. A wide picture gets the title under it. */
+    function posters2(art) {
+      frames.forEach((f, i) => { const was = f.m.material.map, band = i === 0 || i === 3; let t = f.own;
+        if (art) t = paint(600, 880, (g, w, h) => {
+          g.fillStyle = c.night; g.fillRect(0, 0, w, h); const p = art.picture, H = art.wide ? 500 : h, k = Math.max(w / p.width, H / p.height), W2 = w / k, H2 = H / k; g.drawImage(p, (p.width - W2) / 2, (p.height - H2) / 2, W2, H2, 0, 0, w, H); g.textAlign = 'center'; g.textBaseline = 'middle';
+          if (art.wide) { let size = 62, lines; do { g.font = `700 ${size}px Georgia,serif`; lines = ['']; for (const word of art.title.split(/\s+/)) { const s = (lines.at(-1) + ' ' + word).trim(); if (g.measureText(s).width < w - 70 || !lines.at(-1)) lines[lines.length - 1] = s; else lines.push(word); } size -= 4; } while (lines.length > 4 && size > 26); g.fillStyle = c.paper; lines.slice(0, 5).forEach((l, n, all) => g.fillText(l, w / 2, 660 + (n - (all.length - 1) / 2) * (size + 14), w - 50)); }
+          if (band) { g.fillStyle = mix(c.night, '#000000', .3); g.fillRect(0, h - 92, w, 92); g.fillStyle = c.bulb; g.fillRect(0, h - 96, w, 5); g.font = '700 44px Georgia,serif'; g.fillText(art.now, w / 2, h - 44, w - 40); }
+        });
+        f.m.material.map = f.m.material.emissiveMap = t; f.m.material.needsUpdate = true; if (was !== f.own && was !== t) was.dispose(); });
+    }
+    return { frames, posters: posters2, buckets, doors, panels, get dim() { return dim; }, is, scene, glow, mats, mix, paint, sun, floors,
+      /* set: the doors and lights, see tidy in rules.js. on: the panel that is looked at. */
+      tick(dt, dark, time, room, set, on) {
+        const own = set.light.hall, slow = own == null ? 1.2 : 5; dim += ((own ?? (dark ? .1 : 1)) - dim) * (1 - Math.exp(-dt * slow)); lamps += ((own ?? 1) - lamps) * (1 - Math.exp(-dt * 5)); // by themselves the lamps on the walls stay lit during a film
+        for (const k of ['lobby', 'arena']) is[k] += (set.light[k] - is[k]) * (1 - Math.exp(-dt * 5)); is.hall = dim; glowing(warm, lamps); glowing(wash, lamps); glowing(warmLobby, is.lobby); glowing(coolArena, is.arena); for (const h of halos.lobby) h.material.opacity = .28 * .45 * is.lobby;
+        inLobby.forEach(l => { l.intensity = 6.5 * is.lobby; }); inArena.forEach(l => { l.intensity = 15 * is.arena; });
+        for (const [n, q] of doors.entries()) { const to = set.doors[n] ? 1 : 0; if (q.open !== to) q.open = Math.abs(to - q.open) < .002 ? to : q.open + (to - q.open) * (1 - Math.exp(-dt * 6)); q.two[0].rotation.y = -q.d.swing * q.open * 1.66; q.two[1].rotation.y = q.d.swing * q.open * 1.66; }
+        for (const [n, p] of panels.entries()) { const v = set.light[p.s.room]; drawPanel(p, v ?? (dark ? .1 : 1), v === null, on?.n === n ? on.u < .5 ? 'dim' : 'switch' : null); }
+        const inHall = room === 'hall', k = is[room], s = inHall ? .05 + 3.1 * dim : .1 + 4.5 * k; sun.intensity += (s - sun.intensity) * (1 - Math.exp(-dt * 4)); scene.environmentIntensity = inHall ? .03 + .37 * dim : .03 + .27 * k; sky.intensity = .12 + .38 * (inHall ? Math.max(dim, lamps * .6) : k); house[0].intensity = 34 * dim; house[1].intensity = 26 * dim; beam.intensity = (1 - dim) * (24 + 5 * Math.sin(time * 1.7) + 3 * Math.sin(time * 4.3 + 1)); } };
   }
   return { make };
 })();

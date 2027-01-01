@@ -6,7 +6,7 @@ Foyer is a Windows app that puts several streaming services and a web browser be
 
 | Area | What you get |
 | --- | --- |
-| Services | Netflix, Prime Video, Disney+, Crunchyroll, BBC iPlayer, ITVX and Channel 4 |
+| Services | Netflix, Prime Video, Disney+, Crunchyroll, BBC iPlayer, ITVX, Channel 4; and YouTube by pasting a link |
 | Search | One search across films, TV shows and the web, with results grouped by series |
 | Home | Saved titles, recently opened titles, popular titles, and each service’s own lists |
 | Episodes | Seasons and episodes listed in Foyer, with a resume option |
@@ -102,6 +102,7 @@ Everything is in `%LOCALAPPDATA%\Foyer`:
 | Wikidata | Grouping titles into series; receives IMDb ids |
 | Cloudflare trace page | Finding which country the PC appears to be in |
 | The services' own sites | Their icons, kept on this PC |
+| YouTube's API | Videos for a search your services have nothing for, only with a key of your own; receives the search. Pictures of videos come from `i.ytimg.com` |
 | GitHub | The latest version of Foyer and of apps added from there, once a day, which can be turned off; and the installer when you press Update |
 
 ## Local API

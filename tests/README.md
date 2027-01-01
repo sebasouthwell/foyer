@@ -8,8 +8,9 @@
 | `WatchedTests.cs` | Which addresses may not replace a page that is playing something |
 | `PairingTests.cs` | The phone remote: codes, wrong codes, refusals, and that nothing answers before pairing |
 | `ImportTests.cs` | Apps added from GitHub or a file: how they may be packed, and what is refused |
-| `ExtrasTests.cs` | The list of optional extras, and the virtual cinema's rules: walls, steps, seats and darts |
+| `ExtrasTests.cs` | The list of optional extras, and the virtual cinema's rules: walls, steps, seats, doors, switches and darts |
 | `WordTests.cs` | That every text is in `languages/en.json`, French is complete, and `{0}` is where it should be. `tools/words.ps1` brings the files up to date |
+| `YouTubeTests.cs` | Pasted links: which are videos, and what they open; and what YouTube's search answers |
 | `PageTests.cs` | Buttons, players, episodes, profile questions and rows on the pages in `pages/` |
 
 ## Pages
@@ -31,6 +32,7 @@ To add one, open the real page in Edge's developer tools and copy the elements t
 | `reopen` | What Play presses once the stream was closed during a pause, which `#closed` on the page stands for |
 | `length`, `position`, `note` | What the player says |
 | `advert`, `break` | Whether what plays counts as an advert, and whether a video of 30 seconds that comes after it does |
+| `real` | What is pressed as a key when a person asks to skip, where the site takes it from nobody else |
 | `subtitles`, `audio` | What there is to choose. The last one is then chosen |
 | `episode` | `season` and `title` to look for, and what it should `press` in the end |
 | `ask` | The question about a profile or PIN |

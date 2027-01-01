@@ -105,6 +105,9 @@ public class Manifest
             if (m.Class != null || m.Settings.Count > 0) throw Bad("a service cannot have \"class\" or \"settings\"; those are for modules");
             if (!Services.IsWeb(s.Home) || s.Hosts.Length == 0 || s.Hosts.Any(h => !h.Contains('.') || h.Contains('/'))) throw Bad("\"service\" needs a home address, and hosts such as example.com");
             if (s.IconBack != null && !Regex.IsMatch(s.IconBack, "^#[0-9a-fA-F]{6}$")) throw Bad("\"iconBack\" must be a colour such as #000000");
+            if (s.VideoIn != null && !Pattern(s.VideoIn)) throw Bad("\"videoIn\" must be a pattern with one group, such as [?&]v=(\\w+)");
+            if (s.Picture != null && !(s.Picture.StartsWith("https://") && s.Picture.Contains("{id}") && s.VideoIn != null)) throw Bad("\"picture\" must be an https address with {id} in it, and needs \"videoIn\"");
+            if (s.PasteLink != null && (s.PasteLink.Length != 2 || !Compiles(s.PasteLink[0]) || !s.PasteLink[1].StartsWith("https://"))) throw Bad("\"pasteLink\" must be a pattern and the https address it becomes");
             if (s.Id != "" || s.Name != "" || s.Module != null) throw Bad("id and name belong at the top of foyer.json, not in \"service\"");
             if ((s.Player.Count > 0 || File.Exists(Path.Combine(dir, "player.js")) || File.Exists(Path.Combine(dir, "episodes.js"))) && !m.Needs.Contains("pages")) throw Bad(Undeclared("pages"));
         }
@@ -123,6 +126,8 @@ public class Manifest
         }
         return m;
     }
+    static bool Compiles(string p) { try { _ = new Regex(p); return true; } catch (ArgumentException) { return false; } }
+    static bool Pattern(string p) { try { return new Regex(p).GetGroupNumbers().Length == 2; } catch (ArgumentException) { return false; } }
     public static string FolderOf(string kind) => kind switch { "service" => "services", "skin" => "skins", _ => "modules" };
     static string Undeclared(string use) => $"it {Uses[use].Says}, so \"uses\" must have \"{use}\"";
 

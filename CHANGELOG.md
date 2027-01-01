@@ -2,6 +2,18 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.5.0
+
+- **New**: watch YouTube by pasting a link. Press YouTube in the side menu or on the phone and paste it, or paste it straight into the search box. It fills the screen, and the phone remote can pause, seek, skip adverts and change subtitles and spoken language. It works in a Watch together party too. Nothing is read from YouTube's pages.
+- YouTube only takes its Skip button from a person, so Foyer does not press it by itself there. Press Skip in Foyer or on the phone.
+- **New**: when your services do not have what you search for, videos from YouTube are listed below, on the PC and the phone. This uses YouTube's own search and needs a free key of yours, in Settings > Your services. Nothing is asked without one.
+- The welcome tour now tells about watch parties, and offers the 3D cinema there.
+- **Virtual cinema 1.2.0**: doors to the screen and the arena that open and shut. Every room has a light switch with a dimmer, and L changes the lights from your seat. In the screen room they can also follow the film, as before. Everyone in the party sees the same.
+- **Virtual cinema 1.2.0**: take a bucket of popcorn at the counter in the lobby. Eat it, or throw it in the air.
+- **Virtual cinema 1.2.0**: someone who is in the menu, or out choosing what to watch, has "Browsing" over their head.
+- **Virtual cinema 1.2.0**: the posters in the lobby are those of what is playing.
+- When there is a newer version of an extra you have, the bell now says so. If you have the cinema already, press Update next to it in Settings > Extras, then close Foyer and open it again. Foyer's own updates do not update extras.
+
 ## 1.4.0
 
 - **New**: parties without any relay. When you start one, choose a short code, which uses public relays to find each other as before, or Foyer codes: each friend gets a code of their own and sends one back. A party can also have a password. To join one with either, your friends need this version too.

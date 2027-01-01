@@ -48,7 +48,7 @@ A **skin** (`skins/<id>/`) is only a look, for the PC and the phone together. Se
 | `description` | Yes | One line, up to 200 characters |
 | `uses` | If any | What it needs or touches: see below |
 | `author`, `homepage` | No | Who made it, and a web address about it |
-| `service` | For a service | `home` and `hosts` are needed. The rest is described in `foyer.schema.json`. Do not put logos in the folder: Foyer takes the icon from the site itself, and `iconBack` sets the colour behind a see-through one, or `noIcon` keeps to a letter |
+| `service` | For a service | `home` and `hosts` are needed. The rest is described in `foyer.schema.json`. Do not put logos in the folder: Foyer takes the icon from the site itself, and `iconBack` sets the colour behind a see-through one, or `noIcon` keeps to a letter. For a site that says which video plays after the `?` of its address, see `videoIn`, and for one that is used by pasting a link, `pasteLink`; `services/youtube` has both. What its `player.js` may answer is listed at the top of `ui/player.js` |
 | `class` | For a module or extension | The class that Foyer starts |
 | `settings` | No, modules and extensions only | Settings people may change, with what they start as: `{ "shelfSize": 20 }`. Names are shared by all of Foyer, so use one that is clearly yours |
 

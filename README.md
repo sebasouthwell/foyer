@@ -5,13 +5,14 @@ built-in browser, a phone remote and a local playback API. Built with .NET 8, WP
 
 ![Foyer's home screen: a film's details at the top, with saved and popular titles below](https://github.com/sebasouthwell/foyer/raw/screenshots/home.jpg)
 
-> **Not affiliated.** Foyer is an independent, unofficial project. It is not affiliated with, endorsed by, sponsored by or connected to Netflix, Amazon Prime Video, Disney+, Crunchyroll, the BBC, ITV, Channel 4, JustWatch, RemFluent, Teleparty, or any other service or company named here. All names and trademarks belong to their owners. You need your own account or subscription for each service, and its own terms apply.
+> **Not affiliated.** Foyer is an independent, unofficial project. It is not affiliated with, endorsed by, sponsored by or connected to Netflix, Amazon Prime Video, Disney+, Crunchyroll, the BBC, ITV, Channel 4, YouTube, Google, JustWatch, RemFluent, Teleparty, or any other service or company named here. All names and trademarks belong to their owners. You need your own account or subscription for each service, and its own terms apply.
 
 ## What it does
 - **One search** for films and shows across your services, with series grouped together.
 - **Episode lists** in Foyer itself, saved titles, and what you were watching.
 - **A phone remote** on your home network: play, search, volume, and arrow buttons for moving around.
 - **Watch together** with friends who have Foyer, with chat on the PC and the phone. No account or server: see below.
+- **YouTube** by pasting a link, or in search when your services do not have it. Searching it needs a free key of your own.
 - **A virtual cinema**, if you want it: a 3D place to walk around in with your party and watch on its screen. It is a separate small download.
 - **Skins** for the PC and the phone together, and game controller support.
 - **Browser extensions** from Chrome or Edge, with their menus beside the page.
@@ -42,7 +43,7 @@ The PCs connect to each other, so the people you invite can see your internet ad
 To leave relays out altogether, choose **Foyer code** when you start a party: each friend gets a code of their own, by any messenger, and sends one back. Only Cloudflare's server is still asked for your address. Either kind of party can have a password. GIFs need a free GIPHY key of your own.
 
 ## Virtual cinema
-An optional extra, which Foyer downloads only when you press **Get it** in Settings > Extras. Press the seat in the side menu and go in: there is a lobby, a screen with seats, and an arena with foam blasters. What you open in Foyer plays on the screen. The bar under it has play, pause, 10 seconds back or on, and the time: look at it and click. You can go in alone, and the arena has targets for practice. If you are in a Watch together party, everyone in it who has the extra can come in, and you see each other walk, sit, wave emoji and talk. M shows the keys.
+An optional extra, which Foyer downloads only when you press **Get it** in Settings > Extras. Press the seat in the side menu and go in: there is a lobby, a screen with seats, and an arena with foam blasters. What you open in Foyer plays on the screen. The bar under it has play, pause, 10 seconds back or on, and the time: look at it and click. You can go in alone, and the arena has targets for practice. If you are in a Watch together party, everyone in it who has the extra can come in, and you see each other walk, sit, wave emoji and talk. The doors open, every room has a light switch with a dimmer, and there is popcorn at the counter to eat or throw. The posters in the lobby are those of what is playing. M shows the keys.
 
 It needs a graphics card that can draw in 3D. Films with copy protection cannot lean with the view, so they stay upright behind the screen's edges. How it works is in [extras/virtual-cinema](extras/virtual-cinema/README.md).
 
@@ -90,6 +91,8 @@ If Steam is set to turn the controller into a mouse on the desktop, each press c
 | POST `/v1/favourite`, `/v1/forget` | `{"key": "<title key>"}`: save or unsave, and remove from recent |
 | GET or POST `/v1/options` | Everyday options |
 | POST `/v1/panel` | `{"name": "teleparty"}` or another extension module; nothing closes it |
+| GET `/v1/videos?q=` | Videos on YouTube, with your own key in Settings |
+| POST `/v1/watch` | `{"link": "https://youtu.be/…"}`: play a YouTube video |
 | POST `/v1/open` | `{"service": "netflix"}`, `{"url": "https://…"}` or `{"key": "<title key>", "play": true}`; `play` also presses the page's Play button |
 
 Modules can add calls of their own; see their README files.

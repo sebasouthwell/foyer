@@ -30,6 +30,11 @@ public class Service
     public string? EpisodeLink { get; set; }
     public bool PickEpisodeOnPage { get; set; }
     public string[]? PlayLink { get; set; } // [pattern, replacement] that turns a title's address into one that plays
+    // For a site where the address says which video it is after the "?": a pattern whose first group is that video's id.
+    public string? VideoIn { get; set; }
+    public string? Picture { get; set; } // the address of the picture of a video, with {id} where its id goes
+    // For a site that is only used by pasting a link: [pattern, replacement] that turns the link of a video into the address that plays it.
+    public string[]? PasteLink { get; set; }
     public Dictionary<string, string> Player { get; set; } = []; // selectors for its buttons, see ui/player.js
 
     // For services that a module brings along.
@@ -53,6 +58,22 @@ public class Service
         if (s.SignIn == "") s.SignIn = s.Home;
         if (s.CookieDomains.Length == 0) s.CookieDomains = s.Hosts;
         return s;
+    }
+
+    /// <summary>The id of the video at an address, for a service that has VideoIn.</summary>
+    public string? Video(string? url) => VideoIn != null && url != null && Regex.Match(url, VideoIn) is { Success: true } m ? m.Groups[1].Value : null;
+
+    public string? PictureOf(string? url) => Picture != null && Video(url) is { } id ? Picture.Replace("{id}", id) : null;
+
+    /// <summary>An address without what does not matter for what it shows.</summary>
+    public static string Place(Service? s, string url) => url.Split('?', '#')[0] + (s?.VideoIn != null && Regex.Match(url, s.VideoIn) is { Success: true } m ? "?" + m.Value.TrimStart('?', '&') : "");
+
+    /// <summary>The address that plays what a pasted link leads to, or null when that is not one of its videos.</summary>
+    public string? Pasted(string? link)
+    {
+        link = link?.Trim(); if (PasteLink is not [var from, var to] || link is not { Length: > 0 and < 2000 }) return null;
+        if (!Regex.IsMatch(link, "^https?://", RegexOptions.IgnoreCase)) link = "https://" + link;
+        return Services.ForUrl(link) == this && Regex.IsMatch(link, from) ? Regex.Replace(link, from, to) : null;
     }
 
     /// <summary>Whether the two are the same service, or want the same site.</summary>

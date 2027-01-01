@@ -17,6 +17,7 @@ public partial class MainWindow
         if (v.Service is { Module: not null } own) { await FollowPart(v, own, status); return; }
         if (v.Service is not { Module: null } s || v.Core == null || v.FindingEpisode) return;
         if (((double?)status["duration"] ?? 0) < 240) return; // an advert says nothing about the episode
+        if (s.VideoIn != null) return; // somebody's own video has no episodes
         var url = v.Core.Source.Split('?', '#')[0];
         if (url != v.EpisodeUrl) { v.Episode = null; v.EpisodeUrl = url; v.EpisodeSaid = null; v.EpisodeTurn = 0; }
         if (v.EpisodeTurn++ % 3 != 0) return;

@@ -15,7 +15,7 @@ public partial class MainWindow
     async Task Preload()
     {
         await Task.Delay(1500);
-        foreach (var s in Shown.Where(s => _store.Settings.Preload && _store.Settings.Used.Contains(s.Id)).ToList())
+        foreach (var s in Shown.Where(s => _store.Settings.Preload && _store.Settings.Used.Contains(s.Id) && s.PasteLink == null).ToList())
         {
             if (_services.ContainsKey(s.Id)) continue;
             var v = _services[s.Id] = Create(s.Id, s);
@@ -147,8 +147,16 @@ public partial class MainWindow
         return v;
     }
 
+    /// <summary>For a service that is used by pasting a link: back to the video that is open, or the box to paste one in.</summary>
+    void AskForLink(Service s)
+    {
+        if (_services.TryGetValue(s.Id, out var v) && _active != v && s.Video(v.Core?.Source) != null) { Show(v); return; }
+        Show(null, "home"); Post(new { type = "paste", id = s.Id }); _shell.Focus();
+    }
+
     async Task OpenService(Service s, string? url = null)
     {
+        if (url == null && s.PasteLink != null) { AskForLink(s); return; }
         if (!_services.TryGetValue(s.Id, out var v))
         {
             _services[s.Id] = v = Create(s.Id, s);
@@ -164,7 +172,13 @@ public partial class MainWindow
     async Task OpenUrl(string url)
     {
         if (!Services.IsWeb(url)) return;
-        if (Services.ForUrl(url) is { } s && !_store.Settings.Hidden.Contains(s.Id)) { await OpenService(s, url); return; }
+        if (Services.ForUrl(url) is { } s && !_store.Settings.Hidden.Contains(s.Id))
+        {
+            var video = s.Pasted(url);
+            await OpenService(s, video ?? url);
+            if (video != null) _ = StartPlaying(_services[s.Id], null, video);
+            return;
+        }
         var t = NewTab();
         await t.Ready;
         t.Core!.Navigate(url);

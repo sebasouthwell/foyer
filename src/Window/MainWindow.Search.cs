@@ -38,6 +38,15 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>Videos on YouTube by these words. Asked only when nothing else was found, or when someone presses for it.</summary>
+    async Task<object> FindVideos(string? q)
+    {
+        var key = _store.Settings.YoutubeKey.Trim();
+        if (key == "" || Shown.All(s => s.Id != "youtube")) return new { noKey = true };
+        var (found, error) = await Videos.Find(q ?? "", key, _store.Settings.Region);
+        return new { items = found, error };
+    }
+
     /// <summary>The series and franchises of a title, with what is in them on the user's services, this title among it, oldest first.</summary>
     async Task<object> Together(string key)
     {
