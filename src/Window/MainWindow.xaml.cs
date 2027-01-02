@@ -29,7 +29,7 @@ public partial class MainWindow : Window
     View? _last;            // what to return to
     View? _playerView;      // last view that had a video
     string _screen = "home";
-    bool _userFull, _isFull;
+    bool _userFull, _isFull, _wasMaximised;
     WindowState _beforeFull;
     int _tabNo;
     readonly Dictionary<string, View> _panels = []; // extension panels, beside the page
@@ -77,7 +77,7 @@ public partial class MainWindow : Window
             {
                 var r = RestoreBounds;
                 if (!r.IsEmpty) _store.Settings.Window = [r.Left, r.Top, r.Width, r.Height];
-                _store.Settings.Maximised = WindowState == WindowState.Maximized;
+                _store.Settings.Maximised = WindowState == WindowState.Minimized ? _wasMaximised : WindowState == WindowState.Maximized;
             }
             System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= NetworkChanged;
             if (_store.Settings.Sound != null) Outputs.Send(SoundProcesses(), null);

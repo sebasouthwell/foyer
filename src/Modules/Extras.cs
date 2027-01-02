@@ -34,18 +34,35 @@ public static class Extras
     public static object List(IEnumerable<Module> on) => All.Select(x => { var have = Have(x.Id)?.Version; return new { x.Id, x.Name, description = Say(x.Description), x.Version, x.Size, have, newer = have != null && Version.Parse(x.Version) > Version.Parse(have), on = on.Any(m => m.Id == x.Id && m.Manifest.Version == have), getting = _getting == x.Id }; }).ToList();
 
     /// <summary>Downloads one, checks it and puts it in place.</summary>
-    public static async Task Get(string id, Action changed)
+    public static Task Get(string id, Action changed) => Get(id, changed, default);
+
+    /// <summary>After an update of Foyer, the extras that were added before are brought along, before anything of them is loaded. Without an
+    /// answer within a few seconds Foyer starts with the older ones, and the bell offers the newer as before. Not when looking for updates is off.</summary>
+    public static void Along()
+    {
+        var late = All.Where(x => Have(x.Id)?.Version is { } have && Version.Parse(x.Version) > Version.Parse(have)).ToList();
+        if (late.Count == 0 || !Store.LooksForUpdates()) return;
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        foreach (var x in late)
+        {
+            var before = Imports.Mark();
+            try { Task.Run(() => Get(x.Id, () => { }, stop.Token)).GetAwaiter().GetResult(); Imports.InUse(before); Store.Log($"extra {x.Id}: {x.Version} came along"); }
+            catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException or UnauthorizedAccessException or InvalidDataException) { Store.Log($"extra {x.Id}: {e.Message}"); }
+        }
+    }
+
+    static async Task Get(string id, Action changed, CancellationToken stop)
     {
         if (_getting != null || All.Find(x => x.Id == id) is not { } x) return;
         _getting = id; changed();
         try
         {
             var from = Environment.GetEnvironmentVariable("FOYER_GITHUB") is { } t && Uri.TryCreate(t, UriKind.Absolute, out var u) && u.IsLoopback ? t.TrimEnd('/') : "https://github.com";
-            using var r = await Http.GetAsync($"{from}/{Updates.Repository}/releases/download/v{Updates.Version}/{x.File}", HttpCompletionOption.ResponseHeadersRead);
+            using var r = await Http.GetAsync($"{from}/{Updates.Repository}/releases/download/v{Updates.Version}/{x.File}", HttpCompletionOption.ResponseHeadersRead, stop);
             r.EnsureSuccessStatusCode();
-            await using var s = await r.Content.ReadAsStreamAsync();
+            await using var s = await r.Content.ReadAsStreamAsync(stop);
             var all = new MemoryStream(); var part = new byte[81920];
-            for (int n; (n = await s.ReadAsync(part)) > 0;) { if (all.Length + n > x.Size) throw new InvalidDataException(Say("The download does not match the one on GitHub, so it was thrown away. Try again.")); all.Write(part, 0, n); }
+            for (int n; (n = await s.ReadAsync(part, stop)) > 0;) { if (all.Length + n > x.Size) throw new InvalidDataException(Say("The download does not match the one on GitHub, so it was thrown away. Try again.")); all.Write(part, 0, n); }
             if (Convert.ToHexString(SHA256.HashData(all.ToArray())).ToLowerInvariant() != x.Sha256) throw new InvalidDataException(Say("The download does not match the one on GitHub, so it was thrown away. Try again."));
             var found = await Task.Run(() => Imports.LookAtOwn(all, Folder(id)));
             if (found.Apps is not [{ } app] || app.Id != id) throw new InvalidDataException(Say("There is nothing for Foyer in that."));

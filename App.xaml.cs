@@ -29,6 +29,7 @@ public partial class App : Application
         if (!first) { if (link != null) Link.Leave(link); _wake.Set(); Shutdown(); return; }
 
         DispatcherUnhandledException += (_, x) => { Store.Log(x.Exception.ToString()); x.Handled = true; };
+        Extras.Along();
         var w = new MainWindow();
         MainWindow = w;
         w.Show();

@@ -12,6 +12,9 @@ public partial class MainWindow
 
     void Layout()
     {
+        // What changes while the window is away waits until it is back; otherwise it would pop up by itself, and forget that it was maximised.
+        if (WindowState == WindowState.Minimized) return;
+        if (!_isFull) _wasMaximised = WindowState == WindowState.Maximized;
         var full = _userFull || _active?.Core?.ContainsFullScreenElement == true;
         if (full != _isFull)
         {

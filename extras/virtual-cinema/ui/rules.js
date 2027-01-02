@@ -151,6 +151,13 @@ const CinemaRules = (() => {
   /* The middle of a cup in the holder of a seat, for who sits at s. */
   const holder = s => ({ x: s.x - .55, y: s.y + .718, z: s.z - .235 });
   /* Where to stand after a seat: in front of it. */
+  /* The free seat somebody looks at, along the row they are in. Who looks at none, with their back to one they stand right in front of, gets that. */
+  function seatSeen(p, yaw, taken) {
+    let best = -1, least = 9; seats.forEach((s, i) => {
+      if (taken.includes(i) || Math.abs(s.y - p.y) > .7) return; const x = s.x - p.x, z = s.z - p.z, d = Math.hypot(x, z); if (d > 2.6 || z < -.3) return; // not over its back
+      const off = Math.abs(Math.atan2(Math.sin(Math.atan2(-x, -z) - yaw), Math.cos(Math.atan2(-x, -z) - yaw))), score = off * 1.6 + d * .35; if (off < .75 && score < least) { least = score; best = i; }
+    }); return best >= 0 ? best : seatNear(p, taken, .95);
+  }
   const beside = n => { const s = seats[n]; return { x: s.x, y: s.y, z: s.z - .62 }; };
 
   /* What goes to the others about a person, and back. Anything odd from outside becomes null. */
@@ -161,6 +168,6 @@ const CinemaRules = (() => {
     const keep = (n, lo, hi) => Math.min(hi, Math.max(lo, n / 100)), seat = Math.round(a[6]);
     return { x: keep(a[0], -40, 40), y: keep(a[1], -6, 12), z: keep(a[2], -40, 40), yaw: a[3] / 100, pitch: keep(a[4], -1.6, 1.6), flags: a[5] & 2047, seat: seats[seat] ? seat : -1 };
   }
-  return { solids, seats, ARCADES, ROPES, arcadeNear, DOORS, SWITCHES, PANEL, doors, doorNear, panelAt, roomOf, tidy, SCREEN, BAR, TARGETS, pointed, struck, SPAWNS, UP, EYE, TALL, SIT, ARMED, DOWN, AWAY, CORNY, CUP, PUT, TASTE, LOWER, LOW, TAPS, tapNear, holder, hung, curtains, cornNear, person, walk, clear, ground, meets, dart, fly, seatNear, beside, pack, unpack };
+  return { solids, seats, ARCADES, ROPES, arcadeNear, DOORS, SWITCHES, PANEL, doors, doorNear, panelAt, roomOf, tidy, SCREEN, BAR, TARGETS, pointed, struck, SPAWNS, UP, EYE, TALL, SIT, ARMED, DOWN, AWAY, CORNY, CUP, PUT, TASTE, LOWER, LOW, TAPS, tapNear, holder, hung, curtains, cornNear, person, walk, clear, ground, meets, dart, fly, seatNear, seatSeen, beside, pack, unpack };
 })();
 if (typeof module === 'object') module.exports = CinemaRules;

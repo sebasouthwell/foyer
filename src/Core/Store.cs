@@ -104,6 +104,12 @@ public class Store
     public Settings Settings { get; set; } = new();
 
     static string FilePath => Path.Combine(DataDir, "library.json");
+    /// <summary>That one setting, for before the window and its store are there.</summary>
+    public static bool LooksForUpdates()
+    {
+        try { return JsonNode.Parse(File.ReadAllText(FilePath))?["settings"]?["updates"] is not JsonValue v || !v.TryGetValue<bool>(out var on) || on; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return false; }
+    }
 
     /// <summary>
     /// Gives modules' settings their first values. local.json, an optional file that stays out of a public copy, can hold

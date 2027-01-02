@@ -2,6 +2,13 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.6.2
+
+- **The virtual cinema updates along with Foyer.** It used to need a button of its own, which was easy to miss. Turn off looking for updates in Settings > About, and it stays as it is.
+- **Fixed in the virtual cinema (1.5.2)**: walking near a seat sat you down at once. You sit down with E again, in the seat you look at, which has a ring of light on it. Walk to get up.
+- **Fixed**: in a small window the lower buttons of the side menu were out of sight. They now share the height of the window.
+- **Fixed**: when a video left full screen while Foyer was minimised, Foyer popped up or came back as a small window. It now comes back as it was.
+
 ## 1.6.1
 
 - **Fixed in the virtual cinema (1.5.1)**: stutter while looking around, above all with YouTube. What lies beside the picture on the page, such as comments and suggestions, now sleeps while you are in the cinema.

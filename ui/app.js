@@ -83,6 +83,7 @@ function drawRail() {
     h('button', { class: 'look', 'aria-label': say('Skins'), title: say('Skins'), 'aria-pressed': String(state.panel === 'skins'), onclick: () => send('panel', { id: 'skins' }) }, icon('i-look')),
     h('button', { class: 'phone', 'aria-label': say('Phone remote'), title: say('Phone remote'), 'aria-pressed': String(state.panel === 'phone'), onclick: () => send('panel', { id: 'phone' }) }, icon('i-phone')),
     at('settings', newer() ? say`Settings, version ${newer().version} is out` : say(extraNews() || extraNewer() ? 'Settings, something you added has a newer version' : 'Settings'), icon('i-gear'), () => send('screen', { id: 'settings' }), !!newer() || extraNews() || !!extraNewer())].flat());
+  $('#rail').style.setProperty('--n', $('#rail').querySelectorAll('button').length);
 }
 function drawBar() {
   const own = ['home', 'search', 'settings'].includes(state.active);

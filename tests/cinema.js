@@ -13,7 +13,7 @@ p=R.person({x:17,y:2.7,z:19});go(p,1,0,2.2);ok('up onto the deck',Math.abs(p.y-4
 p=R.person({x:0,y:0,z:-5});go(p,0,1,4);ok('a row of seats stops you',p.z<-3.1,at(p));
 p=R.person(R.beside(40));ok('room in front of every seat',R.seats.every((s,i)=>R.clear(R.beside(i),s.y)));
 p=R.person({...R.beside(30)});go(p,1,0,4);ok('along a row to the aisle',p.x>7,at(p));
-ok('seat in reach',R.seatNear(R.beside(30),[])==30&&R.seatNear(R.beside(30),[30])!=30&&R.seatNear({x:0,y:2.7,z:14},[])==-1);
+{const a=R.beside(30),s=R.seats[30],to=n=>Math.atan2(-(R.seats[n].x-a.x),-(R.seats[n].z-a.z));ok('the seat one looks at',[29,30,31].every(n=>R.seatSeen(a,to(n),[])===n),[29,30,31].map(n=>R.seatSeen(a,to(n),[])));ok('not one that is taken',R.seatSeen(a,to(31),[31])!==31);ok('the one behind, when facing the screen',R.seatSeen(a,0,[])===30);ok('none from far away',R.seatSeen({x:0,y:2.7,z:14},0,[])===-1)}ok('seat in reach',R.seatNear(R.beside(30),[])==30&&R.seatNear(R.beside(30),[30])!=30&&R.seatNear({x:0,y:2.7,z:14},[])==-1);
 let worst=0;for(let n=0;n<40;n++){p=R.person(R.SPAWNS[n%9]);let a=n;for(let i=0;i<1500;i++){if(i%40==0)a+=Math.sin(n*7+i)*2;R.walk(p,{x:Math.cos(a),z:Math.sin(a),run:n%2,jump:i%50==0},1/60);if(!R.clear(p,p.y)||p.y<-.01)worst++}}ok('wandering never ends inside something',worst==0,worst);
 const shoot=(from,way,people)=>{const d=R.dart(from,way,'me');for(let i=0;i<200;i++){const h=R.fly(d,1/60,people);if(h)return{...h,d}}};
 ok('a dart hits a person',shoot({x:14,y:4.2,z:19},{x:1,y:0,z:0},[{id:'b',x:17,y:2.7,z:19}]).person=='b');
