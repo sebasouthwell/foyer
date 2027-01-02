@@ -112,10 +112,28 @@ const Cinema = (() => {
     /* ---- the page as the cinema screen ---- */
     const before = root.getAttribute('style'), SETS = { 'transform-origin': '0 0', width: '100vw', height: '100vh', margin: '0', 'max-width': 'none', overflow: 'hidden', transition: 'none', animation: 'none' }; let region = null, was = '';
     /* Players measure themselves to decide how large to be. While the page is turned they would get the size on the cinema screen, so they are told the one on the page. */
-    const rect = Element.prototype.getBoundingClientRect, sane = function () { if (over || !was || this === box || this.getRootNode() === sh) return rect.call(this); root.style.setProperty('transform', 'none', 'important'); const b = rect.call(this); root.style.setProperty('transform', was, 'important'); return b; }; let fitted = '';
+    const rect = Element.prototype.getBoundingClientRect, sane = function () { if (over || !was || this === box || this.getRootNode() === sh) return rect.call(this); if (!upright) { upright = true; root.style.setProperty('transform', 'none', 'important'); queueMicrotask(() => { upright = false; if (!over) root.style.setProperty('transform', was, 'important'); }); } return rect.call(this); }; let upright = false; // a page asks for many at once, so it is turned back only after the last one
+    let fitted = '';
     if (o.page) Element.prototype.getBoundingClientRect = sane;
     if (o.page) { for (const [k, v] of Object.entries(SETS)) root.style.setProperty(k, v, 'important'); scrollTo(0, 0); if (window.__foyer) window.__foyer.covered = true; }
-    const video = () => { let best = null, most = 0; const look = r => { for (const e of r.querySelectorAll('*')) { if (e.shadowRoot && e !== box) look(e.shadowRoot); if (e.localName !== 'video') continue; const b = rect.call(e), a = b.width * b.height * (e.paused ? 1 : 2); if (a > most) { most = a; best = e; } } }; look(document); return best; };
+    /* Looking through a whole page for players inside web components is slow, so that is done every ten seconds, and at once when there is no video. */
+    let hosts = [], hostsAt = -1e9; const deep = (r, l) => { for (const e of r.querySelectorAll('*')) if (e.shadowRoot && e !== box) { l.push(e.shadowRoot); deep(e.shadowRoot, l); } return l; };
+    const video = () => {
+      let best = null, most = 0; const look = () => { for (const r of [document, ...hosts]) for (const e of r.querySelectorAll('video')) { const b = rect.call(e), a = b.width * b.height * (e.paused ? 1 : 2); if (a > most) { most = a; best = e; } } };
+      look(); const now = performance.now(); if (now - hostsAt > (best ? 10000 : 1900)) { hostsAt = now; hosts = deep(document, []); look(); } return best;
+    };
+    /* While heads turn, all of a page would sweep through the window: lists load, comments arrange themselves, and the film stutters. So what lies
+       beside the picture sleeps. It keeps its size, and wakes up when the cinema closes, or when it is moved over the picture. */
+    const asleep = new Map(), wake1 = e => { const old = asleep.get(e); asleep.delete(e); for (const [k, v, p] of old) v ? e.style.setProperty(k, v, p) : e.style.removeProperty(k); };
+    const GLOW = '#cinematics', sleep = (x, to) => { asleep.set(x, Object.keys(to).map(k => [k, x.style.getPropertyValue(k), x.style.getPropertyPriority(k)])); for (const k in to) x.style.setProperty(k, to[k], 'important'); }; // the blurred light YouTube puts behind a video; the wall is in front of it
+    function rest(v) {
+      for (const e of [...asleep.keys()]) if (!e.isConnected || !v || e.contains(v) || !e.matches(GLOW) && over_(rect.call(e))) wake1(e); if (!v) return; for (const x of document.querySelectorAll(GLOW)) if (!asleep.has(x) && !x.contains(v)) sleep(x, { display: 'none' });
+      for (let e = v; e && e !== document.body; e = e.parentElement || e.getRootNode().host) for (const x of (e.parentElement || e.getRootNode()).children) {
+        if (x === e || x === box || asleep.has(x) || !x.style || /^(SCRIPT|STYLE|LINK|TEMPLATE|VIDEO|AUDIO|IFRAME|SLOT)$/i.test(x.tagName)) continue; const b = rect.call(x); if (b.width < 2 || b.height < 2 || over_(b)) continue; const d = getComputedStyle(x).display; if (/^(inline|contents|none|table)/.test(d)) continue;
+        sleep(x, { 'content-visibility': 'hidden', 'contain-intrinsic-size': `${x.clientWidth}px ${x.clientHeight}px` });
+      }
+    }
+    const over_ = b => b.width > 1 && b.height > 1 && b.right > region.x + 1 && b.x < region.x + region.w - 1 && b.bottom > region.y + 1 && b.y < region.y + region.h - 1;
     /* The part of a player that has a picture in it. Black bars around that are left out as far as the cinema screen has no use for them. */
     function shown(v) {
       const b = rect.call(v), a = v.videoWidth / v.videoHeight, fit = getComputedStyle(v).objectFit; if (!(a > .2 && a < 5) || fit === 'fill' || fit === 'cover' || b.width < 10 || b.height < 10) return b;
@@ -127,6 +145,7 @@ const Cinema = (() => {
       if (fitted !== W + 'x' + H) { fitted = W + 'x' + H; try { dispatchEvent(new Event('resize')); } catch { } lookAt = performance.now() - 1700; } // it lays itself out again for the whole window; soon after that is measured
       const v = video(), b = v && shown(v);
       region = b && b.width > 200 && b.height > 100 ? { x: Math.max(0, b.x), y: Math.max(0, b.y), w: Math.min(W, b.right) - Math.max(0, b.x), h: Math.min(H, b.bottom) - Math.max(0, b.y) } : { x: 0, y: 0, w: W, h: H }; if (region.w < 100 || region.h < 60) region = { x: 0, y: 0, w: W, h: H };
+      if (b) rest(v);
       // Windows shows protected pictures by another way, which cannot lean. Those stay square to the viewer behind the opening.
       flat = !v || !!v.mediaKeys; root.style.setProperty('transform', was || 'none', 'important');
       const k = Math.min(S.w / region.w, S.h / region.h); opening.scale.set(region.w * k, region.h * k, 1);
@@ -323,10 +342,11 @@ const Cinema = (() => {
     let told = ''; function tell(k) { if (k === told) return; told = k; hint.hidden = !k; if (k) hint.replaceChildren(el('kbd', {}, padded && pad ? pad.signs.x : 'E'), k.startsWith('watch') ? fill('Watch {0}', k.slice(5)) : w({ sit: 'Sit down', up: 'Stand up', open: 'Open the door', shut: 'Shut the door', light: 'Lights on or off', corn: 'Take popcorn', pour: 'Fill a cup', game: 'Play this machine', quit: 'Stop playing', away: 'Stop watching' }[k]), k === 'light' && !padded ? el('kbd', { style: 'margin-left:14px' }, w('Wheel')) : '', k === 'light' && !padded ? w('Brighter or dimmer') : ''); }
     function stop() {
       if (over) return; over = true; if (Element.prototype.getBoundingClientRect === sane) Element.prototype.getBoundingClientRect = rect; if (document.pointerLockElement) document.exitPointerLock(); for (const t of ['keydown', 'keyup', 'keypress']) removeEventListener(t, key, true); document.removeEventListener('pointerlockchange', lock); removeEventListener('blur', blur); box.remove(); scene.traverse(x => { x.geometry?.dispose(); for (const m of [x.material].flat()) { m?.map?.dispose(); m?.dispose(); } }); gl.dispose(); gl.forceContextLoss(); ac?.close();
+      for (const e of [...asleep.keys()]) wake1(e);
       if (o.page) { before == null ? root.removeAttribute('style') : root.setAttribute('style', before); if (window.__foyer) window.__foyer.covered = false; dispatchEvent(new Event('resize')); }
     }
     hang(o.art); if (o.bites > 0) bites = Math.min(FULLC, Math.round(o.bites)); announce(); R.doors(set.doors, me); if (o.walking) { menu.hidden = true; canvas.focus({ preventScroll: true }); free = true; grab(); } else { drawMenu(); menu.querySelector('button').focus({ preventScroll: true }); } requestAnimationFrame(frame);
-    return { step, stop, test: { get menuHidden() { return menu.hidden; }, choose, get slot() { return inUse(); }, crouch: v => { crouch = v; }, drapes, toggle, pour, sip, putDown, get cue() { return cue; }, get drink() { return drink; }, set drink(v) { drink = v; }, get pours() { return pours; }, mug, games, play, quit, get game() { return game; }, get onlyLook() { return onlyLook; }, me, use, take, eat, throwUp, fly, litter, get bites() { return bites; }, lower, get set() { return set; }, get panel() { return panel; }, others, world, cam, darts, opening, get ratio() { return ratio; }, get flat() { return flat; }, picture, set flat(v) { flat = v; }, sit, shoot, grab, keys, sh, get region() { return region; }, gl } };
+    return { step, stop, test: { asleep, get menuHidden() { return menu.hidden; }, choose, get slot() { return inUse(); }, crouch: v => { crouch = v; }, drapes, toggle, pour, sip, putDown, get cue() { return cue; }, get drink() { return drink; }, set drink(v) { drink = v; }, get pours() { return pours; }, mug, games, play, quit, get game() { return game; }, get onlyLook() { return onlyLook; }, me, use, take, eat, throwUp, fly, litter, get bites() { return bites; }, lower, get set() { return set; }, get panel() { return panel; }, others, world, cam, darts, opening, get ratio() { return ratio; }, get flat() { return flat; }, picture, set flat(v) { flat = v; }, sit, shoot, grab, keys, sh, get region() { return region; }, gl } };
   }
   return { open };
 })();

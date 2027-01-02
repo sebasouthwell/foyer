@@ -19,6 +19,8 @@ An optional extra: a small 3D cinema with a lobby, a screen and an arena, where 
 
 **Players that measure themselves.** Some decide how large to be from `getBoundingClientRect`. While the cinema is open, that answers as if the page were not turned.
 
+**The rest of the page sleeps.** When a head turns, the whole page would sweep through the window, so its lists load and arrange themselves and the film stutters. `rest` in `cinema.js` gives `content-visibility: hidden` to everything beside the picture, looks again every two seconds, wakes what has moved over the picture, and puts all back on leaving.
+
 **Slow PCs.** Below 42 frames a second it leaves out the mirror, then moving shadows and glow, then draws fewer pixels. Full lighting in Settings starts without the first two.
 
 **The curtains** open before a film that was just chosen begins: the film is paused, and goes on once they are open. They close after a pause of six seconds and when a film is over; some seconds later they show the board again. Pressing play in the cinema while they are shut opens them first. Started from the phone, a film does not wait, and during adverts nothing is paused. The times are in `curtains` in `rules.js`.

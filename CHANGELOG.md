@@ -2,6 +2,10 @@
 
 Each version here is a release on GitHub. `tools/release.ps1` takes the notes of a release from this file.
 
+## 1.6.1
+
+- **Fixed in the virtual cinema (1.5.1)**: stutter while looking around, above all with YouTube. What lies beside the picture on the page, such as comments and suggestions, now sleeps while you are in the cinema.
+
 ## 1.6.0
 
 - **New**: show your own videos. In Watch together, Add a video from this PC opens a preview first; look through it, then play it or add it to Up next. In a party it plays for everyone, straight from your PC to theirs. Everyone needs this version.
